@@ -16,6 +16,9 @@
     "server",
     "registry",
     "bundle-docs",
+    "bin",
+    "cli",
+    "templates",
     "locale/*.json",
     "icon.svg"
   ],
@@ -31,5 +34,9 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "bin": {
+    "qs": "./bin/qs.mjs",
+    "qd": "./bin/qd.mjs"
   }
 }

@@ -1,0 +1,24 @@
+{
+  "name": "{{package}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "{{Name}} — quicksilver feature plugin.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "plugin.edn",
+    "src"
+  ],
+  "dependencies": {
+    "nbb": "1.6.215"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

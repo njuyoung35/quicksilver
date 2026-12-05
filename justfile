@@ -32,6 +32,17 @@ check:
     cd "{{repo}}" && node --check boot.mjs
     cd "{{repo}}" && node --check render.mjs
     cd "{{repo}}" && node --check dev.mjs
+    cd "{{repo}}" && node --check bin/qs.mjs
+    cd "{{repo}}" && node --check bin/qd.mjs
+    cd "{{repo}}" && node --check cli/main.mjs
+
+# Run the quicksilver CLI (qs ...).
+qs *args:
+    cd "{{repo}}" && node bin/qs.mjs {{args}}
+
+# Alias for `qs dev` (qd ...).
+qd *args:
+    cd "{{repo}}" && node bin/qs.mjs dev {{args}}
 
 # Query a running dev server's discovery report.
 discovery port="18081":
