@@ -127,3 +127,13 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 .qs-explorer-count { opacity: 0.7; }
 .qs-tree-row.is-empty { opacity: 0.4; }
 .qs-tree-badge { margin-left: auto; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; border: 1px solid var(--color-base-300); border-radius: 4px; padding: 0 4px; }
+
+/* Region resizers: device/local layout overrides (layout module owns bounds). */
+.qs-resizer { flex: 0 0 6px; position: relative; background: transparent; z-index: 30; touch-action: none; }
+.qs-resizer:focus { outline: none; }
+.qs-resizer::after { content: ''; position: absolute; background: var(--color-primary); opacity: 0; transition: opacity 0.12s; }
+.qs-resizer:hover::after, .qs-resizer:focus-visible::after { opacity: 0.45; }
+.qs-resizer-v { cursor: col-resize; }
+.qs-resizer-v::after { top: 0; bottom: 0; left: 2px; width: 2px; }
+.qs-resizer-h { cursor: row-resize; }
+.qs-resizer-h::after { left: 0; right: 0; top: 2px; height: 2px; }

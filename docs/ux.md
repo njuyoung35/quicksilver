@@ -57,14 +57,15 @@ author: deepseek
 | --- | --- | --- | --- | --- |
 | `:titlebar` | height 48px | — | — | no |
 | `:lhs` | width 48px | 44px | 56px | no |
-| `:ilhs` | width 280px | 200px | 420px | yes (예정) |
-| `:rhs` | width 320px (기본 collapsed) | 240px | 480px | yes (예정) |
-| `:bhs` | height 240px | 120px | 480px | yes (예정) |
+| `:ilhs` | width 280px | 200px | 420px | yes |
+| `:rhs` | width 320px (기본 collapsed) | 240px | 480px | yes |
+| `:bhs` | height 240px | 120px | 480px | yes |
 | `:statusbar` | height 24px | — | — | no |
 | `:main` | fill | — | — | — |
 
 - 보더 1px, 영역 간 gap 8px(내부 툴바 기준).
-- 리사이즈 동작은 다음 단계이며, 지금은 수치만 적용된다.
+- 리사이즈: ilhs는 좌우 드래그, bhs는 상하 드래그. 키보드 ←/→·↑/↓(Shift 32px), 더블클릭 초기화.
+- 조정값은 device/local 레이어로 `localStorage`(`qs-layout`)에 저장되고, layout module의 min/max를 넘지 않는다.
 
 ## 접근성·테마
 

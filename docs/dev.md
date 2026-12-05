@@ -65,6 +65,7 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `/api/workbench` EDN을 `edn-data`로 파싱하고, `:regions`/`:layout`을 그대로 렌더한다.
 - Explorer는 `/api/spaces/:name/tree`로 페이지와 디렉터리를 함께 받는다. 빈 폴더 표시는 `explorer` module의 `:show-empty-folders`(기본 true)로 제어한다.
 - region 수치는 `plugins/qs-workbench/modules/layout.edn`이 소유한다(ux.md 레이아웃 표).
+- ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.
 - 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
 
 ## UI 스택 (확정)

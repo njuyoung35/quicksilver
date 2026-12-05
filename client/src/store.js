@@ -1,3 +1,13 @@
+function readLayoutOverrides () {
+  try {
+    if (typeof localStorage === 'undefined') return {}
+    const parsed = JSON.parse(localStorage.getItem('qs-layout') ?? '{}')
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
 /**
  * QsStore is the single client state container. Lit components subscribe to
  * `change`; commands mutate it through the workbench root.
@@ -20,6 +30,7 @@ export class QsStore extends EventTarget {
       savedAt: null,
       theme: localStorage.getItem('qs-theme') ?? 'dark',
       dockOpen: true,
+      layoutOverrides: readLayoutOverrides(),
       loading: false,
       error: null,
       logs: [],

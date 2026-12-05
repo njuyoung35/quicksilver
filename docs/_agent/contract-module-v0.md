@@ -193,6 +193,7 @@ plugins/qs-workbench/          # plugin
 - `plugins/hello`도 plugin/module 모델로 이전
 - Lit 렌더러: 첫 슬라이스 구현 (titlebar, explorer, bhs tabs, statusbar, texteditor)
 - explorer: `GET /api/spaces/:name/tree` (folders + pages), `show-empty-folders` module config (default true)
+- region resize: ilhs/bhs 드래그·키보드, layout min/max 클램프, device/local `localStorage` 저장
 - layout module: `:contributes :workbench/layout` + `:layout` payload
 - React/Radix/Preact 의존성 제거, `client/`는 Lit으로 교체 (`first-picture` 태그 보존)
 

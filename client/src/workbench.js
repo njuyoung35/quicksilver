@@ -10,13 +10,13 @@ function px (value, fallback) {
   return Number.isFinite(number) ? number : fallback
 }
 
-function layoutStyle (layout) {
+function layoutStyle (layout, overrides = {}) {
   const l = layout ?? {}
   return [
     `--qs-titlebar-h:${px(l.titlebar?.height, 48)}px`,
     `--qs-lhs-w:${px(l.lhs?.width, 48)}px`,
-    `--qs-ilhs-w:${px(l.ilhs?.width, 280)}px`,
-    `--qs-bhs-h:${px(l.bhs?.height, 240)}px`,
+    `--qs-ilhs-w:${px(overrides.ilhsWidth ?? l.ilhs?.width, 280)}px`,
+    `--qs-bhs-h:${px(overrides.bhsHeight ?? l.bhs?.height, 240)}px`,
     `--qs-statusbar-h:${px(l.statusbar?.height, 24)}px`,
   ].join(';')
 }
@@ -213,6 +213,117 @@ export class QsWorkbench extends LitElement {
     }
   }
 
+  layoutSpec (kind) {
+    return this.store.state.workbench?.layout?.[kind] ?? {}
+  }
+
+  numberProperty (spec, key, fallback) {
+    const value = Number(spec?.[key])
+    return Number.isFinite(value) ? value : fallback
+  }
+
+  layoutSize (kind) {
+    const spec = this.layoutSpec(kind)
+    const overrides = this.store.state.layoutOverrides ?? {}
+    if (kind === 'ilhs') return overrides.ilhsWidth ?? this.numberProperty(spec, 'width', 280)
+    return overrides.bhsHeight ?? this.numberProperty(spec, 'height', 240)
+  }
+
+  layoutBounds (kind) {
+    const spec = this.layoutSpec(kind)
+    const min = kind === 'ilhs'
+      ? this.numberProperty(spec, 'min-width', 200)
+      : this.numberProperty(spec, 'min-height', 120)
+    const max = kind === 'ilhs'
+      ? this.numberProperty(spec, 'max-width', 420)
+      : this.numberProperty(spec, 'max-height', 480)
+    return { min, max }
+  }
+
+  clampSize (kind, value) {
+    const { min, max } = this.layoutBounds(kind)
+    return Math.min(max, Math.max(min, Math.round(value)))
+  }
+
+  setLayoutSize (kind, size) {
+    const overrides = { ...(this.store.state.layoutOverrides ?? {}) }
+    if (kind === 'ilhs') overrides.ilhsWidth = size
+    else overrides.bhsHeight = size
+    this.store.update({ layoutOverrides: overrides })
+  }
+
+  persistLayout () {
+    try {
+      localStorage.setItem('qs-layout', JSON.stringify(this.store.state.layoutOverrides ?? {}))
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  resetLayoutSize (kind) {
+    const overrides = { ...(this.store.state.layoutOverrides ?? {}) }
+    if (kind === 'ilhs') delete overrides.ilhsWidth
+    else delete overrides.bhsHeight
+    this.store.update({ layoutOverrides: overrides })
+    this.persistLayout()
+  }
+
+  startResize (kind, event) {
+    if (event.button !== undefined && event.button !== 0) return
+    event.preventDefault()
+    const start = kind === 'ilhs' ? event.clientX : event.clientY
+    const initial = this.layoutSize(kind)
+    const onMove = (moveEvent) => {
+      const delta = (kind === 'ilhs' ? moveEvent.clientX : moveEvent.clientY) - start
+      this.setLayoutSize(kind, this.clampSize(kind, initial + delta))
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      document.body.style.userSelect = ''
+      this.persistLayout()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    document.body.style.userSelect = 'none'
+  }
+
+  onResizeKey (kind, event) {
+    const step = event.shiftKey ? 32 : 8
+    let delta = 0
+    if (kind === 'ilhs') {
+      if (event.key === 'ArrowLeft') delta = -step
+      else if (event.key === 'ArrowRight') delta = step
+    } else {
+      if (event.key === 'ArrowUp') delta = -step
+      else if (event.key === 'ArrowDown') delta = step
+    }
+    if (delta === 0) return
+    event.preventDefault()
+    this.setLayoutSize(kind, this.clampSize(kind, this.layoutSize(kind) + delta))
+    this.persistLayout()
+  }
+
+  resizer (kind, orientation) {
+    const vertical = orientation === 'v'
+    return html`
+      <div
+        class="qs-resizer qs-resizer-${orientation}"
+        role="separator"
+        aria-orientation=${vertical ? 'vertical' : 'horizontal'}
+        aria-label=${vertical ? 'Resize sidebar' : 'Resize dock'}
+        aria-valuemin=${this.layoutBounds(kind).min}
+        aria-valuemax=${this.layoutBounds(kind).max}
+        aria-valuenow=${this.layoutSize(kind)}
+        tabindex="0"
+        title=${vertical ? '드래그로 너비 조절 · 더블클릭 초기화' : '드래그로 높이 조절 · 더블클릭 초기화'}
+        @pointerdown=${(event) => this.startResize(kind, event)}
+        @keydown=${(event) => this.onResizeKey(kind, event)}
+        @dblclick=${() => this.resetLayoutSize(kind)}
+      ></div>
+    `
+  }
+
   render () {
     const state = this.store.state
     const workbench = state.workbench
@@ -229,15 +340,20 @@ export class QsWorkbench extends LitElement {
     const rhsVisible = layout.rhs?.collapsed === false && px(layout.rhs?.width, 0) > 0
 
     return html`
-      <div class="qs-shell" style=${layoutStyle(layout)}>
+      <div class="qs-shell" style=${layoutStyle(layout, state.layoutOverrides)}>
         <header class="qs-titlebar">${region('titlebar')}</header>
         <div class="qs-body">
           <aside class="qs-lhs">${region('lhs')}</aside>
           <aside class="qs-ilhs">${region('ilhs')}</aside>
+          ${layout.ilhs?.resizable !== false ? this.resizer('ilhs', 'v') : nothing}
           <main class="qs-main">${region('main')}</main>
           ${rhsVisible ? html`<aside class="qs-rhs">${region('rhs')}</aside>` : nothing}
         </div>
-        ${state.dockOpen ? html`<footer class="qs-bhs">${region('bhs')}</footer>` : nothing}
+        ${state.dockOpen
+          ? html`
+              ${layout.bhs?.resizable !== false ? this.resizer('bhs', 'h') : nothing}
+              <footer class="qs-bhs">${region('bhs')}</footer>`
+          : nothing}
         <footer class="qs-statusbar">${region('statusbar')}</footer>
         ${state.error ? html`<div class="qs-error"><span>${state.error}</span><button type="button" @click=${() => this.store.update({ error: null })}>dismiss</button></div>` : nothing}
         ${state.loading ? html`<div class="qs-loading"></div>` : nothing}
