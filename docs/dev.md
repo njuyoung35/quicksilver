@@ -24,6 +24,7 @@ just dev                    # http://127.0.0.1:18081/
 | --- | --- |
 | `just setup` | 의존성 설치 |
 | `just client` | 워크벤치 클라이언트 빌드 (`client/dist`) |
+| `just smoke` | 클라이언트 헤드리스 스모크 테스트 (happy-dom) |
 | `just dev [port]` | 개발 서버 (기본 18081, 클라이언트 먼저 빌드) |
 | `just seed` | 샘플 space(`notes`) 내용 복사 |
 | `just check` | 엔트리 JS 구문 검사 |
@@ -53,6 +54,7 @@ just dev                    # http://127.0.0.1:18081/
 - 레이아웃: 상단 바 · 좌측 페이지 트리 · 중앙 CM6 에디터(프리뷰 토글) · 하단 Dock(Overview/Data/Console) · 상태바.
 - 키: `Ctrl/Cmd+K` 페이지 피커, `Ctrl/Cmd+/` 커맨드 팔레트, `Ctrl/Cmd+S` 저장.
 - 편집 저장은 `PUT /api/spaces/:name/page?path=`로 원자적 파일 쓰기.
+- `client/smoke.mjs`가 happy-dom으로 셸이 실제로 마운트되는지 검사한다(렌더 에러로 `#root`가 비는 회귀 방지).
 - Dock 탭은 `client/src/registry.js`에 등록된다. 셸은 탭을 직접 import하지 않는다(플러그인 경계).
 - 클라이언트 번들은 빌드 산출물이며 gitignore된다.
 

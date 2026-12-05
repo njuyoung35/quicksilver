@@ -3,7 +3,7 @@ import { buildTree } from '../util.js'
 import { Icon } from './icons.jsx'
 
 function FolderRow ({ node, depth, collapsed, onToggle, onOpen, currentPath }) {
-  const open = expanded.has(node.path)
+  const open = !collapsed.has(node.path)
   return (
     <li>
       <button

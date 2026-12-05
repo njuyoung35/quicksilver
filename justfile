@@ -21,6 +21,10 @@ setup:
 client:
     cd "{{repo}}" && node client/build.mjs
 
+# Headless smoke test for the built workbench client.
+smoke: client
+    cd "{{repo}}" && node client/smoke.mjs
+
 # Run the qs server; rebuilds the workbench client first.
 dev port="18081": client
     cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node dev.mjs
