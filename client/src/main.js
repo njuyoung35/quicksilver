@@ -1,6 +1,6 @@
 import './components/buttons.js'
 import './components/titlebar.js'
-import './components/tree.js'
+import './components/explorer.js'
 import './components/editor.js'
 import './components/panels.js'
 import './workbench.js'
@@ -8,7 +8,7 @@ import { registerType } from './registry.js'
 
 registerType('titlebar/page-name', 'qs-titlebar-page-name')
 registerType('titlebar/space-switcher', 'qs-titlebar-space-switcher')
-registerType('lhs/tree', 'qs-lhs-tree')
+registerType('explorer/tree', 'qs-explorer')
 registerType('view/texteditor', 'qs-texteditor')
 registerType('view/overview', 'qs-view-overview')
 registerType('view/console', 'qs-view-console')

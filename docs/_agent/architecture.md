@@ -66,6 +66,13 @@ author: deepseek
 - `layout.edn` module 추가: region 수치를 EDN으로 소유, `/api/workbench :layout`으로 전달.
 - happy-dom 스모크 테스트와 라이브 통합 확인(페이지 열기, 메뉴, 테마, 레이아웃 변수).
 
+## 이번 턴의 변경 (2026-12-06, 7차)
+
+- Explorer 구현: `/api/spaces/:name/tree`가 페이지 + 빈 폴더를 포함한 디렉터리를 반환.
+- `explorer` module 추가, `show-empty-folders` config(기본 true)로 빈 폴더 표시/숨김.
+- `ilhs` region에 explorer 탑재, 폴더 접기/펼치기, 필터, empty 배지, active 스크롤.
+- 모듈 id/타입 정리: `explorer` / `:explorer/tree`.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

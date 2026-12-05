@@ -30,11 +30,11 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 globalThis.matchMedia = window.matchMedia?.bind(window) ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 
 const workbenchEdn = `{:qs/workbench 1 :space "docs" :api 1
- :config {}
+ :config {:explorer {:show-empty-folders true}}
  :provenance {:config {}}
  :layout {:titlebar {:height 48} :lhs {:width 48} :ilhs {:width 280} :bhs {:height 240} :statusbar {:height 24}}
  :regions {:titlebar {:items [{:id "page-name" :type :titlebar/page-name}]}
-           :lhs {:items [{:id "tree" :type :lhs/tree}]}
+           :ilhs {:items [{:id "explorer" :type :explorer/tree :source "explorer"}]}
            :main {:items [{:id "editor" :type :view/texteditor}]}
            :bhs {:items [{:id "overview" :type :view/overview}]}
            :statusbar {:items [{:id "space" :type :statusbar/space}]}}}`
@@ -45,6 +45,7 @@ globalThis.fetch = async (input) => {
   const text = (body) => new Response(body, { status: 200, headers: { 'content-type': 'application/edn' } })
   if (url.pathname === '/api/spaces') return json({ spaces: [{ name: 'docs', path: 'docs' }] })
   if (url.pathname === '/api/spaces/docs/pages') return json({ pages: ['index.md', 'adr.md'] })
+  if (url.pathname === '/api/spaces/docs/tree') return json({ space: 'docs', folders: ['empty'], pages: ['index.md', 'adr.md'] })
   if (url.pathname === '/api/spaces/docs/page') return json({ path: url.searchParams.get('path'), frontmatter: { author: 'deepseek' }, body: '# Home\n\n- [ ] task\n' })
   if (url.pathname === '/api/spaces/docs/overview') return json({ space: 'docs', pages: 2, tasks: { open: 1, done: 0 }, links: 0, tags: [] })
   if (url.pathname === '/api/workbench') return text(workbenchEdn)
@@ -64,7 +65,8 @@ const text = root?.textContent ?? ''
 const checks = [
   ['workbench mounted', root !== null && root.children.length > 0],
   ['page name rendered', text.includes('index.md')],
-  ['tree rendered', root?.querySelector('qs-lhs-tree') !== null],
+  ['explorer rendered', root?.querySelector('qs-explorer') !== null],
+  ['empty folder rendered', root?.querySelectorAll('.qs-tree-folder').length === 1],
   ['editor rendered', root?.querySelector('qs-texteditor') !== null],
   ['no captured errors', errors.length === 0],
 ]

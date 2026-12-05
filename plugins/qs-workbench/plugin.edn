@@ -3,7 +3,7 @@
  :title "Quicksilver workbench"
  :version "0.1.0"
  :modules ["modules/layout.edn"
-           "modules/ilhs-tree.edn"
+           "modules/explorer.edn"
            "modules/titlebar.edn"
            "modules/bhs-overview.edn"
            "modules/bhs-console.edn"

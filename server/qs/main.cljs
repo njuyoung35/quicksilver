@@ -56,6 +56,12 @@
         (http/json {:space name :count (count list) :pages list})
         (http/json-error 404 (str "unknown space: " name))))]
 
+   ["GET" "/api/spaces/:name/tree"
+    (fn [_req {:keys [name]}]
+      (if-let [explorer (spaces/tree cfg name)]
+        (http/json explorer)
+        (http/json-error 404 (str "unknown space: " name))))]
+
    ["GET" "/api/spaces/:name/page"
     (fn [req {:keys [name]}]
       (let [rel (http/query req "path")]

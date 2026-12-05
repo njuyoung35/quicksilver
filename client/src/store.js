@@ -10,6 +10,7 @@ export class QsStore extends EventTarget {
       space: null,
       workbench: null,
       pages: [],
+      folders: [],
       overview: null,
       currentPath: null,
       pageMeta: null,

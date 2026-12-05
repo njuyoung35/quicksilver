@@ -63,6 +63,7 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `client/` — **Lit 3 + Zag vanilla** (light DOM), 스타일은 daisyUI 5 + Tailwind 4. React/Radix/Preact 없음.
 - `just client` 빌드, `just dev`는 서버 전에 자동 빌드. `just smoke`가 happy-dom으로 셸 마운트를 검사한다.
 - `/api/workbench` EDN을 `edn-data`로 파싱하고, `:regions`/`:layout`을 그대로 렌더한다.
+- Explorer는 `/api/spaces/:name/tree`로 페이지와 디렉터리를 함께 받는다. 빈 폴더 표시는 `explorer` module의 `:show-empty-folders`(기본 true)로 제어한다.
 - region 수치는 `plugins/qs-workbench/modules/layout.edn`이 소유한다(ux.md 레이아웃 표).
 - 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
 

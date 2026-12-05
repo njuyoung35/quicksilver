@@ -67,6 +67,7 @@ Pages are plain Markdown written atomically by the server.
 - `GET /api/health`
 - `GET /api/spaces`
 - `GET /api/spaces/:name/pages`
+- `GET /api/spaces/:name/tree` (pages + directories, empty folders included)
 - `GET /api/spaces/:name/page?path=…`
 - `PUT /api/spaces/:name/page?path=…` (raw Markdown body)
 - `GET /api/spaces/:name/overview`

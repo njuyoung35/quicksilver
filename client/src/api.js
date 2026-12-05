@@ -38,6 +38,10 @@ export async function savePage (space, path, text) {
   })).json()
 }
 
+export async function getTree (space) {
+  return (await request(`/api/spaces/${encodeURIComponent(space)}/tree`)).json()
+}
+
 export async function getOverview (space) {
   return (await request(`/api/spaces/${encodeURIComponent(space)}/overview`)).json()
 }

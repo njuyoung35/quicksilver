@@ -122,12 +122,13 @@ export class QsWorkbench extends LitElement {
     if (!name) return
     this.store.update({ loading: true, error: null, space: name })
     try {
-      const [workbench, pages, overview] = await Promise.all([
+      const [workbench, tree, overview] = await Promise.all([
         api.getWorkbench(name),
-        api.listPages(name),
+        api.getTree(name),
         api.getOverview(name),
       ])
-      this.store.update({ workbench, pages, overview })
+      const pages = tree.pages ?? []
+      this.store.update({ workbench, pages, folders: tree.folders ?? [], overview })
       const target = path ?? (pages.includes('index.md') ? 'index.md' : pages[0])
       if (target) await this.loadPage(target, { push: options.push ?? false })
       else this.store.update({ currentPath: null, text: '', savedText: '', dirty: false })

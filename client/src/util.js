@@ -24,32 +24,59 @@ export function pageUrl (space, path) {
   return `${spaceUrl(space)}/${encodePath(path)}`
 }
 
-/** Turns a flat list of page paths into a folder/page tree. */
-export function buildTree (paths) {
+/**
+ * Turns page paths and directory paths into a folder/page tree.
+ * Directory paths come from the server explorer API and include empty
+ * directories; `empty` marks folders with no descendant pages.
+ */
+export function buildTree (pages, folders = []) {
   const root = { type: 'folder', name: '', path: '', children: new Map() }
-  for (const path of paths) {
-    const parts = path.split('/')
+
+  const ensureFolder = (parts) => {
     let node = root
-    parts.forEach((part, index) => {
-      const leaf = index === parts.length - 1
-      if (!node.children.has(part)) {
-        node.children.set(part, {
-          type: leaf ? 'page' : 'folder',
+    for (let index = 0; index < parts.length; index += 1) {
+      const part = parts[index]
+      let child = node.children.get(part)
+      if (!child) {
+        child = {
+          type: 'folder',
           name: part,
-          path: leaf ? path : parts.slice(0, index + 1).join('/'),
-          children: leaf ? null : new Map(),
-        })
+          path: parts.slice(0, index + 1).join('/'),
+          children: new Map(),
+        }
+        node.children.set(part, child)
       }
-      node = node.children.get(part)
-    })
+      if (child.type === 'page') return null
+      node = child
+    }
+    return node
   }
+
+  for (const folder of folders) {
+    if (typeof folder !== 'string' || folder.length === 0) continue
+    ensureFolder(folder.split('/').filter(Boolean))
+  }
+
+  for (const page of pages) {
+    const parts = page.split('/').filter(Boolean)
+    const name = parts.pop()
+    if (!name) continue
+    const parent = ensureFolder(parts)
+    if (!parent) continue
+    if (!parent.children.has(name)) {
+      parent.children.set(name, { type: 'page', name, path: page })
+    }
+  }
+
   const finalize = (node) => {
-    if (!node.children) return node
+    if (node.type === 'page') return node
     const children = [...node.children.values()]
       .map(finalize)
       .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'folder' ? -1 : 1))
-    return { ...node, children }
+    const empty = children.every((child) => child.type === 'folder' && child.empty)
+    return { ...node, children, empty }
   }
+
   return finalize(root).children
 }
 

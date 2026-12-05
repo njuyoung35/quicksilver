@@ -98,6 +98,35 @@
                   :else acc)))
             acc entries)))
 
+(declare pages)
+
+(defn- dirs-walk [root dir acc]
+  (let [entries (.readdirSync node-fs dir #js {:withFileTypes true})]
+    (reduce (fn [acc entry]
+              (let [name (.-name entry)]
+                (if (and (.isDirectory entry) (not (str/starts-with? name ".")))
+                  (let [full (path/join dir name)
+                        relative (path/relative root full)]
+                    (dirs-walk root full (conj acc relative)))
+                  acc)))
+            acc
+            entries)))
+
+(defn folders
+  "Relative directory paths in a space, including empty directories."
+  [cfg name]
+  (when-let [root (space-root cfg name)]
+    (when (node-fs/existsSync root)
+      (vec (sort (dirs-walk root root []))))))
+
+(defn tree
+  "Pages plus all directories (empty ones included), for the explorer."
+  [cfg name]
+  (when-let [page-list (pages cfg name)]
+    {:space name
+     :folders (or (folders cfg name) [])
+     :pages page-list}))
+
 (defn pages
   "Relative Markdown page paths in a space, sorted."
   [cfg name]

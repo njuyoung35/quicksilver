@@ -82,8 +82,8 @@ plugins/qs-workbench/          # plugin
 | 영역 | 타입 |
 | --- | --- |
 | titlebar | `:titlebar/page-name`, `:titlebar/space-switcher` |
-| lhs | `:lhs/tree` |
-| ilhs | `:ilhs/outline` |
+| lhs | (activity bar placeholder) |
+| ilhs | `:explorer/tree` |
 | rhs | `:rhs/aux` |
 | bhs | `:bhs/tabs`, `:view/overview`, `:view/data`, `:view/console` |
 | statusbar | `:statusbar/space`, `:statusbar/save-state` |
@@ -191,7 +191,8 @@ plugins/qs-workbench/          # plugin
 - `/api/workbench` EDN 응답: 구현됨 (space 없으면 404)
 - 첫 module: `plugins/qs-workbench/modules/*.edn` (titlebar, bhs-overview, bhs-console, statusbar, texteditor)
 - `plugins/hello`도 plugin/module 모델로 이전
-- Lit 렌더러: 첫 슬라이스 구현 (titlebar, ilhs tree, bhs tabs, statusbar, texteditor)
+- Lit 렌더러: 첫 슬라이스 구현 (titlebar, explorer, bhs tabs, statusbar, texteditor)
+- explorer: `GET /api/spaces/:name/tree` (folders + pages), `show-empty-folders` module config (default true)
 - layout module: `:contributes :workbench/layout` + `:layout` payload
 - React/Radix/Preact 의존성 제거, `client/`는 Lit으로 교체 (`first-picture` 태그 보존)
 

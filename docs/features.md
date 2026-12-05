@@ -30,7 +30,8 @@ author: deepseek
 
 - [ ] wiki link `[[…]]`
 - [ ] linked mention
-- [x] search (사이드바 필터)
+- [x] explorer (파일 트리: 빈 폴더 옵션 `show-empty-folders`, 기본 표시)
+- [x] search (explorer 필터)
 - [ ] full-text search
 - [ ] transclusion
 - [ ] live query
