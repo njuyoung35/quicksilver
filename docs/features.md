@@ -9,13 +9,14 @@ author: deepseek
 
 ## Workbench
 
-- [ ] overview — pages(일/주/월), tasks(open/done), links, documents(disk), top tags, runtime(version/script count/style count)
+- [x] overview — pages, tasks(open/done), links, top tags (Dock 구현)
 - [ ] config — appearance, editor, layout, widgets, smart quotes, sync, capture, indexing, journal, query, GitHub, key bindings
-- [ ] data, code, libraries, maintenance, console
+- [x] data (현재 page metadata), [x] console (client log); code/libraries/maintenance 미구현
 
 ## Editing & writing
 
-- [ ] Live preview editor
+- [x] Text editor (CodeMirror 6, 저장·프리뷰 토글)
+- [ ] Live preview (인라인 데코레이션)
 - [ ] tasks (checkbox ↔ `task.*.v1` 이벤트)
 - [ ] outlining
 - [ ] vim mode
@@ -29,7 +30,8 @@ author: deepseek
 
 - [ ] wiki link `[[…]]`
 - [ ] linked mention
-- [ ] search
+- [x] search (사이드바 필터)
+- [ ] full-text search
 - [ ] transclusion
 - [ ] live query
 - [ ] tags
@@ -71,4 +73,4 @@ author: deepseek
 ## Meta
 
 - [ ] URI scheme
-- [ ] REST API & route (초기 `/api/spaces`, `/api/spaces/:name/pages` 구현)
+- [x] REST API & route (`/api/spaces`, pages, page GET/PUT, overview)`

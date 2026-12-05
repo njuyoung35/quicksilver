@@ -23,7 +23,8 @@ just dev                    # http://127.0.0.1:18081/
 | 명령 | 설명 |
 | --- | --- |
 | `just setup` | 의존성 설치 |
-| `just dev [port]` | 개발 서버 (기본 18081) |
+| `just client` | 워크벤치 클라이언트 빌드 (`client/dist`) |
+| `just dev [port]` | 개발 서버 (기본 18081, 클라이언트 먼저 빌드) |
 | `just seed` | 샘플 space(`notes`) 내용 복사 |
 | `just check` | 엔트리 JS 구문 검사 |
 | `just discovery [port]` | `/api/discovery` 조회 |
@@ -43,6 +44,17 @@ just dev                    # http://127.0.0.1:18081/
 - 브라우저: `/spaces/docs`, `/spaces/monospace`; API: `/api/spaces`, `/api/spaces/:name/pages`.
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.
 - `monospace/`는 ACE 구조(`+`, `atlas`, `calendar`, `effort`, `x`) 실험 space다.
+
+## Workbench 클라이언트
+
+- `client/` — React 19 + CodeMirror 6 + Radix UI. 스타일은 daisyUI 5 + Tailwind 4.
+- `just client`가 `client/dist`를 만든다. `just dev`는 서버 시작 전에 자동 빌드한다.
+- 서버는 `/`와 `/s/*`에서 셸(`client/dist/index.html`), `/assets/*`에서 번들을 서빙한다.
+- 레이아웃: 상단 바 · 좌측 페이지 트리 · 중앙 CM6 에디터(프리뷰 토글) · 하단 Dock(Overview/Data/Console) · 상태바.
+- 키: `Ctrl/Cmd+K` 페이지 피커, `Ctrl/Cmd+/` 커맨드 팔레트, `Ctrl/Cmd+S` 저장.
+- 편집 저장은 `PUT /api/spaces/:name/page?path=`로 원자적 파일 쓰기.
+- Dock 탭은 `client/src/registry.js`에 등록된다. 셸은 탭을 직접 import하지 않는다(플러그인 경계).
+- 클라이언트 번들은 빌드 산출물이며 gitignore된다.
 
 ## UI 스택 (확정)
 
@@ -91,3 +103,5 @@ just qd check plugins/hello
 - `curl http://127.0.0.1:18081/api/spaces`
 - `curl http://127.0.0.1:18081/api/spaces/docs/pages`
 - `curl 'http://127.0.0.1:18081/api/spaces/docs/page?path=adr.md'`
+- `curl 'http://127.0.0.1:18081/api/spaces/docs/overview'`
+- `curl -X PUT --data-binary @page.md 'http://127.0.0.1:18081/api/spaces/notes/page?path=new.md'`

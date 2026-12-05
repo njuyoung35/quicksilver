@@ -3,4 +3,5 @@ node_modules/
 .pnpm-store/
 .tools/
 dev/qs-root/
+client/dist/
 .spike/

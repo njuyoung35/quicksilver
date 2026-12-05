@@ -12,6 +12,7 @@ command or recipe needed to recreate it.
 | 2026-12-05 | nbb | 1.6.215 | `node_modules/` (npm) | ClojureScript (SCI) runtime on Node for the qs server and plugins | `scripts/bootstrap.sh`, then `just setup` |
 | 2026-12-05 | just | 1.59.0 | `.tools/just` (project-local binary) | Run project commands from `justfile` | `scripts/bootstrap.sh` |
 | 2026-12-06 | markdown-it | 15.0.3 | `node_modules/` (npm) | Markdown → HTML in the JS edge (`render.mjs`); kept out of the Clojure core | `just setup` |
+| 2026-12-06 | workbench client stack | react 19.3.1, react-dom 19.3.1, @codemirror/* (state 6.7.6, view 6.44.2, lang-markdown 6.5.3, commands 6.11.2, language 6.13.1), @radix-ui/react-dropdown-menu 2.2.2, daisyui 5.8.3, tailwindcss 4.3.5, @tailwindcss/cli 4.3.5, esbuild 0.28.2 | `node_modules/` (npm, devDependencies) | Build the workbench client bundle (`client/dist`) | `just setup && just client` |
 
 ## Notes
 
@@ -24,4 +25,6 @@ command or recipe needed to recreate it.
 - The installed DSH profile is separate from this repository's dependencies:
   the profile links this package, and `nbb`/`markdown-it` resolve from this
   repository's `node_modules`.
-- Lockfile: `package-lock.json` pins nbb 1.6.215 and markdown-it 15.0.3.
+- Lockfile: `package-lock.json` pins the runtime and client build dependencies.
+- `client/dist/` is a build artifact (gitignored) produced by `just client`; `just dev` rebuilds it first.
+- npm reported blocked install scripts for esbuild/@parcel/watcher; esbuild's platform binary resolves from the optional dependency and works without approving scripts.

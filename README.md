@@ -15,9 +15,9 @@ directory and a static registry index.
 ```sh
 ./scripts/bootstrap.sh   # installs just into .tools/ (recorded in docs/_agent/installs.md)
 export PATH="$PWD/.tools:$PATH"
-just setup               # npm install (nbb, markdown-it) with a workspace-local cache
+just setup               # npm install (nbb, markdown-it, client stack) with a workspace-local cache
 just seed                # copy the sample space into dev/qs-root
-just dev                 # http://127.0.0.1:18081/
+just dev                 # builds the client, then http://127.0.0.1:18081/
 ```
 
 Then open `/spaces/docs`, or use `just spaces`, `just pages`, `just discovery`.
@@ -38,6 +38,8 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `boot.mjs` | Loads the ClojureScript server through nbb; installs the JS edge |
 | `render.mjs` | Markdown → HTML on the JS edge (markdown-it) |
 | `dev.mjs` | Plain Node dev process (no DSH) |
+| `client/` | Workbench client: React 19, CodeMirror 6, Radix UI, daisyUI/Tailwind |
+| `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
 | `plugins/<name>/` | Feature plugins, each an independent DSH bundle |
 | `registry/index.json` | Static plugin index (discovery) |
@@ -53,12 +55,21 @@ Production default is `/var/lib/qs` (set by the DSH row). Development uses
 `dev/qs-root`. The root holds `server.json`, `spaces.json`, `users.json`,
 `update-check.json`, `spaces/<name>/`, and `search/indexes/`.
 
+## Workbench
+
+`/` serves the workbench shell: top bar, page tree, CodeMirror editor with a
+preview toggle, and a bottom dock (Overview / Data / Console). `Ctrl/Cmd+K`
+opens the page picker, `Ctrl/Cmd+/` the command palette, `Ctrl/Cmd+S` saves.
+Pages are plain Markdown written atomically by the server.
+
 ## API
 
 - `GET /api/health`
 - `GET /api/spaces`
 - `GET /api/spaces/:name/pages`
 - `GET /api/spaces/:name/page?path=…`
+- `PUT /api/spaces/:name/page?path=…` (raw Markdown body)
+- `GET /api/spaces/:name/overview`
 - `GET /api/discovery`
 - `GET /spaces/:name` and `GET /spaces/:name/<page>` (HTML)
 

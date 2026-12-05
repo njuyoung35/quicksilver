@@ -41,6 +41,14 @@ author: deepseek
 - 플러그인 의존성 4종과 `:requires` 초안, resolver 스키마 초안, 네이밍 3층 초안.
 - JSON은 얕은 관행 영역(i18n)에 한해 허용.
 
+## 이번 턴의 변경 (2026-12-06, 4차)
+
+- SilverBullet-like workbench 클라이언트 구현: React 19 + CM6 + Radix, daisyUI/Tailwind.
+- 레이아웃: 상단 바, 페이지 트리, 에디터(+프리뷰), 하단 Dock(Overview/Data/Console), 상태바.
+- Dock 탭은 `client/src/registry.js`로 기여(플러그인 경계). 셸은 직접 import하지 않는다.
+- 서버: 정적 자산 서빙(`/assets/*`, `/`·`/s/*` 셸), `PUT /api/spaces/:name/page`, `GET .../overview`.
+- 클라이언트 스택 의존성 설치·기록, `just client`/`just dev` 파이프라인.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

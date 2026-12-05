@@ -17,8 +17,12 @@ bootstrap:
 setup:
     cd "{{repo}}" && npm_config_cache="{{repo}}/.cache/npm" npm install --no-fund --no-audit
 
-# Run the qs server (default host port 18081).
-dev port="18081":
+# Build the workbench client bundle (esbuild + Tailwind/daisyUI).
+client:
+    cd "{{repo}}" && node client/build.mjs
+
+# Run the qs server; rebuilds the workbench client first.
+dev port="18081": client
     cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node dev.mjs
 
 # Copy the sample space into the dev root.
@@ -35,6 +39,7 @@ check:
     cd "{{repo}}" && node --check bin/qs.mjs
     cd "{{repo}}" && node --check bin/qd.mjs
     cd "{{repo}}" && node --check cli/main.mjs
+    cd "{{repo}}" && node --check client/build.mjs
 
 # Run the quicksilver CLI (qs ...).
 qs *args:

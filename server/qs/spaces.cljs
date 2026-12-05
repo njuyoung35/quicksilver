@@ -129,6 +129,47 @@
       {:frontmatter fields :body body})
     {:frontmatter {} :body text}))
 
+(defn write-page!
+  "Atomically writes a Markdown page; false when the target is invalid."
+  [cfg name rel text]
+  (when (and (string? rel) (or (str/ends-with? rel ".md") (str/ends-with? rel ".markdown")))
+    (when-let [root (space-root cfg name)]
+      (when-let [file (safe-page-path root rel)]
+        (try
+          (let [tmp (str file ".tmp-" (.-pid js/process) "-" (.getTime (js/Date.)))]
+            (node-fs/writeFileSync tmp text)
+            (node-fs/renameSync tmp file)
+            true)
+          (catch :default error
+            (.error js/console (str "qs: cannot write " rel ": " (.-message error)))
+            false))))))
+
+(declare read-page)
+
+(defn overview
+  "Aggregate counts for the dock: pages, tasks, wiki links, top tags."
+  [cfg name]
+  (when-let [page-list (pages cfg name)]
+    (let [bodies (keep (fn [rel]
+                         (try (:body (read-page cfg name rel))
+                              (catch :default _ nil)))
+                       page-list)
+          joined (str/join "\n" bodies)
+          open-tasks (count (re-seq #"(?m)^\s*[-*]\s*\[ \]" joined))
+          done-tasks (count (re-seq #"(?m)^\s*[-*]\s*\[[xX]\]" joined))
+          links (count (re-seq #"\[\[[^\]]+\]\]" joined))
+          tags (->> (re-seq #"(?:^|\s)#([A-Za-z0-9_/-]+)" joined)
+                    (map second)
+                    frequencies
+                    (sort-by second >)
+                    (take 12)
+                    (mapv (fn [[tag n]] {:tag tag :count n})))]
+      {:space name
+       :pages (count page-list)
+       :tasks {:open open-tasks :done done-tasks}
+       :links links
+       :tags tags})))
+
 (defn read-page
   "Reads one Markdown page from a space; nil when absent or outside the space."
   [cfg name rel]

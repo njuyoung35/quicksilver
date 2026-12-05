@@ -16,6 +16,7 @@ const config = {
   pluginsDir: process.env.QS_PLUGINS ?? `${REPO_DIR}plugins`,
   registryFile: process.env.QS_REGISTRY ?? `${REPO_DIR}registry/index.json`,
   spacesFile: process.env.QS_SPACES ?? `${REPO_DIR}spaces.edn`,
+  clientDir: process.env.QS_CLIENT ?? `${REPO_DIR}client/dist`,
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {

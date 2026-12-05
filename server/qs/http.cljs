@@ -68,14 +68,26 @@
   (let [url (js/URL. (str "http://localhost" (.-url req)))
         pathname (.-pathname url)
         found (route-for routes (.-method req) pathname)]
-    (try
-      (if found
-        (let [[handler params] found]
-          (send! res (handler req params)))
-        (send! res (not-found)))
-      (catch :default error
-        (.error js/console error)
-        (send! res (server-error))))))
+    (-> (js/Promise.resolve (if found
+                              (let [[handler params] found]
+                                (handler req params))
+                              (not-found)))
+        (.then (fn [response]
+                 (send! res (or response (not-found)))))
+        (.catch (fn [error]
+                  (.error js/console error)
+                  (when-not (.-headersSent res)
+                    (send! res (server-error))))))))
+
+(defn read-body
+  "Collects the whole request body as UTF-8 text."
+  [req]
+  (js/Promise.
+   (fn [resolve reject]
+     (let [parts (atom "")]
+       (.on req "data" (fn [chunk] (swap! parts str chunk)))
+       (.on req "end" (fn [] (resolve @parts)))
+       (.on req "error" reject)))))
 
 (defn query
   "One query-string parameter from the request, or nil."

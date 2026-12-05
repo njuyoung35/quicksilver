@@ -6,6 +6,7 @@
             [qs.http :as http]
             [qs.pages :as pages]
             [qs.spaces :as spaces]
+            [qs.static :as static]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 
@@ -24,12 +25,23 @@
   (ensure-file! (path/join (:root cfg) "update-check.json") {:version 1})
   (spaces/ensure! cfg))
 
+(defn- client-index
+  "The workbench shell; falls back to a build hint when client/dist is absent."
+  [cfg]
+  (or (static/serve (:client-dir cfg) "index.html")
+      {:status 200
+       :headers {"content-type" "text/html; charset=utf-8"}
+       :body (str "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
+                  "<title>quicksilver</title></head><body style=\"font-family:system-ui;padding:40px\">"
+                  "<h1>quicksilver</h1><p>클라이언트 번들이 아직 없습니다. <code>just client</code>로 빌드하세요.</p>"
+                  "</body></html>")}))
+
 (defn- routes [cfg]
   [["GET" "/api/health"
     (fn [_req _params]
       (http/json {:ok true
                   :name "quicksilver"
-                  :version "0.3.0"
+                  :version "0.4.0"
                   :root (:root cfg)}))]
 
    ["GET" "/api/spaces"
@@ -49,9 +61,41 @@
           (http/json page)
           (http/json-error 404 "page not found"))))]
 
+   ["PUT" "/api/spaces/:name/page"
+    (fn [req {:keys [name]}]
+      (let [rel (http/query req "path")]
+        (cond
+          (nil? rel) (http/json-error 400 "missing path")
+          :else (-> (http/read-body req)
+                    (.then (fn [body]
+                             (if (> (.-length body) (* 1024 1024))
+                               (http/json-error 413 "page too large")
+                               (if (spaces/write-page! cfg name rel body)
+                                 (http/json {:ok true :space name :path rel})
+                                 (http/json-error 400 "cannot write page")))))))))]
+
+   ["GET" "/api/spaces/:name/overview"
+    (fn [_req {:keys [name]}]
+      (if-let [stats (spaces/overview cfg name)]
+        (http/json stats)
+        (http/json-error 404 (str "unknown space: " name))))]
+
+   ["GET" "/assets/*path"
+    (fn [_req {:keys [path]}]
+      (or (static/serve (:client-dir cfg) path)
+          (http/not-found)))]
+
+   ["GET" "/favicon.ico"
+    (fn [_req _params]
+      {:status 204 :headers {} :body ""})]
+
    ["GET" "/"
     (fn [_req _params]
-      (http/html (pages/home cfg (spaces/list-spaces cfg))))]
+      (client-index cfg))]
+
+   ["GET" "/s/*path"
+    (fn [_req _params]
+      (client-index cfg))]
 
    ["GET" "/spaces/:name"
     (fn [_req {:keys [name]}]

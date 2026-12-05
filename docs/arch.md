@@ -58,11 +58,13 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
   - `GET /api/discovery` — `plugins/`와 정적 레지스트리
 - 마크다운 렌더링은 JS 엣지의 `render.mjs`가 담당하고, Clojure는 HTML 문자열만 받는다.
 
-## UI (계획)
+## UI
 
-- 에디터는 CodeMirror 6, 스타일은 daisyUI + Tailwind CSS, 선언은 EDN.
-- 레이어: L1 구조 선언 → L2 의미 토큰 → L3 테마 매핑 → L4 daisyUI/Tailwind 값. qs 코어는 L4 값을 소유하지 않는다.
-- 클라이언트는 시각 플러그인으로 분리한다(초안: [UI layers](_agent/draft-ui-layers.md), [ecosystem](_agent/draft-ecosystem.md)).
+- **Workbench 셸**은 `client/`(React 19 + CM6 + Radix)로 구현되어 `/`와 `/s/*`에서 서빙된다. 상단 바, 좌측 트리, 에디터, 하단 Dock(Overview/Data/Console), 상태바로 구성된다.
+- 값은 daisyUI 5 + Tailwind 4 변수(`--color-*`, `--radius-*`, `--spacing`)에서 온다. qs 코드에는 hex/px가 없다.
+- 셸은 `client/src/registry.js`로 Dock 탭·뷰를 받는다. 시각 모듈은 레지스트리에 기여하고 셸은 직접 import하지 않는다 — 플러그인 경계.
+- 선언 계층(서버 EDN → JS 레지스트리)은 다음 단계다. 현재 셸은 정적 레이아웃 + JSON 데이터 API.
+- 에디터는 T1 시각 플러그인으로 추출 예정(`@qs/texteditor`/`@qs/codemirror` 계약 분리).
 
 ## 인덱스 (예약)
 
