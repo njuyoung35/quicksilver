@@ -36,4 +36,4 @@
      :root root
      :plugins-dir (:pluginsDir explicit)
      :registry-file (:registryFile explicit)
-     :docs-dir (:docsDir explicit)}))
+     :spaces-file (:spacesFile explicit)}))

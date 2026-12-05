@@ -59,7 +59,7 @@ export async function apply(ctx, config) {
       ...settings,
       pluginsDir: `${REPO_DIR}plugins`,
       registryFile: `${REPO_DIR}registry/index.json`,
-      docsDir: `${REPO_DIR}docs`,
+      spacesFile: `${REPO_DIR}spaces.edn`,
     })
   } catch (error) {
     if (error?.code === 'EADDRINUSE') {

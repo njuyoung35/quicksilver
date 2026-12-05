@@ -1,0 +1,7 @@
+{:version 1
+ :spaces [{:name "docs"
+           :path "docs"
+           :kind "docs"}
+          {:name "monospace"
+           :path "monospace"
+           :kind "space"}]}

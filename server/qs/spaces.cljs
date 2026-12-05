@@ -22,10 +22,36 @@
   (let [p (:path space)]
     (if (path/isAbsolute p) p (path/join (:root cfg) p))))
 
+(defn- manifest-entries
+  "Resolves the workspace spaces manifest into registry entries. Paths are
+  relative to the manifest file unless absolute."
+  [file]
+  (let [manifest (fs/read-edn file)
+        base (path/dirname file)]
+    (mapv (fn [entry]
+            (let [p (:path entry)]
+              (assoc entry
+                     :path (if (path/isAbsolute p) p (path/resolve base p))
+                     :kind (or (:kind entry) "space"))))
+          (:spaces manifest))))
+
+(defn- merge-entries
+  "Merges manifest entries into the registry by name, preserving order."
+  [current entries]
+  (reduce (fn [acc entry]
+            (let [index (first (keep-indexed
+                                (fn [i existing]
+                                  (when (= (:name existing) (:name entry)) i))
+                                acc))]
+              (if (nil? index)
+                (conj acc entry)
+                (assoc acc index (merge (nth acc index) entry)))))
+          current
+          entries))
+
 (defn ensure!
-  "Creates the registry, the default notes space, and the docs space entry.
-  Existing registry entries are preserved; the docs entry follows the
-  configured docs directory if it moved."
+  "Creates the registry and the default notes space, then applies the
+  workspace spaces manifest (for example docs/ and monospace/)."
   [cfg]
   (let [file (registry-file cfg)]
     (when-not (node-fs/existsSync file)
@@ -34,21 +60,10 @@
                             :spaces [{:name "notes"
                                       :path "spaces/notes"
                                       :createdAt (js/Date.)}]}))
-    (when-let [docs (:docs-dir cfg)]
-      (when (node-fs/existsSync docs)
+    (when-let [spaces-file (:spaces-file cfg)]
+      (when (node-fs/existsSync spaces-file)
         (let [current (load cfg)
-              resolved (path/resolve docs)
-              entry (first (filter (fn [space] (= "docs" (:name space))) current))
-              updated (cond
-                        (nil? entry)
-                        (conj current {:name "docs" :path resolved :kind "docs"})
-                        (not= resolved (:path entry))
-                        (mapv (fn [space]
-                                (if (= "docs" (:name space))
-                                  (assoc space :path resolved :kind "docs")
-                                  space))
-                              current)
-                        :else current)]
+              updated (merge-entries current (manifest-entries spaces-file))]
           (when-not (= current updated)
             (fs/write-json! file {:version 1 :spaces updated})))))
     (load cfg)))
