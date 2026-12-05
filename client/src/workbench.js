@@ -274,7 +274,9 @@ export class QsWorkbench extends LitElement {
     const start = kind === 'ilhs' ? event.clientX : event.clientY
     const initial = this.layoutSize(kind)
     const onMove = (moveEvent) => {
-      const delta = (kind === 'ilhs' ? moveEvent.clientX : moveEvent.clientY) - start
+      const raw = (kind === 'ilhs' ? moveEvent.clientX : moveEvent.clientY) - start
+      // bhs is bottom-anchored: moving the separator up grows the panel.
+      const delta = kind === 'ilhs' ? raw : -raw
       this.setLayoutSize(kind, this.clampSize(kind, initial + delta))
     }
     const onUp = () => {
@@ -295,8 +297,8 @@ export class QsWorkbench extends LitElement {
       if (event.key === 'ArrowLeft') delta = -step
       else if (event.key === 'ArrowRight') delta = step
     } else {
-      if (event.key === 'ArrowUp') delta = -step
-      else if (event.key === 'ArrowDown') delta = step
+      if (event.key === 'ArrowUp') delta = step
+      else if (event.key === 'ArrowDown') delta = -step
     }
     if (delta === 0) return
     event.preventDefault()
