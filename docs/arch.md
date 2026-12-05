@@ -49,7 +49,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 
 - 리스너: `node:http`, `0.0.0.0:18081` (DSH 행 기본값).
 - 루트: `/var/lib/qs` — `server.json`, `spaces.json`, `users.json`, `update-check.json`, `spaces/`, `search/indexes/`.
-- space의 `path`는 루트 기준 상대 경로가 원칙. `docs/`처럼 저장소 안에 그대로 호스팅하는 space는 절대 경로를 쓴다.
+- space의 `path`는 루트 기준 상대 경로가 원칙. `docs/`·`monospace/`처럼 저장소 안에 그대로 호스팅하는 space는 `spaces.edn` 매니페스트에 상대 경로로 선언하고, 부팅 시 절대 경로로 `spaces.json`에 등록된다.
 - 현재 엔드포인트:
   - `GET /` — space 목록
   - `GET /api/health`
@@ -57,6 +57,12 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
   - `GET /spaces/:name`, `GET /spaces/:name/<page>`
   - `GET /api/discovery` — `plugins/`와 정적 레지스트리
 - 마크다운 렌더링은 JS 엣지의 `render.mjs`가 담당하고, Clojure는 HTML 문자열만 받는다.
+
+## UI (계획)
+
+- 에디터는 CodeMirror 6, 스타일은 daisyUI + Tailwind CSS, 선언은 EDN.
+- 레이어: L1 구조 선언 → L2 의미 토큰 → L3 테마 매핑 → L4 daisyUI/Tailwind 값. qs 코어는 L4 값을 소유하지 않는다.
+- 클라이언트는 시각 플러그인으로 분리한다(초안: [UI layers](_agent/draft-ui-layers.md), [ecosystem](_agent/draft-ecosystem.md)).
 
 ## 인덱스 (예약)
 

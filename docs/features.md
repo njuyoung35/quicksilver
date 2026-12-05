@@ -5,6 +5,8 @@ author: deepseek
 
 초기 인벤토리. 상태 표시: `구현` / `설계` / `미정`.
 
+**구현 순서:** 작업은 주로 이 문서를 기준으로 나아간다. workbench는 뒤로 미루고 **editing & writing**부터 시작한다. tasks, vim mode, embed, transclusion 등은 아직 다루지 않는다. 에디터·선언적 UI는 CodeMirror 6 및 EDN UI 계층 논의가 선행되어야 한다([UI layers](_agent/draft-ui-layers.md)).
+
 ## Workbench
 
 - [ ] overview — pages(일/주/월), tasks(open/done), links, documents(disk), top tags, runtime(version/script count/style count)

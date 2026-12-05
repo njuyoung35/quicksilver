@@ -27,18 +27,34 @@ just dev                    # http://127.0.0.1:18081/
 | `just seed` | 샘플 space(`notes`) 내용 복사 |
 | `just check` | 엔트리 JS 구문 검사 |
 | `just discovery [port]` | `/api/discovery` 조회 |
+| `just spaces [port]` | 등록된 space 목록 |
+| `just pages [space]` | space의 페이지 목록 (기본 docs) |
 
 ## 포트와 루트
 
 - 개발/호스팅: `0.0.0.0:18081`. DSH 행도 같은 값을 쓴다.
 - `QS_ROOT` 기본값은 `/var/lib/qs`. 개발은 `dev/qs-root`(gitignore)를 쓴다.
-- `QS_PORT`, `QS_HOST`, `QS_ROOT`, `QS_PLUGINS`, `QS_REGISTRY`, `QS_DOCS`로 덮어쓸 수 있다.
+- `QS_PORT`, `QS_HOST`, `QS_ROOT`, `QS_PLUGINS`, `QS_REGISTRY`, `QS_SPACES`로 덮어쓸 수 있다.
 
-## `docs/` space
+## Space 매니페스트
 
-- `docs/` 폴더 자체가 space다. 서버 부팅 시 `spaces.json`에 `docs` 항목이 자동 등록된다(절대 경로).
-- 브라우저: `/spaces/docs`, API: `/api/spaces/docs/pages`.
+- `spaces.edn`이 워크스페이스 space를 선언한다. 현재 `docs`와 `monospace`.
+- 경로는 매니페스트 파일 기준 상대 경로이며, 부팅 시 `spaces.json`에 절대 경로로 등록·갱신된다.
+- 브라우저: `/spaces/docs`, `/spaces/monospace`; API: `/api/spaces`, `/api/spaces/:name/pages`.
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.
+- `monospace/`는 ACE 구조(`+`, `atlas`, `calendar`, `effort`, `x`) 실험 space다.
+
+## UI 스택 (계획)
+
+- 에디터는 CodeMirror 6, 스타일은 daisyUI 5 + Tailwind CSS 4, 헤드리스 상호작용은 어댑터 뒤의 라이브러리.
+- qs 코어는 색상값·수치를 소유하지 않고 의미 토큰만 선언한다(초안: [UI layers](_agent/draft-ui-layers.md)).
+- 클라이언트 JS는 시각 플러그인으로 분리하는 방향([ecosystem draft](_agent/draft-ecosystem.md)).
+
+## Git
+
+- 저장소는 git으로 관리한다. 에이전트 커밋 아이덴티티는 `deepseek <deepseek@quicksilver.local>`(로컬 설정).
+- 커밋 전 `just check`를 돌린다.
+- `node_modules/`, `.cache/`, `.tools/`, `dev/qs-root/`는 추적하지 않는다.
 
 ## 작성 규칙
 

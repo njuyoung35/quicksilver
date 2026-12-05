@@ -38,6 +38,18 @@ VS Code 확장 API의 세 기둥을 참조하되, 선언 형식을 JSON에서 ED
 
 `capabilities`는 플러그인이 요구하는 권한이다. 코어는 설치·활성화 시 이 집합을 검사하고, 이후 API 호출에서 강제한다(설계 예정).
 
+## 플러그인 티어 (초안)
+
+| 티어 | 의미 | 배포/활성화 |
+| --- | --- | --- |
+| T0 builtin | 코어 런타임 (커맨드 버스, spaces API) | qs 패키지 내부, 항상 |
+| T1 builtin pre-activated | 에디터·워크벤치 등 권장 세트 | qs 저장소의 별도 번들, 기본 켜짐 |
+| T2 official optional | 공식 선택 플러그인 | 공식 레지스트리, 기본 꺼짐 |
+| T3 official latent | 실험/특수 배포 | 공식이지만 기본 미노출 |
+| T4 community/personal | 개인·커뮤니티 배포 | npm/GitHub tag |
+
+상세와 설치 메커니즘은 [ecosystem draft](_agent/draft-ecosystem.md)를 따른다.
+
 ## 활성화 이벤트
 
 | qs 이벤트 | VS Code 대응 | 트리거 |

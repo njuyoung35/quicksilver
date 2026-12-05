@@ -5,10 +5,10 @@ author: deepseek
 
 A spaces server for notes, tasks, and editing — a DSH plugin with a
 ClojureScript core on Node (nbb/SCI, no JVM). Markdown directories are
-**spaces**; this repository's own `docs/` is hosted as the first space at
-`http://127.0.0.1:18081/spaces/docs`. Feature plugins are independent DSH
-bundles under `plugins/`, discovered through the local directory and a static
-registry index.
+**spaces** declared in `spaces.edn`; this repository hosts its own `docs/`
+and the `monospace/` space at `http://127.0.0.1:18081/`. Feature plugins are
+independent DSH bundles under `plugins/`, discovered through the local
+directory and a static registry index.
 
 ## Quick start
 
@@ -33,7 +33,9 @@ Then open `/spaces/docs`, or use `just spaces`, `just pages`, `just discovery`.
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
 | `plugins/<name>/` | Feature plugins, each an independent DSH bundle |
 | `registry/index.json` | Static plugin index (discovery) |
+| `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
 | `docs/` | Documentation, hosted as the `docs` space; `docs/_agent/` is agent-authored |
+| `monospace/` | Experimental ACE space (`+`, `atlas`, `calendar`, `effort`, `x`) |
 | `bundle-docs/` | DSH bundle detail documents (image-only) |
 | `dev/seed/`, `dev/qs-root/` | Sample space and the dev server root |
 
@@ -60,9 +62,18 @@ loads fresh code only after the DSH app restarts, so development runs the
 server with `just dev`. The DSH row is currently **disabled** while the server
 is developed; re-enable it and restart DSH to hand port 18081 back to the plugin.
 
+## Version control
+
+Git is initialized in this repository; agent commits use the local identity
+`deepseek <deepseek@quicksilver.local>`. The UI stack (daisyUI + Tailwind CSS,
+CodeMirror 6) is planned and drafted before adoption.
+
 ## Docs
 
 - [ADR](docs/adr.md), [Architecture](docs/arch.md), [Development](docs/dev.md),
   [Extension](docs/extension.md), [Features](docs/features.md),
   [Glossary](docs/glossary.md), [UX](docs/ux.md)
 - Agent-authored notes: [docs/_agent/](docs/_agent/)
+  - [UI layers](docs/_agent/draft-ui-layers.md),
+    [plugin tiers & editor](docs/_agent/draft-ecosystem.md),
+    [effect boundary](docs/_agent/draft-effect-boundary.md)

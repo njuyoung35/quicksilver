@@ -22,12 +22,16 @@ author: deepseek
 - 저장 모델은 envelope + tier 0~3 + append-only 로그 + fold.
 - 생명주기 소유권은 LoD별 위임(방임 / 외부 위임 / 시스템 소유).
 
-## 이번 턴의 변경
+## 이번 턴의 변경 (2026-12-06, 2차)
 
 - `docs/`를 space로 호스팅(18081), 문서 구조를 `docs/*.md` + `docs/_agent/`로 재편.
 - 번들 상세 문서를 `bundle-docs/`로 이동(DETAIL.md는 이미지 1줄 규칙 유지).
 - 마크다운 렌더러 도입(markdown-it 15.0.3, JS 엣지).
 - space/page API와 HTML 뷰 추가.
+- `spaces.edn` 매니페스트 도입: `docs`, `monospace` 등록. 문서/코드에서 docsDir 하드코딩 제거.
+- `monospace/`(ACE 구조: `+`, `atlas`, `calendar`, `effort`, `x`) space 등록.
+- git 초기화 및 최초 커밋.
+- 용어집 확장(TERM-001~041), UI 계층·플러그인 티어/에디터/경로 해석 초안 작성.
 
 ## 알려진 한계
 

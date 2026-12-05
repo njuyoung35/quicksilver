@@ -10,6 +10,8 @@ author: deepseek
 - [Architecture snapshot](architecture.md) — 구현 시점의 구조와 결정 요약
 - [Install log](installs.md) — 컨테이너에 설치한 도구와 재현 명령
 - [Drafting: effect boundary](draft-effect-boundary.md) — Clojure 코어 / JS·TS 엣지 경계 초안
+- [Drafting: UI layers](draft-ui-layers.md) — 선언·토큰·테마·구체값 계층, VS Code UX 용어
+- [Drafting: plugin tiers & editor](draft-ecosystem.md) — 플러그인 티어, CodeMirror 6 위치, 경로 해석
 
 ## 규칙
 
