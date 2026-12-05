@@ -80,21 +80,8 @@ export class QsTextEditor extends QSElement {
           markdown(),
           syntaxHighlighting(markdownHighlight),
           editorTheme,
-          keymap.of([
-            {
-              key: 'Mod-s',
-              preventDefault: true,
-              run: () => {
-                this.dispatchEvent(new CustomEvent('qs-command', {
-                  bubbles: true,
-                  detail: { command: 'page/save', args: {} },
-                }))
-                return true
-              },
-            },
-            ...defaultKeymap,
-            ...historyKeymap,
-          ]),
+          // Mod-S is handled by the command registry shortcut at the workbench root.
+          keymap.of([...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
             if (!update.docChanged) return
             this.store?.setText(update.state.doc.toString())

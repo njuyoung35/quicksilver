@@ -48,6 +48,7 @@ A view declares what it is and where it goes:
 
 - `:placements` put a view into a container's `:items` or `:toolbar`.
 - `:props` is merged into the resolved item (buttons use `:title`/`:command`).
-- `:activation {:commands [...] :key "Mod-K"}` makes overlay views openable.
+- Commands open overlays via effects (`:overlay/open`); register them in CLJC with `qs.commands/register!`.
 - The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
+- Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
 - Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

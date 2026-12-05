@@ -72,6 +72,7 @@ Pages are plain Markdown written atomically by the server.
 - `PUT /api/spaces/:name/page?path=…` (raw Markdown body)
 - `GET /api/spaces/:name/overview`
 - `GET /api/workbench?space=…` (assembled workbench EDN)
+- `POST /api/commands` (execute a registered command, returns effect EDN/JSON)
 - `GET /api/discovery`
 - `GET /spaces/:name` and `GET /spaces/:name/<page>` (HTML)
 

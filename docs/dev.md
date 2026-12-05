@@ -59,11 +59,24 @@ just dev                    # http://127.0.0.1:18081/
 curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 ```
 
+## Commands
+
+- `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `server/qs/commands/ui.cljc`, 페이지/space 명령은 `server/qs/commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
+- 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
+- 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
+- 명령 목록/단축키는 `/api/workbench`의 `:commands`에서 오고, 팔레트가 이를 표시한다.
+
+```sh
+curl -X POST -H 'content-type: application/json' \
+  -d '{"id":"page/save","args":{"space":"notes","path":"x.md","text":"# hi"}}' \
+  http://127.0.0.1:18081/api/commands
+```
+
 ## Workbench 클라이언트 (Lit)
 
 - `client/` — **Lit 3 + Zag vanilla** (light DOM), 스타일은 daisyUI 5 + Tailwind 4. React/Radix/Preact 없음.
 - `just client` 빌드, `just dev`는 서버 전에 자동 빌드. `just smoke`가 happy-dom으로 셸 마운트를 검사한다.
-- `/api/workbench` EDN을 `edn-data`로 파싱하고 `:containers`(해석됨) + `:views`(activation)를 렌더한다.
+- `/api/workbench` EDN을 `edn-data`로 파싱하고 `:containers`(해석됨) + `:commands`(registry)를 렌더한다.
 - Explorer는 `/api/spaces/:name/tree`로 페이지와 디렉터리를 함께 받는다. 빈 폴더 표시는 `explorer` module의 `:show-empty-folders`(기본 true)로 제어한다.
 - region 수치는 `plugins/qs-workbench/view-containers/*.edn`의 `:size`가 소유한다(ux.md 레이아웃 표).
 - ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.

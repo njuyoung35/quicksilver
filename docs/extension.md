@@ -88,7 +88,7 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 | `qs.spaces` | space 목록·경로·page 읽기 | 읽기 구현 |
 | `qs.pages` | page 목록·frontmatter·본문 | 읽기 구현 |
 | `qs.log` | `append!`·`fold`·질의 | 설계 |
-| `qs.commands` | `register!`·`execute!` | 설계 |
+| `qs.commands` | `register!`·`execute!` | 구현 |
 | `qs.views` | surface/view 등록 | 설계 |
 | `qs.workbench` | 패널, 상태바, 개요 | 설계 |
 | `qs.storage` | 전역/space/플러그인 스코프 KV | 설계 |
@@ -96,6 +96,31 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 | `qs.progress` | 진행 표시 + 취소 토큰 | 설계 |
 | `qs.events` | 로그/수명주기 이벤트 구독 | 설계 |
 | `qs.disposables` | 해제 스택 | 설계 |
+
+## Command registry (구현)
+
+명령은 `qs.commands`(CLJC)에 **프로그래밍 방식으로** 등록한다. 핸들러는 서버에서 실행되고, 클라이언트가 effect를 적용한다.
+
+```clojure
+(ns my.plugin
+  (:require [qs.commands :as commands]))
+
+(commands/register!
+ {:id "hello.say"
+  :title "Hello: 인사하기"
+  :category "hello"
+  :scope "global"
+  :key "Ctrl-Alt-H"
+  :handler (fn [_ctx _args]
+             {:effects [{:effect "notify" :message "hello"}]})})
+```
+
+- 등록: `register!` / `unregister!` / `all` / `metadata` / `execute!`. `:palette false`는 내부 명령을 팔레트에서 숨긴다.
+- 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`.
+- 클라이언트는 `POST /api/commands`로 실행을 요청하고 effect를 적용한다.
+- effect: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
+- 편집기·워크벤치 동작(저장, 페이지 열기, space 전환, 팔레트/피커, 테마, Dock)은 모두 이 호출을 거친다.
+- host plugin activation(CLJC 로드 후 `activate`)은 후속. 등록 API는 이미 공개되어 있다.
 
 ## 생명주기와 취소
 

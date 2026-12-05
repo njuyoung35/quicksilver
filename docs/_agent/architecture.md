@@ -88,6 +88,14 @@ author: deepseek
 - config 키를 view id 기준으로 정리 (`space-switcher/show`, `explorer/show-empty-folders`).
 - qd check가 views/containers를 검증.
 
+## 이번 턴의 변경 (2026-12-06, 10차)
+
+- `qs.commands`(CLJC) command registry: `register!`/`execute!`/`metadata`, 코어 UI 명령은 `commands/ui.cljc`에 programmatic 등록.
+- `POST /api/commands`가 handler를 실행하고 effect를 반환; 클라이언트는 effect만 적용.
+- 클라이언트의 저장/열기/space 전환/팔레트/피커/테마/Dock이 command 호출로 통일.
+- `/api/workbench :commands`로 명령 목록/단축키를 공급; command palette가 registry 목록을 사용.
+- JSON 경계에서 keyword namespace를 보존하는 `json-friendly` 추가(`:view/texteditor` → "view/texteditor").
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

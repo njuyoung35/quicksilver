@@ -4,7 +4,9 @@
   Layers (low to high): definition defaults, server.edn, space.edn, users.edn.
   Device/local and runtime overrides are applied by the client."
   (:require [clojure.string :as str]
+            [qs.commands :as commands]
             [qs.fs :as fs]
+            [qs.modules :as modules]
             [qs.spaces :as spaces]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
@@ -179,3 +181,15 @@
                                         (update :toolbar (fnil sort-items [])))]))
                          containers)
        :diagnostics (vec diagnostics)})))
+
+(defn payload
+  "Assembles the workbench and attaches the command catalog."
+  [cfg space]
+  (let [plugins (modules/load-all (:plugins-dir cfg))
+        views (modules/valid-views plugins)
+        containers (modules/valid-containers plugins)
+        result (assemble views containers cfg space)]
+    (assoc (update result :diagnostics
+                   (fn [problems]
+                     (vec (concat (modules/diagnostics plugins) problems))))
+           :commands (commands/metadata))))

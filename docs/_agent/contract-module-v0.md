@@ -60,13 +60,13 @@ plugins/qs-workbench/
  :config {:properties
           {:show-empty-folders {:type :boolean :default true}}}
  :when [:config :show]          ; 선택
- :activation {:commands ["picker/open"] :key "Mod-K"} ; overlay용, 선택
  :props {:placeholder "..."}    ; 선택
  :placements [{:container "ilhs" :slot :items :order 10}]}
 ```
 
 - `:placements`는 1개 이상. `:slot`은 `:items` 또는 `:toolbar`.
 - `:props`는 조립 시 item에 병합된다. `:props {:title "Save" :command [:command :page/save]}`.
+- overlay를 여는 동작은 view `:activation`이 아니라 **command effect**(`:overlay/open`)가 담당한다.
 - 검증: 필수 필드, placement 슬롯, container 참조, config 스키마. 실패는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
 - view는 여러 컨테이너에 배치될 수 있다.
 
@@ -129,9 +129,10 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
  :config {:explorer {:show-empty-folders true}
           :space-switcher {:show true}}
  :provenance {:config {"space-switcher/show" "server"}}
+ :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Mod-Shift-P"}
+            {:id "page/save" :title "Save page" :category "Page" :key "Mod-S"}]
  :views {"command-palette" {:id "command-palette" :title "Command palette"
-                            :type :palette/command
-                            :activation {:commands ["palette/open"] :key "Mod-Shift-P"}}}
+                            :type :palette/command}}
  :containers
  {"titlebar" {:id "titlebar" :region :titlebar :layout :row
               :size {:height 48} :rules {:toolbar true}
@@ -149,20 +150,38 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
              :items [...] :toolbar []}}}
 ```
 
-- `:views`는 view 정의(주로 activation/shortcut) 맵.
+- `:views`는 view 정의 맵, `:commands`는 command registry 메타데이터(id/title/category/key).
 - `:containers`는 해석된 컨테이너. items는 view + props 병합본이며 `:source`가 view id.
 - `:diagnostics`는 로더/조립 문제.
 
 ## 8. palette / picker / overlay
 
 - overlay 컨테이너: `width 640`, `max-width 720`, `max-height 480`, `:modal true`, `:backdrop true`.
-- 명령 팔레트: `:palette/command`, `Mod-Shift-P` (`palette/open`).
-- 페이지 피커: `:picker/page`, `Mod-K` (`picker/open`).
+- 명령 팔레트: `:palette/command`, registry 명령 목록(`workbench.commands`)을 표시. `Mod-Shift-P`.
+- 페이지 피커: `:picker/page`, `Mod-K`.
 - 키보드: ↑↓ 이동, Enter 실행/열기, Esc 닫기. 배경 클릭 닫기.
-- 명령은 `qs-command` CustomEvent; `:activation :commands`가 overlay 열기/전환을 담당한다.
+- 동작은 모두 command 호출이다. 클라이언트는 `POST /api/commands`로 실행하고 effect를 적용한다.
 - view/container 정의가 늘어나는 대신 클라이언트는 레이아웃 모드(`row/column/fill/tabs/overlay`)만 이해한다.
 
-## 9. :when (v0)
+## 9. Command registry
+
+```clojure
+(ns my.plugin
+  (:require [qs.commands :as commands]))
+
+(commands/register!
+ {:id "hello.say" :title "Hello" :category "hello" :scope "global" :key "Ctrl-Alt-H"
+  :handler (fn [ctx args] {:effects [{:effect "notify" :message "hello"}]})})
+```
+
+- `qs.commands`는 CLJC. `register!`/`unregister!`/`all`/`metadata`/`execute!`.
+- `POST /api/commands` body: `{id, args, context}`. `context`는 `{space, path, text}`.
+- 응답: `{:ok true :id ... :effects [...]}` 또는 `{:ok false :error ...}`.
+- effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
+- 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.
+- 클라이언트는 명령별 분기 없이 effect만 적용한다. 편집기/워크벤치 동작은 command 호출로 통일.
+
+## 10. :when (v0)
 
 ```clojure
 [:and ...] [:or ...] [:not ...]
@@ -171,11 +190,12 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 
 - v0는 서버 조립 시 평가. `:dirty?` 같은 클라이언트 상태는 아직 미지원(Save 버튼은 항상 표시).
 
-## 10. qd / 구현 상태
+## 11. qd / 구현 상태
 
 - `qd plugin check <dir>`: plugin.edn의 views/containers/modules 목록과 각 정의 파일 검증.
 - `qd module check <file>`: view/container/module 단일 파일 검증.
 - 구현: 로더(`qs.modules`), 조립(`qs.workbench`), `/api/workbench`, Lit 렌더러, explorer, resize, palette/picker.
+- command registry: `server/qs/commands.cljc`, UI 명령 `server/qs/commands/ui.cljc`(CLJC), 페이지/space 명령 `commands/builtin.cljs`, `POST /api/commands`, client effect applier.
 - `plugins/hello`는 legacy `:modules` 예제로 유지.
 - `qd new` 템플릿은 아직 이전 레이아웃(후속).
 

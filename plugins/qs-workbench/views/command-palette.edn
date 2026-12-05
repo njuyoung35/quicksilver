@@ -2,11 +2,5 @@
  :id "command-palette"
  :title "Command palette"
  :type :palette/command
- :props {:placeholder "Type a command"
-         :commands [{:id "page/save" :title "Save page" :shortcut "Mod-S"}
-                    {:id "picker/open" :title "Go to page" :shortcut "Mod-K"}
-                    {:id "dock/toggle" :title "Toggle dock"}
-                    {:id "theme/toggle" :title "Toggle theme"}
-                    {:id "overlay/close" :title "Close overlay" :shortcut "Esc"}]}
- :activation {:commands ["palette/open"] :key "Mod-Shift-P"}
+ :props {:placeholder "Type a command"}
  :placements [{:container "overlay" :slot :items :order 10}]}

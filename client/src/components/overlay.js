@@ -21,14 +21,15 @@ export class QsCommandPalette extends QSElement {
   }
 
   get commands () {
-    return Array.isArray(this.item?.commands) ? this.item.commands : []
+    return (this.store?.state?.workbench?.commands ?? [])
+      .filter((command) => command.palette !== false)
   }
 
   get filtered () {
     const query = this._query.trim().toLowerCase()
     if (!query) return this.commands
     return this.commands.filter((command) =>
-      `${command.id ?? ''} ${command.title ?? ''}`.toLowerCase().includes(query))
+      `${command.id ?? ''} ${command.title ?? ''} ${command.category ?? ''}`.toLowerCase().includes(query))
   }
 
   firstUpdated () {
@@ -99,7 +100,7 @@ export class QsCommandPalette extends QSElement {
             <li>
               <button type="button" class="qs-overlay-item ${index === this._index ? 'is-active' : ''}" @click=${() => this.run(command)}>
                 <span>${command.title ?? command.id}</span>
-                ${command.shortcut ? html`<span class="qs-overlay-shortcut">${command.shortcut}</span>` : nothing}
+                ${command.key ? html`<span class="qs-overlay-shortcut">${command.key}</span>` : nothing}
               </button>
             </li>
           `)}

@@ -2,9 +2,11 @@
   "Server composition: configuration, root initialization, routes, listener."
   (:require [qs.config :as config]
             [qs.discovery :as discovery]
+            [qs.commands :as commands]
+            [qs.commands.builtin]
+            [qs.commands.ui]
             [qs.fs :as fs]
             [qs.http :as http]
-            [qs.modules :as modules]
             [qs.pages :as pages]
             [qs.spaces :as spaces]
             [qs.static :as static]
@@ -37,6 +39,22 @@
                   "<title>quicksilver</title></head><body style=\"font-family:system-ui;padding:40px\">"
                   "<h1>quicksilver</h1><p>클라이언트 번들이 아직 없습니다. <code>just client</code>로 빌드하세요.</p>"
                   "</body></html>")}))
+
+(defn- json-friendly
+  "Converts keyword values to their full name (e.g. :view/texteditor ->
+  \"view/texteditor\") before JSON serialization, which would otherwise drop
+  the namespace."
+  [value]
+  (cond
+    (keyword? value) (subs (str value) 1)
+    (map? value) (into {}
+                       (map (fn [[key item]]
+                              [(if (keyword? key) (subs (str key) 1) (str key))
+                               (json-friendly item)]))
+                       value)
+    (vector? value) (mapv json-friendly value)
+    (seq? value) (mapv json-friendly value)
+    :else value))
 
 (defn- routes [cfg]
   [["GET" "/api/health"
@@ -87,15 +105,22 @@
       (let [space (or (http/query req "space") "docs")]
         (if-not (spaces/find-space cfg space)
           (http/json-error 404 (str "unknown space: " space))
-          (let [plugins (modules/load-all (:plugins-dir cfg))
-                views (modules/valid-views plugins)
-                containers (modules/valid-containers plugins)
-                result (workbench/assemble views containers cfg space)]
-            {:status 200
-             :headers {"content-type" "application/edn; charset=utf-8"}
-             :body (pr-str (update result :diagnostics
-                                   (fn [problems]
-                                     (vec (concat (modules/diagnostics plugins) problems)))))}))))]
+          {:status 200
+           :headers {"content-type" "application/edn; charset=utf-8"}
+           :body (pr-str (workbench/payload cfg space))})))]
+
+   ["POST" "/api/commands"
+    (fn [req _params]
+      (-> (http/read-body req)
+          (.then (fn [body]
+                   (let [payload (try (js/JSON.parse body) (catch :default _ nil))]
+                     (if-not payload
+                       (http/json-error 400 "invalid JSON")
+                       (let [id (aget payload "id")
+                             args (js->clj (or (aget payload "args") #js {}) :keywordize-keys true)
+                             context (js->clj (or (aget payload "context") #js {}) :keywordize-keys true)]
+                         (http/json (json-friendly (commands/execute! {:cfg cfg :client context} id args))))))))))]
+
 
    ["GET" "/api/spaces/:name/overview"
     (fn [_req {:keys [name]}]

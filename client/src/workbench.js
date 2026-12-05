@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from 'lit'
 import { html as staticHtml, unsafeStatic } from 'lit/static-html.js'
 import { QsStore } from './store.js'
 import * as api from './api.js'
-import { pageUrl, parseRoute } from './util.js'
+import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
 
 function px (value, fallback) {
@@ -46,10 +46,15 @@ function matchShortcut (event, shortcut) {
   const parts = shortcut.split('-').map((part) => part.toLowerCase())
   const key = parts.pop()
   const mod = parts.includes('mod')
+  const ctrl = parts.includes('ctrl')
+  const meta = parts.includes('meta')
   const shift = parts.includes('shift')
   const alt = parts.includes('alt')
-  const hasMod = event.metaKey || event.ctrlKey
-  return event.key.toLowerCase() === key && hasMod === mod && event.shiftKey === shift && event.altKey === alt
+  const modMatches = mod ? (event.metaKey || event.ctrlKey) : true
+  const ctrlMatches = parts.includes('ctrl') ? event.ctrlKey : true
+  const metaMatches = parts.includes('meta') ? event.metaKey : true
+  return event.key.toLowerCase() === key && modMatches && ctrlMatches && metaMatches &&
+    event.shiftKey === shift && event.altKey === alt
 }
 
 /** A view container: renders its layout mode and the views placed in it. */
@@ -166,67 +171,15 @@ export class QsWorkbench extends LitElement {
   async bootstrap () {
     try {
       const spaces = await api.listSpaces()
-      this.store.update({ spaces })
+      this.store.update({ spaces, loading: true })
       const route = parseRoute(window.location.pathname)
       const requested = route?.space && spaces.some((entry) => entry.name === route.space) ? route.space : null
       const name = requested ?? spaces.find((entry) => entry.name === 'docs')?.name ?? spaces[0]?.name
-      if (!name) return
-      await this.loadSpace(name, route?.path, { push: false })
-    } catch (error) {
-      this.fail(error)
-    }
-  }
-
-  async loadSpace (name, path, options = {}) {
-    if (!name) return
-    this.store.update({ loading: true, error: null, space: name, overlay: null })
-    try {
-      const [workbench, tree, overview] = await Promise.all([
-        api.getWorkbench(name),
-        api.getTree(name),
-        api.getOverview(name),
-      ])
-      const pages = tree.pages ?? []
-      this.store.update({ workbench, pages, folders: tree.folders ?? [], overview })
-      this.buildShortcuts()
-      const target = path || (pages.includes('index.md') ? 'index.md' : pages[0])
-      if (target) await this.loadPage(target, { push: options.push ?? false })
-      else this.store.update({ currentPath: null, text: '', savedText: '', dirty: false })
-    } catch (error) {
-      this.fail(error)
-    } finally {
-      this.store.update({ loading: false })
-    }
-  }
-
-  async loadPage (path, options = {}) {
-    const space = this.store.state.space
-    if (!space || !path) return
-    try {
-      const page = await api.getPage(space, path)
-      this.store.update({
-        currentPath: path,
-        pageMeta: { path, frontmatter: page.frontmatter ?? {} },
-        text: page.body ?? '',
-        savedText: page.body ?? '',
-        dirty: false,
-        savedAt: null,
-      })
-      if (options.push !== false) window.history.pushState({}, '', pageUrl(space, path))
-      this.store.log(`opened ${space}/${path}`)
-    } catch (error) {
-      this.fail(error)
-    }
-  }
-
-  async save () {
-    const state = this.store.state
-    if (!state.dirty || !state.currentPath || !state.space) return
-    try {
-      await api.savePage(state.space, state.currentPath, state.text)
-      this.store.update({ savedText: state.text, dirty: false, savedAt: new Date().toISOString() })
-      this.store.log(`saved ${state.space}/${state.currentPath}`)
-      void api.getOverview(state.space).then((overview) => this.store.update({ overview })).catch(() => {})
+      if (!name) {
+        this.store.update({ loading: false })
+        return
+      }
+      await this.executeCommand('space/switch', { space: name, path: route?.path || undefined })
     } catch (error) {
       this.fail(error)
     }
@@ -241,22 +194,17 @@ export class QsWorkbench extends LitElement {
   routeFromLocation () {
     const route = parseRoute(window.location.pathname)
     if (!route) return
-    if (route.space !== this.store.state.space) void this.loadSpace(route.space, route.path, { push: false })
-    else if (route.path) void this.loadPage(route.path, { push: false })
+    if (route.space !== this.store.state.space) {
+      void this.executeCommand('space/switch', { space: route.space, path: route.path || undefined })
+    } else if (route.path) {
+      void this.executeCommand('page/open', { path: route.path })
+    }
   }
 
   buildShortcuts () {
-    this._shortcuts = Object.values(this.store.state.workbench?.views ?? {})
-      .map((view) => ({
-        key: view.activation?.key,
-        command: view.activation?.commands?.[0],
-      }))
-      .filter((shortcut) => shortcut.key && shortcut.command)
-  }
-
-  viewForCommand (command) {
-    return Object.values(this.store.state.workbench?.views ?? {})
-      .find((view) => (view.activation?.commands ?? []).includes(command)) ?? null
+    this._shortcuts = (this.store.state.workbench?.commands ?? [])
+      .filter((command) => command.key && command.key !== 'Escape')
+      .map((command) => ({ key: command.key, command: command.id }))
   }
 
   closeOverlay () {
@@ -266,56 +214,72 @@ export class QsWorkbench extends LitElement {
   handleShortcut (event) {
     if (event.key === 'Escape' && this.store.state.overlay) {
       event.preventDefault()
-      this.closeOverlay()
+      void this.executeCommand('overlay/close')
       return
     }
     for (const shortcut of this._shortcuts) {
       if (!matchShortcut(event, shortcut.key)) continue
       event.preventDefault()
-      const view = this.viewForCommand(shortcut.command)
-      this.store.update({ overlay: view ? (this.store.state.overlay === view.id ? null : view.id) : this.store.state.overlay })
-      if (!view) this.runCommand({ command: shortcut.command, args: {} })
+      void this.executeCommand(shortcut.command)
       return
     }
   }
 
   runCommand (detail) {
-    const command = detail?.command
-    const args = detail?.args ?? {}
+    const id = detail?.command
+    if (!id) return
+    void this.executeCommand(id, detail.args ?? {})
+  }
 
-    const activation = this.viewForCommand(command)
-    if (activation) {
-      this.store.update({ overlay: this.store.state.overlay === activation.id ? null : activation.id })
-      return
-    }
-
-    switch (command) {
-      case 'page/save':
-        void this.save().finally(() => this.closeOverlay())
-        break
-      case 'page/open':
-        void this.loadPage(args.path).finally(() => this.closeOverlay())
-        break
-      case 'space/switch':
-        void this.loadSpace(args.space, undefined, { push: true }).finally(() => this.closeOverlay())
-        break
-      case 'dock/toggle':
-        this.store.update({ dockOpen: !this.store.state.dockOpen })
-        this.closeOverlay()
-        break
-      case 'theme/toggle': {
-        const theme = this.store.state.theme === 'dark' ? 'light' : 'dark'
-        document.documentElement.dataset.theme = theme
-        localStorage.setItem('qs-theme', theme)
-        this.store.update({ theme })
-        this.closeOverlay()
-        break
+  async executeCommand (id, args = {}) {
+    const state = this.store.state
+    const context = { space: state.space, path: state.currentPath, text: state.text }
+    try {
+      const result = await api.executeCommand(id, args, context)
+      if (result?.ok === false) {
+        this.fail(new Error(result.error ?? `command failed: ${id}`))
+        return result
       }
-      case 'overlay/close':
-        this.closeOverlay()
-        break
-      default:
-        this.store.log(`unknown command ${command}`, 'error')
+      this.applyEffects(result?.effects ?? [])
+      return result
+    } catch (error) {
+      this.fail(error)
+      return { ok: false, id, error: String(error?.message ?? error) }
+    }
+  }
+
+  applyEffects (effects) {
+    for (const effect of effects) {
+      switch (effect.effect) {
+        case 'store/patch':
+          this.store.update(effect.value ?? {})
+          if (effect.value?.workbench) this.buildShortcuts()
+          break
+        case 'overlay/open':
+          this.store.update({ overlay: effect.view ?? null })
+          break
+        case 'overlay/close':
+          this.closeOverlay()
+          break
+        case 'history/push':
+          if (effect.url) window.history.pushState({}, '', effect.url)
+          break
+        case 'dock/toggle':
+          this.store.update({ dockOpen: !this.store.state.dockOpen })
+          break
+        case 'theme/toggle': {
+          const theme = this.store.state.theme === 'dark' ? 'light' : 'dark'
+          document.documentElement.dataset.theme = theme
+          localStorage.setItem('qs-theme', theme)
+          this.store.update({ theme })
+          break
+        }
+        case 'notify':
+          this.store.log(effect.message ?? '', effect.level ?? 'info')
+          break
+        default:
+          this.store.log(`unknown effect ${effect.effect}`, 'error')
+      }
     }
   }
 
@@ -472,7 +436,7 @@ export class QsWorkbench extends LitElement {
         <footer class="qs-statusbar">${containerEl(statusbar)}</footer>
         ${state.overlay && overlay
           ? html`
-              <div class="qs-overlay-backdrop" @click=${() => this.closeOverlay()}>
+              <div class="qs-overlay-backdrop" @click=${() => void this.executeCommand('overlay/close')}>
                 <div class="qs-overlay-panel" style=${overlayStyle(overlay)} @click=${(event) => event.stopPropagation()}>
                   <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
                 </div>

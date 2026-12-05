@@ -56,3 +56,13 @@ export async function getWorkbench (space) {
   const text = await response.text()
   return parseEDNString(text, { mapAs: 'object', keywordAs: 'string' })
 }
+
+/** Executes a server-registered command and returns its effects. */
+export async function executeCommand (id, args = {}, context = {}) {
+  const response = await request('/api/commands', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, args, context }),
+  })
+  return response.json()
+}
