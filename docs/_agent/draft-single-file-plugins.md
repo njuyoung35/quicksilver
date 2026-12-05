@@ -2,7 +2,7 @@
 author: deepseek
 ---
 
-> 업데이트(2026-12-06): UI 정의는 `views/`와 `view-containers/`로 분리되었다. 이 문서의 module 용어는 legacy host module에 해당한다. 현재 계약은 `contract-module-v0.md`를 따른다.
+> 업데이트(2026-12-06): UI 정의는 `views/`와 `view-containers/`로 분리되었고, module은 이제 `.edn`뿐 아니라 `.cljc`/`.cljs` code module도 될 수 있다(부팅 시 programmatic 등록). 현재 계약은 `contract-module-v0.md`를 따른다.
 
 # Drafting: 단일 파일 EDN module
 

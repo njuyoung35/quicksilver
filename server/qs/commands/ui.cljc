@@ -6,15 +6,6 @@
   (:require [qs.commands :as commands]))
 
 (commands/register!
- {:id "palette/open"
-  :title "Command palette"
-  :category "View"
-  :scope "global"
-  :key "Mod-Shift-P"
-  :handler (fn [_ _]
-             {:effects [{:effect "overlay/open" :view "command-palette"}]})})
-
-(commands/register!
  {:id "picker/open"
   :title "Go to page"
   :category "View"

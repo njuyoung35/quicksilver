@@ -12,6 +12,7 @@
     "cordis.patch.yml",
     "plugin.edn",
     "views",
+    "modules",
     "view-containers"
   ],
   "dsh": {

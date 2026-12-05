@@ -109,10 +109,21 @@
           {:path rel :definition nil :problems [(str "cannot read " rel ": " (:qs/error definition))]}
           {:path rel :definition definition :problems (definition-problems kind definition)})))))
 
+(defn- code-module? [rel]
+  (some (fn [extension] (str/ends-with? (str/lower-case rel) extension))
+        [".clj" ".cljc" ".cljs"]))
+
 (defn- load-list [plugin-dir manifest key kind]
   (let [rels (get manifest key)]
     (if (vector? rels)
-      (mapv (fn [rel] (load-definition plugin-dir rel kind)) rels)
+      (mapv (fn [rel]
+              (if-not (string? rel)
+                {:path (str rel) :definition nil
+                 :problems ["definition path must be a string"]}
+                (if (code-module? rel)
+                  {:path rel :definition nil :problems [] :code true}
+                  (load-definition plugin-dir rel kind))))
+            rels)
       [])))
 
 (defn- load-plugin [plugins-dir dir-name]

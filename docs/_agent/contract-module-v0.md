@@ -10,6 +10,7 @@ author: deepseek
 | 용어 | 정의 |
 | --- | --- |
 | **view container** | 레이아웃 영역. `:region`, `:layout`, `:size`, `:rules`를 정의하고 `items`/`toolbar` 슬롯을 제공한다. |
+| **module** | `.edn` 정의 묶음 또는 `.clj*` 코드 단위. 코드 module은 부팅 시 view/container/command를 등록한다. |
 | **view** | 컨테이너 안에 배치되는 UI 단위. `:type`, `:props`, config, `:when`, `:placements`를 갖는다. 재사용 가능. |
 | **placement** | view를 container/slot에 놓는 선언. `{:container "ilhs" :slot :items :order 10}`. |
 | **plugin** | DSH 번들 디렉터리. `plugin.edn`이 `:view-containers`와 `:views` 목록을 갖는다. |
@@ -29,8 +30,9 @@ plugins/qs-workbench/
   views/
     page-name.edn  space-switcher.edn  save-button.edn ...
     explorer.edn   overview.edn        console.edn
-    texteditor.edn
-    command-palette.edn  page-picker.edn
+    texteditor.edn  page-picker.edn
+  modules/
+    qs-command-palette.cljc     ; code module: view + command + shortcut
   index.js
 ```
 
@@ -49,6 +51,23 @@ plugins/qs-workbench/
 - `:size`는 height/width와 min/max를 담는다. **레이아웃 수치는 테마가 아니라 컨테이너 EDN이 소유**한다.
 - resizable 컨테이너는 클라이언트가 `size`의 min/max로 클램프한다. 조정값은 device/local 레이어(`localStorage: qs-layout`)에 저장.
 - `:rules`: `:resizable`, `:scroll`, `:collapsed`, `:toolbar`, `:modal`, `:backdrop`, `:align`.
+
+## 3.5 module (.clj*)
+
+module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`의 `.clj*` 파일은 부팅 시 로드되고, 코드가 view/container/command를 programmatic하게 등록한다.
+
+```clojure
+(contributions/register!
+ {:qs/module 1 :id "my-module"
+  :views [{:qs/view 1 ... :placements [...]}]})
+
+(commands/register! {...})
+```
+
+- `qs.contributions/register!` — view/container manifest.
+- `qs.commands/register!` — command + shortcut + handler.
+- `.cljc`는 nbb(ClojureScript)에서 JVM 전용 코드가 없으면 실행된다. `.cljs`는 JS interop용. `.clj`는 JVM 전용이라 현재 로드 대상이 아니다.
+- command palette module(`qs-command-palette.cljc`)이 자기 view와 `Mod-Shift-P`를 직접 등록한다.
 
 ## 4. view 스키마
 
@@ -175,9 +194,12 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 ```
 
 - `qs.commands`는 CLJC. `register!`/`unregister!`/`all`/`metadata`/`execute!`.
-- `POST /api/commands` body: `{id, args, context}`. `context`는 `{space, path, text}`.
-- 응답: `{:ok true :id ... :effects [...]}` 또는 `{:ok false :error ...}`.
+- `POST /api/commands` body: `{id, args, context, requestId}`. `context`는 `{space, path, text}`.
+- 응답: `{:ok true :id ... :effects [...]}` 또는 `{:ok false :error ... :cancelled ...}`.
+- `requestId`가 있으면 `commands/begin!`이 취소 토큰을 만들고 `(:token ctx)`로 전달한다.
+- `POST /api/commands/cancel {requestId}`로 진행 중 command를 cooperative cancel한다.
 - effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
+- **취소**: `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. 클라이언트는 새 command·Esc 시 이전 요청을 abort + cancel하고, 취소된 결과의 effect는 적용하지 않는다.
 - 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.
 - 클라이언트는 명령별 분기 없이 effect만 적용한다. 편집기/워크벤치 동작은 command 호출로 통일.
 
@@ -196,6 +218,8 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `qd module check <file>`: view/container/module 단일 파일 검증.
 - 구현: 로더(`qs.modules`), 조립(`qs.workbench`), `/api/workbench`, Lit 렌더러, explorer, resize, palette/picker.
 - command registry: `server/qs/commands.cljc`, UI 명령 `server/qs/commands/ui.cljc`(CLJC), 페이지/space 명령 `commands/builtin.cljs`, `POST /api/commands`, client effect applier.
+- code module: `plugins/qs-workbench/modules/qs-command-palette.cljc` (view/placement + `palette/open` 자체 등록), `qs.contributions`.
+- cancellation: `qs.cancellation` + `POST /api/commands/cancel` + client abort. `just smoke`가 overlay flow를 검증.
 - `plugins/hello`는 legacy `:modules` 예제로 유지.
 - `qd new` 템플릿은 아직 이전 레이아웃(후속).
 

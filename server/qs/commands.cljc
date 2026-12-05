@@ -5,7 +5,7 @@
   handlers receive `(ctx args)` and return an effect map, e.g.
   `{:effects [{:effect :store/patch :value {...}}]}`. The HTTP layer executes
   them; the client applies the returned effects."
-  (:require [clojure.string :as str]))
+  (:require [qs.cancellation :as cancellation]))
 
 (defonce ^:private registry (atom {}))
 
@@ -42,22 +42,72 @@
   "Serializable command descriptors (no handlers)."
   []
   (mapv (fn [command]
-          (select-keys command [:id :title :category :scope :key :args :palette]))
+          (select-keys command [:id :title :category :scope :key :args :palette :cancelable]))
         (all)))
+
+(defonce ^:private active (atom {}))
+
+(defn begin!
+  "Creates and tracks a cancellation token for a request id.
+  Returns the token, or nil when the request has no id."
+  [request-id]
+  (when (string? request-id)
+    (let [source (cancellation/source)]
+      (swap! active assoc request-id source)
+      (cancellation/token source))))
+
+(defn finish! [request-id]
+  (when (string? request-id)
+    (swap! active dissoc request-id))
+  nil)
+
+(defn cancel-request!
+  "Cancels an in-flight command by request id. Returns true when found."
+  [request-id]
+  (if-let [source (get @active request-id)]
+    (do (cancellation/cancel! source) true)
+    false))
+
+(defn- error-cancelled? [error]
+  (try
+    (true? (:cancelled (ex-data error)))
+    (catch :default _ false)))
+
+(defn- promise-like? [value]
+  (and (some? value) (fn? (.-then value))))
+
+(defn- finish-result [ctx id result]
+  (if (and (:token ctx) (cancellation/cancelled? (:token ctx)))
+    {:ok false :id id :cancelled true :error "cancelled"}
+    (merge {:ok true :id id} result)))
 
 (defn execute!
   "Executes a command handler. Returns `{:ok true :id ... :effects [...]}`
-  or `{:ok false :id ... :error \"...\"}`."
+  or `{:ok false :id ... :error ...}`. May return a promise when the
+  handler returns one. The token is available at `(:token ctx)` and is
+  checked before/after the handler."
   [ctx id args]
   (if-let [command (get-command id)]
-    (try
-      (let [handler (:handler command)
-            result (if handler (handler ctx (or args {})) {})]
-        (merge {:ok true :id id} result))
-      (catch :default error
-        {:ok false
-         :id id
-         :error (or (ex-message error) (str error))}))
+    (let [token (:token ctx)]
+      (if (and token (cancellation/cancelled? token))
+        {:ok false :id id :cancelled true :error "cancelled"}
+        (try
+          (let [handler (:handler command)
+                result (if handler (handler ctx (or args {})) {})]
+            (if (promise-like? result)
+              (-> result
+                  (.then (fn [value] (finish-result ctx id value)))
+                  (.catch (fn [error]
+                            {:ok false
+                             :id id
+                             :cancelled (error-cancelled? error)
+                             :error (or (ex-message error) (str error))})))
+              (finish-result ctx id result)))
+          (catch :default error
+            {:ok false
+             :id id
+             :cancelled (error-cancelled? error)
+             :error (or (ex-message error) (str error))}))))
     {:ok false
      :id id
      :error (str "unknown command: " id)}))

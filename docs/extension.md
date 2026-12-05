@@ -89,13 +89,40 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 | `qs.pages` | page 목록·frontmatter·본문 | 읽기 구현 |
 | `qs.log` | `append!`·`fold`·질의 | 설계 |
 | `qs.commands` | `register!`·`execute!` | 구현 |
+| `qs.contributions` | view/container programmatic 등록 | 구현 |
+| `qs.cancellation` | `CancellationToken`/`CancellationTokenSource` | 구현 |
 | `qs.views` | surface/view 등록 | 설계 |
 | `qs.workbench` | 패널, 상태바, 개요 | 설계 |
 | `qs.storage` | 전역/space/플러그인 스코프 KV | 설계 |
 | `qs.window` | 알림, quick pick, input | 설계 |
-| `qs.progress` | 진행 표시 + 취소 토큰 | 설계 |
+| `qs.progress` | 진행 표시 | 설계 |
 | `qs.events` | 로그/수명주기 이벤트 구독 | 설계 |
 | `qs.disposables` | 해제 스택 | 설계 |
+
+## Code modules (.cljc / .cljs)
+
+module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파일을 넣으면 부팅 시 로드되고, 코드가 자기 manifest(views/containers)와 command를 직접 등록한다.
+
+```clojure
+(ns my-plugin.modules.my-view
+  (:require [qs.contributions :as contributions]
+            [qs.commands :as commands]))
+
+(contributions/register!
+ {:qs/module 1
+  :id "my-view"
+  :views [{:qs/view 1 :id "my-view" :title "My view" :type :view/console
+           :placements [{:container "bhs" :slot :items :order 50}]}]})
+
+(commands/register!
+ {:id "my/open" :title "Open my view" :category "View" :key "Mod-Shift-M"
+  :handler (fn [_ _] {:effects [{:effect "overlay/open" :view "my-view"}]})})
+```
+
+- `qs-workbench/modules/qs-command-palette.cljc`가 이 방식의 첫 사례다. command palette가 자기 view/placement와 `palette/open` 단축키를 스스로 등록한다.
+- overlay 컨테이너 스키마는 별도 EDN(`view-containers/overlay.edn`)으로 유지한다.
+- **`.cljc` vs `.cljs` vs `.clj`**: 이 서버는 nbb(ClojureScript)에서 실행된다. `.cljs`는 항상 실행되고, `.cljc`는 JVM 전용 코드가 없으면 그대로 실행된다. `.clj`는 JVM Clojure라서 이 런타임에서는 로드되지 않는다. 공유 가능한 module은 `.cljc`, JS interop이 필요하면 `.cljs`를 쓴다.
+- host plugin activation(설치된 플러그인의 `activate` 호출)은 후속이며, 현재 `plugins/`의 module 파일은 부팅 시 로드된다.
 
 ## Command registry (구현)
 
@@ -103,7 +130,8 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 
 ```clojure
 (ns my.plugin
-  (:require [qs.commands :as commands]))
+  (:require [qs.cancellation :as cancellation]
+            [qs.commands :as commands]))
 
 (commands/register!
  {:id "hello.say"
@@ -111,7 +139,10 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
   :category "hello"
   :scope "global"
   :key "Ctrl-Alt-H"
-  :handler (fn [_ctx _args]
+  :cancelable true
+  :handler (fn [ctx _args]
+             (when-let [token (:token ctx)]
+               (cancellation/throw-if-cancelled! token))
              {:effects [{:effect "notify" :message "hello"}]})})
 ```
 
@@ -126,7 +157,10 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 
 - `activate`/`deactivate` (JS 엔트리에서 cljs ns 로드 후 호출).
 - 모든 등록은 `Disposable`을 돌려주고, 플러그인 해제 시 역순으로 정리한다.
-- **취소 토큰**: VS Code의 `CancellationToken`처럼, 사용자 행동이 바뀌면 진행 중 작업에 취소를 알린다. 협력적 취소이며 강제 종료가 아니다.
+- **취소 토큰**: `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`. VS Code처럼 협력적 취소이며 강제 종료가 아니다.
+  - command handler는 `(:token ctx)`를 확인하고 `throw-if-cancelled!`/`on-cancel!`을 사용한다.
+  - 클라이언트는 새 command 실행·Esc·다른 페이지 열기 시 이전 요청을 abort하고 `POST /api/commands/cancel {requestId}`를 보낸다.
+  - effect는 취소된 요청에서 적용하지 않는다.
 - **원자적 커밋**: 파일/로그 변경은 임시 파일 + rename, 또는 단일 append로 커밋한다. 부분 상태를 남기지 않는다.
 
 ## VS Code ↔ qs 매핑
@@ -139,7 +173,7 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 | `vscode.commands.executeCommand` | `qs.commands/execute!` |
 | `workspaceState` / `globalState` | `qs.storage` 스코프 |
 | `storageUri` / `globalStorageUri` | `qs.storage/dir` |
-| `CancellationTokenSource` | `qs.progress/cancellation-token` |
+| `CancellationTokenSource` | `qs.cancellation/source` |
 | `Disposable` | `qs.disposables/dispose!` |
 | `vscode.window.showInformationMessage` | `qs.window/notify!` |
 | `vscode.window.showQuickPick` | `qs.window/pick!` |

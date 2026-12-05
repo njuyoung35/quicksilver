@@ -96,6 +96,14 @@ author: deepseek
 - `/api/workbench :commands`로 명령 목록/단축키를 공급; command palette가 registry 목록을 사용.
 - JSON 경계에서 keyword namespace를 보존하는 `json-friendly` 추가(`:view/texteditor` → "view/texteditor").
 
+## 이번 턴의 변경 (2026-12-06, 11차)
+
+- module을 `.edn`에서 `.clj*`로 확장: `plugin.edn :modules`의 code module을 부팅 시 로드.
+- `qs.contributions`로 view/container를, `qs.commands/register!`로 command를 programmatic 등록.
+- command palette를 `modules/qs-command-palette.cljc`로 이동: 자기 view/placement와 `palette/open`(Mod-Shift-P)를 직접 등록.
+- `qs.cancellation` 프로토콜(`CancellationToken`/`CancellationTokenSource`), `/api/commands/cancel`, 클라이언트 abort.
+- command 실행에 requestId 토큰을 전달하고, 페이지/space handler가 협력적으로 취소 확인.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

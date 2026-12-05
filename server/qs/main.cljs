@@ -118,9 +118,32 @@
                        (http/json-error 400 "invalid JSON")
                        (let [id (aget payload "id")
                              args (js->clj (or (aget payload "args") #js {}) :keywordize-keys true)
-                             context (js->clj (or (aget payload "context") #js {}) :keywordize-keys true)]
-                         (http/json (json-friendly (commands/execute! {:cfg cfg :client context} id args))))))))))]
+                             context (js->clj (or (aget payload "context") #js {}) :keywordize-keys true)
+                             request-id (aget payload "requestId")
+                             token (commands/begin! request-id)
+                             result (commands/execute! {:cfg cfg
+                                                        :client context
+                                                        :token token} id args)
+                             respond (fn [value]
+                                       (commands/finish! request-id)
+                                       (http/json (json-friendly value)))
+                             failed (fn [error]
+                                      (commands/finish! request-id)
+                                      (http/json-error 500 (or (ex-message error) (str error))))]
+                         (if (and result (fn? (.-then result)))
+                           (-> result
+                               (.then respond)
+                               (.catch failed))
+                           (respond result)))))))))]
 
+   ["POST" "/api/commands/cancel"
+    (fn [req _params]
+      (-> (http/read-body req)
+          (.then (fn [body]
+                   (let [payload (try (js/JSON.parse body) (catch :default _ nil))]
+                     (if-let [request-id (and payload (aget payload "requestId"))]
+                       (http/json {:ok (commands/cancel-request! request-id)})
+                       (http/json-error 400 "missing requestId")))))))]
 
    ["GET" "/api/spaces/:name/overview"
     (fn [_req {:keys [name]}]

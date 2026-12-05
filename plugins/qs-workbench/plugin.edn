@@ -2,6 +2,7 @@
  :id "qs-workbench"
  :title "Quicksilver workbench"
  :version "0.1.0"
+ :modules ["modules/qs-command-palette.cljc"]
  :view-containers ["view-containers/titlebar.edn"
                    "view-containers/lhs.edn"
                    "view-containers/ilhs.edn"
@@ -21,5 +22,4 @@
          "views/texteditor.edn"
          "views/statusbar-space.edn"
          "views/statusbar-save-state.edn"
-         "views/command-palette.edn"
          "views/page-picker.edn"]}

@@ -72,7 +72,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 
 ## view/container 조립
 
-- `plugins/<name>/plugin.edn`의 `:view-containers`와 `:views` 목록을 읽어 각 EDN을 로드·검증한다.
+- `plugins/<name>/plugin.edn`의 `:view-containers`/`:views` EDN과 `:modules`의 `.clj*` code module을 읽는다. code module은 부팅 시 로드되어 `qs.contributions`/`qs.commands`에 등록한다.
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
 - 클라이언트는 `:containers`(해석됨)와 `:views`(activation/shortcut)를 받아 레이아웃 모드만 렌더한다.

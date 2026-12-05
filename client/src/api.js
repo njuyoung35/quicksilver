@@ -58,11 +58,22 @@ export async function getWorkbench (space) {
 }
 
 /** Executes a server-registered command and returns its effects. */
-export async function executeCommand (id, args = {}, context = {}) {
+export async function executeCommand (id, args = {}, context = {}, options = {}) {
   const response = await request('/api/commands', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ id, args, context }),
+    body: JSON.stringify({ id, args, context, requestId: options.requestId }),
+    signal: options.signal,
+  })
+  return response.json()
+}
+
+/** Asks the server to cancel an in-flight command request. */
+export async function cancelCommand (requestId) {
+  const response = await request('/api/commands/cancel', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ requestId }),
   })
   return response.json()
 }

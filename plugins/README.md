@@ -6,7 +6,7 @@ author: deepseek
 - **plugin** — a DSH bundle directory under `plugins/` (install/enable unit).
 - **view container** — a layout region and its rules (`view-containers/*.edn`).
 - **view** — a UI unit placed into containers (`views/*.edn`).
-- **module** — legacy host-facing EDN (`modules/*.edn`), still accepted for `plugins/hello`.
+- **module** — `.edn` or `.clj*`. Code modules register views/containers/commands at boot.
 
 ```text
 plugins/qs-workbench/
@@ -18,7 +18,9 @@ plugins/qs-workbench/
     rhs.edn       bhs.edn  statusbar.edn  overlay.edn
   views/
     page-name.edn  space-switcher.edn  explorer.edn ...
-    command-palette.edn  page-picker.edn
+    page-picker.edn
+  modules/
+    qs-command-palette.cljc  # view + palette/open command/shortcut
   index.js
 ```
 
@@ -27,6 +29,7 @@ plugins/qs-workbench/
 ```clojure
 {:qs/plugin 1
  :id "qs-workbench"
+ :modules ["modules/qs-command-palette.cljc"]
  :view-containers ["view-containers/titlebar.edn" ...]
  :views ["views/explorer.edn" ...]}
 ```
@@ -51,4 +54,5 @@ A view declares what it is and where it goes:
 - Commands open overlays via effects (`:overlay/open`); register them in CLJC with `qs.commands/register!`.
 - The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
 - Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
+- `modules/qs-command-palette.cljc` registers its own view/placement and `palette/open` (Mod-Shift-P). Long handlers receive a cancellation token (`:token ctx`).
 - Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

@@ -1,6 +1,0 @@
-{:qs/view 1
- :id "command-palette"
- :title "Command palette"
- :type :palette/command
- :props {:placeholder "Type a command"}
- :placements [{:container "overlay" :slot :items :order 10}]}

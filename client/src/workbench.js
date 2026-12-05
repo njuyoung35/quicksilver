@@ -144,6 +144,7 @@ export class QsWorkbench extends LitElement {
     this._onPopState = () => this.routeFromLocation()
     this._onKeyDown = (event) => this.handleShortcut(event)
     this._shortcuts = []
+    this._activeCommand = null
   }
 
   createRenderRoot () {
@@ -161,6 +162,7 @@ export class QsWorkbench extends LitElement {
   }
 
   disconnectedCallback () {
+    this.cancelActive()
     this.store.removeEventListener('change', this._onStore)
     this.removeEventListener('qs-command', this._onCommand)
     window.removeEventListener('popstate', this._onPopState)
@@ -212,10 +214,17 @@ export class QsWorkbench extends LitElement {
   }
 
   handleShortcut (event) {
-    if (event.key === 'Escape' && this.store.state.overlay) {
-      event.preventDefault()
-      void this.executeCommand('overlay/close')
-      return
+    if (event.key === 'Escape') {
+      if (this.store.state.overlay) {
+        event.preventDefault()
+        void this.executeCommand('overlay/close')
+        return
+      }
+      if (this._activeCommand) {
+        event.preventDefault()
+        this.cancelActive()
+        return
+      }
     }
     for (const shortcut of this._shortcuts) {
       if (!matchShortcut(event, shortcut.key)) continue
@@ -231,11 +240,30 @@ export class QsWorkbench extends LitElement {
     void this.executeCommand(id, detail.args ?? {})
   }
 
+  cancelActive () {
+    const active = this._activeCommand
+    if (!active) return
+    this._activeCommand = null
+    active.controller.abort()
+    void api.cancelCommand(active.requestId).catch(() => {})
+    this.store.update({ loading: false })
+    this.store.log(`cancelled ${active.id}`)
+  }
+
   async executeCommand (id, args = {}) {
+    this.cancelActive()
     const state = this.store.state
     const context = { space: state.space, path: state.currentPath, text: state.text }
+    const requestId = globalThis.crypto?.randomUUID?.() ?? `cmd-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const controller = new AbortController()
+    this._activeCommand = { requestId, controller, id }
     try {
-      const result = await api.executeCommand(id, args, context)
+      const result = await api.executeCommand(id, args, context, { requestId, signal: controller.signal })
+      if (controller.signal.aborted) return { ok: false, id, cancelled: true }
+      if (result?.cancelled) {
+        this.store.log(`cancelled ${id}`)
+        return result
+      }
       if (result?.ok === false) {
         this.fail(new Error(result.error ?? `command failed: ${id}`))
         return result
@@ -243,8 +271,11 @@ export class QsWorkbench extends LitElement {
       this.applyEffects(result?.effects ?? [])
       return result
     } catch (error) {
+      if (error?.name === 'AbortError') return { ok: false, id, cancelled: true }
       this.fail(error)
       return { ok: false, id, error: String(error?.message ?? error) }
+    } finally {
+      if (this._activeCommand?.requestId === requestId) this._activeCommand = null
     }
   }
 

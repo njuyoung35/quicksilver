@@ -48,9 +48,10 @@ just dev                    # http://127.0.0.1:18081/
 
 ## Plugins, views, view containers
 
-- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view 목록을 담는다.
+- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view/module 목록을 담는다.
 - **view container** = `view-containers/<region>.edn`. region/layout/size/rules(`:qs/container`).
-- **view** = `views/<name>.edn`. type/props/config/placements(`:qs/view`). palette/picker도 view다.
+- **view** = `views/<name>.edn` 또는 code module이 등록한 view. type/props/config/placements(`:qs/view`).
+- **module** = `.edn` 또는 `.clj*`. `.clj*` module은 부팅 시 로드되어 `qs.contributions/register!`·`qs.commands/register!`를 호출한다. command palette는 `modules/qs-command-palette.cljc`가 자기 view/shortcut까지 등록한다.
 - 서버는 `/api/workbench?space=<name>`에서 둘을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
 - config 파일: `<root>/server.edn`, `<space>/space.edn`, `<root>/users.edn` (기기/실행 레이어는 클라이언트).
 - 진단은 응답의 `:diagnostics`에 담긴다(깨진 module이 서버를 죽이지 않는다).
@@ -62,14 +63,20 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 ## Commands
 
 - `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `server/qs/commands/ui.cljc`, 페이지/space 명령은 `server/qs/commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
+- code module은 `modules/<name>.cljc`에서 `qs.contributions/register!`(view/container)와 `qs.commands/register!`를 호출한다. `plugin.edn :modules`에 나열한다.
+- 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
+- `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
 - 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
 - 명령 목록/단축키는 `/api/workbench`의 `:commands`에서 오고, 팔레트가 이를 표시한다.
 
 ```sh
 curl -X POST -H 'content-type: application/json' \
-  -d '{"id":"page/save","args":{"space":"notes","path":"x.md","text":"# hi"}}' \
+  -d '{"id":"page/save","args":{"space":"notes","path":"x.md","text":"# hi"},"requestId":"r1"}' \
   http://127.0.0.1:18081/api/commands
+curl -X POST -H 'content-type: application/json' \
+  -d '{"requestId":"r1"}' \
+  http://127.0.0.1:18081/api/commands/cancel
 ```
 
 ## Workbench 클라이언트 (Lit)
@@ -100,7 +107,7 @@ just qd check plugins/hello
 
 - `qd new <name>`은 `templates/plugin-host`에서 패키지를 생성한다.
 - `qd check [dir]`는 package.json·패치·plugin.edn과 `:views`/`:view-containers`/`:modules` 정의를 검증한다(종료 코드 1 on error).
-- `qd module check <file.edn>`은 단일 view/container/module 파일을 검증한다.
+- `qd module check <file.edn>`은 단일 view/container/module 파일을 검증하고, `.clj*` code module은 존재/등록 파일로 확인한다.
 - `just qs …`, `just qd …`로 실행한다. 직접 실행은 `node bin/qs.mjs`.
 
 ## Git

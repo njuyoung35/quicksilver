@@ -254,6 +254,10 @@ async function check(argv) {
           if (typeof rel !== 'string') { fail('module 경로가 문자열이 아닙니다'); continue }
           const moduleFile = join(dir, rel)
           if (!existsSync(moduleFile)) { fail(`module 파일이 없습니다: ${rel}`); continue }
+          if (/\.(clj|cljc|cljs)$/i.test(rel)) {
+            ok(`${rel}: code module (loaded at boot)`)
+            continue
+          }
           try {
             const mod = await parseEdn(moduleFile)
             if (!mod.module) { fail(`${rel}: :qs/module 1이 없습니다`); continue }
@@ -312,6 +316,11 @@ async function checkModuleFile(file) {
   const notes = []
   const ok = (message) => notes.push(['ok', message])
   const fail = (message) => problems.push(['error', message])
+  if (/\.(clj|cljc|cljs)$/i.test(file)) {
+    if (!existsSync(file)) fail(`code module 파일이 없습니다: ${file}`)
+    else ok(`code module: ${file.split('/').pop()} (programmatic registration)`)
+    return report(problems, notes)
+  }
   try {
     const mod = await parseEdn(file)
     if (mod.plugin) {

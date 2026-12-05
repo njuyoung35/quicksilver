@@ -41,7 +41,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror 6, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
-| `plugins/<name>/` | Plugins (DSH bundles); each composes `view-containers/` and `views/` |
+| `plugins/<name>/` | Plugins (DSH bundles); `view-containers/` + `views/` + optional `.clj*` modules |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
 | `docs/` | Documentation, hosted as the `docs` space; `docs/_agent/` is agent-authored |
@@ -72,7 +72,8 @@ Pages are plain Markdown written atomically by the server.
 - `PUT /api/spaces/:name/page?path=…` (raw Markdown body)
 - `GET /api/spaces/:name/overview`
 - `GET /api/workbench?space=…` (assembled workbench EDN)
-- `POST /api/commands` (execute a registered command, returns effect EDN/JSON)
+- `POST /api/commands` (execute a registered command, returns effects)
+- `POST /api/commands/cancel` (cooperative cancellation by requestId)
 - `GET /api/discovery`
 - `GET /spaces/:name` and `GET /spaces/:name/<page>` (HTML)
 

@@ -5,6 +5,7 @@
   Device/local and runtime overrides are applied by the client."
   (:require [clojure.string :as str]
             [qs.commands :as commands]
+            [qs.contributions :as contributions]
             [qs.fs :as fs]
             [qs.modules :as modules]
             [qs.spaces :as spaces]
@@ -186,8 +187,8 @@
   "Assembles the workbench and attaches the command catalog."
   [cfg space]
   (let [plugins (modules/load-all (:plugins-dir cfg))
-        views (modules/valid-views plugins)
-        containers (modules/valid-containers plugins)
+        views (concat (modules/valid-views plugins) (contributions/views))
+        containers (concat (modules/valid-containers plugins) (contributions/containers))
         result (assemble views containers cfg space)]
     (assoc (update result :diagnostics
                    (fn [problems]
