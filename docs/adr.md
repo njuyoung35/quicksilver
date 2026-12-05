@@ -73,6 +73,24 @@ author: deepseek
 
 세 기둥을 차용한다: **activation events**, **contribution points**, **API namespaces**. 단, 선언은 `package.json`이 아니라 `plugin.edn`에 둔다. JSON 중심 선언을 EDN/Clojure 중심으로 옮기는 것이 이 프로젝트의 의의다. 상세는 [Extension](extension.md).
 
+## ADR-0009 — DOM + daisyUI/Tailwind + Radix UI
+
+**결정.** 클라이언트는 DOM 기반으로 간다. 시각 값은 daisyUI 5 + Tailwind CSS 4가 소유하고, 행동·ARIA는 Radix UI(헤드리스)가 담당한다. quicksilver 코어는 의미 토큰 이름만 선언하며 색상값·수치를 갖지 않는다.
+
+**근거.** 구체값은 테마 변수(`--color-*`, `--radius-*`, `--spacing`)로 제공되어 교체·다크모드가 컴포넌트 수정 없이 가능하다. Radix는 unstyled/ARIA로 Tailwind와 결합하기 쉽다. Ark UI/Zag는 상태머신이 필요해질 때 어댑터 교체로 도입한다.
+
+## ADR-0010 — 에디터는 클라이언트 JS 플러그인(T1)
+
+**결정.** CodeMirror 6 기반 텍스트 에디터는 클라이언트 JS의 시각 플러그인(T1)으로 둔다. 서버(Clojure)는 페이지 읽기/쓰기를 맡고, 에디터는 렌더링·입력만 담당한다. 계약·엔진·기능 패키지를 분리한다([naming draft](_agent/draft-naming.md)).
+
+**근거.** CM6은 브라우저 JS 전용이다. qs 코어는 셸·커맨드 버스·레지스트리·토큰만 갖고 "슴슴"하게 유지한다.
+
+## ADR-0011 — EDN 우선, 얕은 관행 영역은 JSON 허용
+
+**결정.** 의미·구조·커맨드·매니페스트는 EDN으로 쓴다. i18n 라벨처럼 의미 깊이가 얕고 기존 관행이 JSON인 영역은 JSON을 허용한다. i18n은 초기 이슈가 아니다.
+
+**근거.** EDN은 Clojure 도구·REPL·스키마와 맞물린다. 반면 번역 문자열은 도구 생태계(번역 플랫폼, JSON 로더)와 맞물리는 편이 낫다. 두 형식을 계층별로 구분해 혼용을 관리한다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

@@ -100,6 +100,25 @@ author: deepseek
 | `TERM-040` | **기록 이력** | 정정의 근거를 남긴다. |
 | `TERM-041` | **Receipt** | 특정 요청의 적용 여부와 판본을 확인할 수 있게 한다. |
 
+## UI·도구 용어
+
+| 용어 | 정의 |
+| --- | --- |
+| **Workbench** | 애플리케이션 전체 UI 셸. 영역(region)·surface·커맨드 팔레트를 포함한다 |
+| **Dock** | 하단 유틸리티 영역. Console, Inspector, Data, Libraries 같은 탭을 담는다 (VS Code panel, SilverBullet workbench에 해당) |
+| **Inspector** | Dock 안의 자기성찰 뷰. 레지스트리·런타임·인덱스·로그를 보여준다 |
+| **Panel** | 특정 영역 안의 일반 배치 컨테이너를 가리키는 추상 용어 |
+| **Editor** | 편집 surface를 담는 영역·컨테이너. 문서 종류를 가리지 않는다 |
+| **Text editor** | 텍스트를 편집하는 editor surface. 현재는 Markdown |
+| **Engine** | 편집 surface를 제공하는 구현체(예: CodeMirror 6) |
+| **Contract** | EDN 스키마·API 네임스페이스·커맨드 ID의 약속. 구현을 포함하지 않는다 |
+| **Package** | 배포·구현 단위(npm 패키지) |
+| **Plugin** | DSH 번들로 마운트되어 행(row)을 갖는 단위 |
+| **Template** | `qd new`가 사용하는 플러그인 스캐폴드 |
+| **CLI** | `qs`/`qd` 명령행 도구 |
+| **Dependency** | 라이브러리·계약·플러그인·서비스 의존 |
+| **Resolver** | space 경로를 페이지·목록·가상 페이지로 해석하는 규칙 |
+
 ## quicksilver 저장·이벤트 용어
 
 | 용어 | 정의 |

@@ -4,6 +4,8 @@ author: deepseek
 # Drafting: 플러그인 티어, 에디터 위치, 경로 해석
 
 > 상태: 초안. 세 결정(티어·에디터 위치·경로 해석)을 한 문서에서 다룬다.
+>
+> **확정:** 에디터 기능 플러그인은 T1. 패키지 이름은 [naming draft](draft-naming.md)의 제안(`@qs/texteditor`)을 따른다. 의존성은 [dependency draft](draft-plugin-dependencies.md), 해석기 스키마는 [resolver draft](draft-resolvers.md) 참조.
 
 ## 1. 플러그인 티어
 

@@ -24,6 +24,16 @@ author: deepseek
 
 **규칙:** L1 문서에는 L3/L4 값이 등장하지 않는다. L2 토큰 이름만 쓴다. L2→L3 매핑은 테마가, L3→L4는 CSS가 해결한다.
 
+## 결정 (2026-12-06)
+
+- **DOM** 확정.
+- 스택: **daisyUI 5 + Tailwind CSS 4 + Radix UI**. Ark UI/Zag는 상태머신이 필요해질 때 어댑터 교체로 도입(현재 선택은 Radix).
+- 구체값 출처는 패키지 소스로 확인했다.
+  - daisyUI 5.8.3: `--color-base-100/200/300`, `--color-base-content`, `--color-primary`…`--color-error`(각 `-content`), `--radius-box|field|selector`, `--size-field|selector`, `--border`, `--depth`, `--noise`. 테마는 `data-theme`/`prefers-color-scheme`로 전환.
+  - Tailwind 4.3.5: `--spacing: 0.25rem`, `--radius-*`, `--text-*`(라인하이트 포함), `--font-*`, `--color-*` 팔레트.
+- 따라서 qs는 변수 **이름**만 참조하고, 값은 daisyUI 테마와 Tailwind 스케일이 소유한다.
+- CodeMirror 브리지도 같은 변수를 쓴다: `EditorView.theme({'&': {backgroundColor: 'var(--color-base-100)', color: 'var(--color-base-content)'}})`처럼 값 없이 매핑한다.
+
 ## VS Code UX 용어 매핑
 
 | VS Code | quicksilver | 선언 지점 |

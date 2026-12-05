@@ -12,6 +12,11 @@ author: deepseek
 - [Drafting: effect boundary](draft-effect-boundary.md) — Clojure 코어 / JS·TS 엣지 경계 초안
 - [Drafting: UI layers](draft-ui-layers.md) — 선언·토큰·테마·구체값 계층, VS Code UX 용어
 - [Drafting: plugin tiers & editor](draft-ecosystem.md) — 플러그인 티어, CodeMirror 6 위치, 경로 해석
+- [Drafting: client architecture](draft-client-architecture.md) — SCI vs 서버 EDN → JS 레지스트리, DOM/스택
+- [Drafting: naming](draft-naming.md) — 용어·계약·패키지, workbench/dock/inspector, editor 계열
+- [Drafting: plugin dependencies](draft-plugin-dependencies.md) — 라이브러리·계약·플러그인·서비스 의존
+- [Drafting: resolvers](draft-resolvers.md) — space별 경로 해석 스키마
+- [Drafting: tooling](draft-tooling.md) — qs CLI, 템플릿, 검증·테스트
 
 ## 규칙
 

@@ -22,6 +22,14 @@ just dev                 # http://127.0.0.1:18081/
 
 Then open `/spaces/docs`, or use `just spaces`, `just pages`, `just discovery`.
 
+Plugin development:
+
+```sh
+just qd list                     # templates (or: node bin/qs.mjs dev list)
+just qd new my-plugin            # scaffold plugins/my-plugin
+just qd check plugins/my-plugin  # validate manifests and entry
+```
+
 ## Layout
 
 | Path | Purpose |
@@ -65,8 +73,14 @@ is developed; re-enable it and restart DSH to hand port 18081 back to the plugin
 ## Version control
 
 Git is initialized in this repository; agent commits use the local identity
-`deepseek <deepseek@quicksilver.local>`. The UI stack (daisyUI + Tailwind CSS,
-CodeMirror 6) is planned and drafted before adoption.
+`deepseek <deepseek@quicksilver.local>`.
+
+## UI stack
+
+DOM with daisyUI 5 + Tailwind CSS 4 for values, Radix UI for headless
+behavior, CodeMirror 6 for the text editor. quicksilver itself declares only
+semantic tokens; concrete values come from the theme libraries. Declarations
+are EDN rendered through a client-side JS component registry.
 
 ## Docs
 
@@ -75,5 +89,10 @@ CodeMirror 6) is planned and drafted before adoption.
   [Glossary](docs/glossary.md), [UX](docs/ux.md)
 - Agent-authored notes: [docs/_agent/](docs/_agent/)
   - [UI layers](docs/_agent/draft-ui-layers.md),
+    [client architecture](docs/_agent/draft-client-architecture.md),
     [plugin tiers & editor](docs/_agent/draft-ecosystem.md),
+    [naming](docs/_agent/draft-naming.md),
+    [plugin dependencies](docs/_agent/draft-plugin-dependencies.md),
+    [resolvers](docs/_agent/draft-resolvers.md),
+    [tooling](docs/_agent/draft-tooling.md),
     [effect boundary](docs/_agent/draft-effect-boundary.md)

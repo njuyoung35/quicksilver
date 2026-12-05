@@ -123,6 +123,13 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 
 효과가 필요한 API(파일, HTTP, 프로세스, 서드파티)는 JS/TS 어댑터가 구현하고, Clojure API는 그 위의 데이터 인터페이스만 노출한다. 예: 마크다운 렌더링은 `render.mjs`(markdown-it)가 하고, Clojure는 `globalThis.__QS_RENDER__`를 통해 문자열만 받는다. 경계 원칙은 [Drafting: effect boundary](_agent/draft-effect-boundary.md)에 정리했다.
 
+## 에디터 계약과 도구
+
+- **계약·엔진·기능 패키지 분리**: `@qs/editor`(계약), `@qs/codemirror`(엔진 라이브러리), `@qs/texteditor`(T1 기능). 상세 [naming draft](_agent/draft-naming.md).
+- **의존성**: 라이브러리·계약·플러그인 요구·서비스 주입의 4종. `plugin.edn` `:requires`로 선언하고 설치 시 검증. 상세 [dependency draft](_agent/draft-plugin-dependencies.md).
+- **경로 해석기**: space별 `:resolvers` 선언. 상세 [resolver draft](_agent/draft-resolvers.md).
+- **도구**: `qs dev new/check/list` 구현, `run/test/build/pack` 예정. 템플릿 점진 유형화. 상세 [tooling draft](_agent/draft-tooling.md).
+
 ## 미결
 
 - API 버전 협상과 capability 강제 시점

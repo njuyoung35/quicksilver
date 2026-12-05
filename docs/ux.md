@@ -44,6 +44,8 @@ author: deepseek
 ## 워크벤치
 
 - 좌측 내비게이션(space/page 트리) · 중앙 문서/에디터 · 우측 보조 패널(`Navigate:` 커맨드로 토글).
+- 하단 **Dock**: Console, Inspector, Data, Libraries 같은 유틸리티 탭. SilverBullet의 workbench에 해당하며, VS Code의 panel과 유사하다.
+- **Workbench**는 전체 UI 셸을 뜻하고, **Inspector**는 Dock 안의 자기성찰 뷰다.
 - 상태바: 루트, space, 인덱스 상태, 동기화 상태.
 - 커맨드 팔레트가 모든 동작의 단일 발견 지점.
 

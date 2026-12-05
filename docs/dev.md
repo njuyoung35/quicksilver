@@ -44,11 +44,24 @@ just dev                    # http://127.0.0.1:18081/
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.
 - `monospace/`는 ACE 구조(`+`, `atlas`, `calendar`, `effort`, `x`) 실험 space다.
 
-## UI 스택 (계획)
+## UI 스택 (확정)
 
-- 에디터는 CodeMirror 6, 스타일은 daisyUI 5 + Tailwind CSS 4, 헤드리스 상호작용은 어댑터 뒤의 라이브러리.
-- qs 코어는 색상값·수치를 소유하지 않고 의미 토큰만 선언한다(초안: [UI layers](_agent/draft-ui-layers.md)).
-- 클라이언트 JS는 시각 플러그인으로 분리하는 방향([ecosystem draft](_agent/draft-ecosystem.md)).
+- **DOM**. 에디터는 CodeMirror 6, 스타일은 daisyUI 5 + Tailwind CSS 4, 헤드리스 상호작용은 Radix UI.
+- 구체값은 daisyUI/Tailwind 변수에서 온다(`--color-*`, `--radius-*`, `--spacing`). qs는 의미 토큰 이름만 선언한다([UI layers](_agent/draft-ui-layers.md)).
+- 클라이언트 선언은 **서버 EDN → JS 컴포넌트 레지스트리**([client architecture](_agent/draft-client-architecture.md)).
+- 에디터 기능 플러그인은 T1([ecosystem draft](_agent/draft-ecosystem.md)).
+
+## CLI
+
+```sh
+just qs dev list                 # 또는 node bin/qs.mjs dev list
+just qd new my-plugin            # qd = qs dev
+just qd check plugins/hello
+```
+
+- `qd new <name>`은 `templates/plugin-host`에서 패키지를 생성한다.
+- `qd check [dir]`는 package.json·패치·plugin.edn·엔트리를 검증한다(종료 코드 1 on error).
+- `just qs …`, `just qd …`로 실행한다. 직접 실행은 `node bin/qs.mjs`.
 
 ## Git
 
