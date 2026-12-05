@@ -1,0 +1,5 @@
+{:qs/view 1
+ :id "statusbar-space"
+ :title "Space"
+ :type :statusbar/space
+ :placements [{:container "statusbar" :slot :items :order 10}]}

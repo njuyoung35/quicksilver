@@ -1,28 +1,53 @@
 ---
 author: deepseek
 ---
-# Plugins and modules
+# Plugins, views and view containers
 
 - **plugin** — a DSH bundle directory under `plugins/` (install/enable unit).
-- **module** — one `<name>.edn` file (authoring/validation unit). A plugin
-  composes several modules.
+- **view container** — a layout region and its rules (`view-containers/*.edn`).
+- **view** — a UI unit placed into containers (`views/*.edn`).
+- **module** — legacy host-facing EDN (`modules/*.edn`), still accepted for `plugins/hello`.
 
 ```text
-plugins/qs-workbench/          # plugin (DSH bundle)
-  package.json                 # DSH metadata (qd can generate)
-  cordis.patch.yml             # mounts the plugin host row
-  plugin.edn                   # composition: modules, defaults, host
-  modules/
-    titlebar.edn               # module
-    bhs-console.edn
-    ...
-  index.js / host.cljs         # optional host code
+plugins/qs-workbench/
+  package.json                 # DSH metadata
+  cordis.patch.yml             # host row
+  plugin.edn                   # lists :view-containers and :views
+  view-containers/
+    titlebar.edn  lhs.edn  ilhs.edn  main.edn
+    rhs.edn       bhs.edn  statusbar.edn  overlay.edn
+  views/
+    page-name.edn  space-switcher.edn  explorer.edn ...
+    command-palette.edn  page-picker.edn
+  index.js
 ```
 
-- `plugin.edn` lists the modules in load order: `{:qs/plugin 1 :id "..." :modules ["modules/x.edn" ...]}`.
-- A module is self-contained EDN: metadata, activation, config schema, view
-  contributions, optional `:host`.
-- `plugins/qs-workbench/` is the first real plugin (titlebar, bhs tabs,
-  statusbar, text editor). `plugins/hello/` is a minimal example.
-- The server loads plugins on `/api/workbench` and validates them; broken
-  modules are reported in `:diagnostics` instead of failing the server.
+`plugin.edn`:
+
+```clojure
+{:qs/plugin 1
+ :id "qs-workbench"
+ :view-containers ["view-containers/titlebar.edn" ...]
+ :views ["views/explorer.edn" ...]}
+```
+
+A container owns its size/layout:
+
+```clojure
+{:qs/container 1 :id "ilhs" :region :ilhs :layout :column
+ :size {:width 280 :min-width 200 :max-width 420}
+ :rules {:resizable true :scroll true}}
+```
+
+A view declares what it is and where it goes:
+
+```clojure
+{:qs/view 1 :id "explorer" :type :explorer/tree :title "Explorer"
+ :placements [{:container "ilhs" :slot :items :order 10}]}
+```
+
+- `:placements` put a view into a container's `:items` or `:toolbar`.
+- `:props` is merged into the resolved item (buttons use `:title`/`:command`).
+- `:activation {:commands [...] :key "Mod-K"}` makes overlay views openable.
+- The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
+- Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

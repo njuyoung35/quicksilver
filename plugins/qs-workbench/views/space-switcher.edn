@@ -1,0 +1,7 @@
+{:qs/view 1
+ :id "space-switcher"
+ :title "Space switcher"
+ :type :titlebar/space-switcher
+ :config {:properties {:show {:type :boolean :default true}}}
+ :when [:config :show]
+ :placements [{:container "titlebar" :slot :items :order 20}]}

@@ -79,6 +79,15 @@ author: deepseek
 - layout module의 min/max로 클램프; 조정값은 device/local 레이어 `localStorage`에 저장.
 - resizer 접근성: role=separator, aria-orientation/valuemin/valuemax/valuenow, tabindex.
 
+## 이번 턴의 변경 (2026-12-06, 9차)
+
+- qs-workbench EDN을 `views/`와 `view-containers/`로 분리. view는 placement로 컨테이너 슬롯에 놓인다.
+- 컨테이너가 region/layout/size/rules를 소유; layout module 제거.
+- `/api/workbench`가 `:views` + 해석된 `:containers`를 반환. 클라이언트는 레이아웃 모드만 렌더.
+- palette/picker를 overlay 컨테이너의 view로 추가 (`Mod-Shift-P`, `Mod-K`).
+- config 키를 view id 기준으로 정리 (`space-switcher/show`, `explorer/show-empty-folders`).
+- qd check가 views/containers를 검증.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

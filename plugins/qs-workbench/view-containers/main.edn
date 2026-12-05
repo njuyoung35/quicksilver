@@ -1,0 +1,6 @@
+{:qs/container 1
+ :id "main"
+ :title "Main area"
+ :region :main
+ :layout :fill
+ :size {}}

@@ -1,0 +1,5 @@
+{:qs/view 1
+ :id "overview"
+ :title "Overview"
+ :type :view/overview
+ :placements [{:container "bhs" :slot :items :order 10}]}

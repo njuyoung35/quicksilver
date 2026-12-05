@@ -10,29 +10,59 @@ function px (value, fallback) {
   return Number.isFinite(number) ? number : fallback
 }
 
-function layoutStyle (layout, overrides = {}) {
-  const l = layout ?? {}
+function containerByRegion (containers, region) {
+  return Object.values(containers ?? {}).find((container) => container.region === region) ?? null
+}
+
+function containerSize (containers, region) {
+  return containerByRegion(containers, region)?.size ?? {}
+}
+
+function layoutStyle (containers, overrides = {}) {
+  const titlebar = containerSize(containers, 'titlebar')
+  const lhs = containerSize(containers, 'lhs')
+  const ilhs = containerSize(containers, 'ilhs')
+  const bhs = containerSize(containers, 'bhs')
+  const statusbar = containerSize(containers, 'statusbar')
   return [
-    `--qs-titlebar-h:${px(l.titlebar?.height, 48)}px`,
-    `--qs-lhs-w:${px(l.lhs?.width, 48)}px`,
-    `--qs-ilhs-w:${px(overrides.ilhsWidth ?? l.ilhs?.width, 280)}px`,
-    `--qs-bhs-h:${px(overrides.bhsHeight ?? l.bhs?.height, 240)}px`,
-    `--qs-statusbar-h:${px(l.statusbar?.height, 24)}px`,
+    `--qs-titlebar-h:${px(titlebar.height, 48)}px`,
+    `--qs-lhs-w:${px(lhs.width, 48)}px`,
+    `--qs-ilhs-w:${px(overrides.ilhsWidth ?? ilhs.width, 280)}px`,
+    `--qs-bhs-h:${px(overrides.bhsHeight ?? bhs.height, 240)}px`,
+    `--qs-statusbar-h:${px(statusbar.height, 24)}px`,
   ].join(';')
 }
 
-/** One view container. Renders its items and toolbar in region order. */
-export class QsRegion extends LitElement {
+function overlayStyle (container) {
+  const size = container?.size ?? {}
+  const parts = []
+  if (size.width) parts.push(`width:${px(size.width, 640)}px`)
+  if (size['max-width']) parts.push(`max-width:${px(size['max-width'], 720)}px`)
+  if (size['max-height']) parts.push(`max-height:${px(size['max-height'], 480)}px`)
+  return parts.join(';')
+}
+
+function matchShortcut (event, shortcut) {
+  const parts = shortcut.split('-').map((part) => part.toLowerCase())
+  const key = parts.pop()
+  const mod = parts.includes('mod')
+  const shift = parts.includes('shift')
+  const alt = parts.includes('alt')
+  const hasMod = event.metaKey || event.ctrlKey
+  return event.key.toLowerCase() === key && hasMod === mod && event.shiftKey === shift && event.altKey === alt
+}
+
+/** A view container: renders its layout mode and the views placed in it. */
+export class QsContainer extends LitElement {
   static properties = {
-    region: { type: String },
-    items: { attribute: false },
-    toolbar: { attribute: false },
+    container: { attribute: false },
     store: { attribute: false },
+    activeView: { attribute: false },
   }
 
   constructor () {
     super()
-    this._active = null
+    this._activeTab = null
   }
 
   createRenderRoot () {
@@ -44,37 +74,62 @@ export class QsRegion extends LitElement {
     return staticHtml`<${unsafeStatic(tag)} .item=${item} .store=${this.store}></${unsafeStatic(tag)}>`
   }
 
-  render () {
-    const items = this.items ?? []
-    const toolbar = this.toolbar ?? []
-    if (items.length === 0 && toolbar.length === 0) return nothing
+  items () {
+    return this.container?.items ?? []
+  }
 
-    if (this.region === 'bhs') {
-      const active = items.find((item) => item.id === this._active) ?? items[0]
+  toolbar () {
+    return this.container?.toolbar ?? []
+  }
+
+  render () {
+    const container = this.container
+    if (!container) return nothing
+    const items = this.items()
+    const toolbar = this.toolbar()
+
+    if (container.layout === 'overlay') {
+      if (!this.activeView) return nothing
+      const active = items.find((item) => item.id === this.activeView)
+      if (!active) return nothing
+      return html`<div class="qs-overlay-content">${this.itemView(active)}</div>`
+    }
+
+    if (container.layout === 'tabs') {
+      if (items.length === 0 && toolbar.length === 0) return nothing
+      const active = items.find((item) => item.id === this._activeTab) ?? items[0]
       return html`
         <div class="qs-bhs-tabs">
           ${items.map((item) => html`
-            <button type="button" class="qs-tab ${active && item.id === active.id ? 'is-active' : ''}" @click=${() => { this._active = item.id; this.requestUpdate() }}>
-              ${item.title ?? item.id ?? item.type}
-            </button>
+            <button
+              type="button"
+              class="qs-tab ${active && item.id === active.id ? 'is-active' : ''}"
+              @click=${() => { this._activeTab = item.id; this.requestUpdate() }}
+            >${item.title ?? item.id ?? item.type}</button>
           `)}
-          <button type="button" class="qs-tab-close" title="Close dock" @click=${() => this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command: 'dock/toggle', args: {} } }))}>×</button>
+          <button
+            type="button"
+            class="qs-tab-close"
+            title="Close dock"
+            @click=${() => this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command: 'dock/toggle', args: {} } }))}
+          >×</button>
         </div>
         <div class="qs-bhs-body">${active ? this.itemView(active) : nothing}</div>
       `
     }
 
-    const wrapper = this.region === 'titlebar' || this.region === 'statusbar'
+    if (items.length === 0 && toolbar.length === 0) return nothing
+    const wrapper = container.layout === 'row'
       ? 'qs-row'
-      : this.region === 'main'
+      : container.layout === 'fill'
         ? 'qs-fill'
         : 'qs-col'
     return html`<div class=${wrapper}>${items.map((item) => this.itemView(item))}${toolbar.map((item) => this.itemView(item))}</div>`
   }
 }
-customElements.define('qs-region', QsRegion)
+customElements.define('qs-container', QsContainer)
 
-/** The workbench root: layout, data loading, commands. */
+/** The workbench root: shell layout, data loading, commands and overlays. */
 export class QsWorkbench extends LitElement {
   constructor () {
     super()
@@ -82,6 +137,8 @@ export class QsWorkbench extends LitElement {
     this._onStore = () => this.requestUpdate()
     this._onCommand = (event) => this.runCommand(event.detail)
     this._onPopState = () => this.routeFromLocation()
+    this._onKeyDown = (event) => this.handleShortcut(event)
+    this._shortcuts = []
   }
 
   createRenderRoot () {
@@ -94,6 +151,7 @@ export class QsWorkbench extends LitElement {
     this.store.addEventListener('change', this._onStore)
     this.addEventListener('qs-command', this._onCommand)
     window.addEventListener('popstate', this._onPopState)
+    window.addEventListener('keydown', this._onKeyDown)
     void this.bootstrap()
   }
 
@@ -101,6 +159,7 @@ export class QsWorkbench extends LitElement {
     this.store.removeEventListener('change', this._onStore)
     this.removeEventListener('qs-command', this._onCommand)
     window.removeEventListener('popstate', this._onPopState)
+    window.removeEventListener('keydown', this._onKeyDown)
     super.disconnectedCallback()
   }
 
@@ -120,7 +179,7 @@ export class QsWorkbench extends LitElement {
 
   async loadSpace (name, path, options = {}) {
     if (!name) return
-    this.store.update({ loading: true, error: null, space: name })
+    this.store.update({ loading: true, error: null, space: name, overlay: null })
     try {
       const [workbench, tree, overview] = await Promise.all([
         api.getWorkbench(name),
@@ -129,7 +188,8 @@ export class QsWorkbench extends LitElement {
       ])
       const pages = tree.pages ?? []
       this.store.update({ workbench, pages, folders: tree.folders ?? [], overview })
-      const target = path ?? (pages.includes('index.md') ? 'index.md' : pages[0])
+      this.buildShortcuts()
+      const target = path || (pages.includes('index.md') ? 'index.md' : pages[0])
       if (target) await this.loadPage(target, { push: options.push ?? false })
       else this.store.update({ currentPath: null, text: '', savedText: '', dirty: false })
     } catch (error) {
@@ -185,36 +245,86 @@ export class QsWorkbench extends LitElement {
     else if (route.path) void this.loadPage(route.path, { push: false })
   }
 
+  buildShortcuts () {
+    this._shortcuts = Object.values(this.store.state.workbench?.views ?? {})
+      .map((view) => ({
+        key: view.activation?.key,
+        command: view.activation?.commands?.[0],
+      }))
+      .filter((shortcut) => shortcut.key && shortcut.command)
+  }
+
+  viewForCommand (command) {
+    return Object.values(this.store.state.workbench?.views ?? {})
+      .find((view) => (view.activation?.commands ?? []).includes(command)) ?? null
+  }
+
+  closeOverlay () {
+    if (this.store.state.overlay) this.store.update({ overlay: null })
+  }
+
+  handleShortcut (event) {
+    if (event.key === 'Escape' && this.store.state.overlay) {
+      event.preventDefault()
+      this.closeOverlay()
+      return
+    }
+    for (const shortcut of this._shortcuts) {
+      if (!matchShortcut(event, shortcut.key)) continue
+      event.preventDefault()
+      const view = this.viewForCommand(shortcut.command)
+      this.store.update({ overlay: view ? (this.store.state.overlay === view.id ? null : view.id) : this.store.state.overlay })
+      if (!view) this.runCommand({ command: shortcut.command, args: {} })
+      return
+    }
+  }
+
   runCommand (detail) {
     const command = detail?.command
     const args = detail?.args ?? {}
+
+    const activation = this.viewForCommand(command)
+    if (activation) {
+      this.store.update({ overlay: this.store.state.overlay === activation.id ? null : activation.id })
+      return
+    }
+
     switch (command) {
       case 'page/save':
-        void this.save()
+        void this.save().finally(() => this.closeOverlay())
         break
       case 'page/open':
-        void this.loadPage(args.path)
+        void this.loadPage(args.path).finally(() => this.closeOverlay())
         break
       case 'space/switch':
-        void this.loadSpace(args.space, undefined, { push: true })
+        void this.loadSpace(args.space, undefined, { push: true }).finally(() => this.closeOverlay())
         break
       case 'dock/toggle':
         this.store.update({ dockOpen: !this.store.state.dockOpen })
+        this.closeOverlay()
         break
       case 'theme/toggle': {
         const theme = this.store.state.theme === 'dark' ? 'light' : 'dark'
         document.documentElement.dataset.theme = theme
         localStorage.setItem('qs-theme', theme)
         this.store.update({ theme })
+        this.closeOverlay()
         break
       }
+      case 'overlay/close':
+        this.closeOverlay()
+        break
       default:
         this.store.log(`unknown command ${command}`, 'error')
     }
   }
 
+  layoutContainer (kind) {
+    return containerByRegion(this.store.state.workbench?.containers, kind)
+  }
+
   layoutSpec (kind) {
-    return this.store.state.workbench?.layout?.[kind] ?? {}
+    return this.layoutContainer(kind)?.size ?? {}
   }
 
   numberProperty (spec, key, fallback) {
@@ -329,34 +439,45 @@ export class QsWorkbench extends LitElement {
   render () {
     const state = this.store.state
     const workbench = state.workbench
-    const regions = workbench?.regions ?? {}
-    const layout = workbench?.layout ?? {}
-    const region = (name) => html`
-      <qs-region
-        .region=${name}
-        .items=${regions[name]?.items ?? []}
-        .toolbar=${regions[name]?.toolbar ?? []}
-        .store=${this.store}
-      ></qs-region>
-    `
-    const rhsVisible = layout.rhs?.collapsed === false && px(layout.rhs?.width, 0) > 0
+    const containers = workbench?.containers ?? {}
+    const titlebar = containerByRegion(containers, 'titlebar')
+    const lhs = containerByRegion(containers, 'lhs')
+    const ilhs = containerByRegion(containers, 'ilhs')
+    const rhs = containerByRegion(containers, 'rhs')
+    const main = containerByRegion(containers, 'main')
+    const bhs = containerByRegion(containers, 'bhs')
+    const statusbar = containerByRegion(containers, 'statusbar')
+    const overlay = containerByRegion(containers, 'overlay')
+    const rhsVisible = Boolean(rhs) && rhs.rules?.collapsed === false && px(rhs.size?.width, 0) > 0
+
+    const containerEl = (container) => container
+      ? html`<qs-container .container=${container} .store=${this.store}></qs-container>`
+      : nothing
 
     return html`
-      <div class="qs-shell" style=${layoutStyle(layout, state.layoutOverrides)}>
-        <header class="qs-titlebar">${region('titlebar')}</header>
+      <div class="qs-shell" style=${layoutStyle(containers, state.layoutOverrides)}>
+        <header class="qs-titlebar">${containerEl(titlebar)}</header>
         <div class="qs-body">
-          <aside class="qs-lhs">${region('lhs')}</aside>
-          <aside class="qs-ilhs">${region('ilhs')}</aside>
-          ${layout.ilhs?.resizable !== false ? this.resizer('ilhs', 'v') : nothing}
-          <main class="qs-main">${region('main')}</main>
-          ${rhsVisible ? html`<aside class="qs-rhs">${region('rhs')}</aside>` : nothing}
+          <aside class="qs-lhs">${containerEl(lhs)}</aside>
+          <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
+          ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
+          <main class="qs-main">${containerEl(main)}</main>
+          ${rhsVisible ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
         </div>
-        ${state.dockOpen
+        ${state.dockOpen && bhs
           ? html`
-              ${layout.bhs?.resizable !== false ? this.resizer('bhs', 'h') : nothing}
-              <footer class="qs-bhs">${region('bhs')}</footer>`
+              ${bhs.rules?.resizable !== false ? this.resizer('bhs', 'h') : nothing}
+              <footer class="qs-bhs">${containerEl(bhs)}</footer>`
           : nothing}
-        <footer class="qs-statusbar">${region('statusbar')}</footer>
+        <footer class="qs-statusbar">${containerEl(statusbar)}</footer>
+        ${state.overlay && overlay
+          ? html`
+              <div class="qs-overlay-backdrop" @click=${() => this.closeOverlay()}>
+                <div class="qs-overlay-panel" style=${overlayStyle(overlay)} @click=${(event) => event.stopPropagation()}>
+                  <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
+                </div>
+              </div>`
+          : nothing}
         ${state.error ? html`<div class="qs-error"><span>${state.error}</span><button type="button" @click=${() => this.store.update({ error: null })}>dismiss</button></div>` : nothing}
         ${state.loading ? html`<div class="qs-loading"></div>` : nothing}
       </div>

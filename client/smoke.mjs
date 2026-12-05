@@ -15,7 +15,7 @@ const keys = [
   'customElements', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'DocumentFragment',
   'CSSStyleSheet', 'MutationObserver', 'ResizeObserver', 'getComputedStyle',
   'requestAnimationFrame', 'cancelAnimationFrame', 'matchMedia', 'Event',
-  'EventTarget', 'CustomEvent', 'Window',
+  'EventTarget', 'CustomEvent', 'KeyboardEvent', 'Window',
 ]
 for (const key of keys) {
   const value = window[key]
@@ -30,14 +30,28 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 globalThis.matchMedia = window.matchMedia?.bind(window) ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 
 const workbenchEdn = `{:qs/workbench 1 :space "docs" :api 1
- :config {:explorer {:show-empty-folders true}}
+ :config {:explorer {:show-empty-folders true} :space-switcher {:show true}}
  :provenance {:config {}}
- :layout {:titlebar {:height 48} :lhs {:width 48} :ilhs {:width 280} :bhs {:height 240} :statusbar {:height 24}}
- :regions {:titlebar {:items [{:id "page-name" :type :titlebar/page-name}]}
-           :ilhs {:items [{:id "explorer" :type :explorer/tree :source "explorer"}]}
-           :main {:items [{:id "editor" :type :view/texteditor}]}
-           :bhs {:items [{:id "overview" :type :view/overview}]}
-           :statusbar {:items [{:id "space" :type :statusbar/space}]}}}`
+ :views {"page-name" {:id "page-name" :title "Page name" :type :titlebar/page-name}
+         "explorer" {:id "explorer" :title "Explorer" :type :explorer/tree}
+         "command-palette" {:id "command-palette" :title "Command palette" :type :palette/command :activation {:commands ["palette/open"] :key "Mod-Shift-P"}}
+         "page-picker" {:id "page-picker" :title "Go to page" :type :picker/page :activation {:commands ["picker/open"] :key "Mod-K"}}}
+ :containers {"titlebar" {:id "titlebar" :region :titlebar :layout :row :size {:height 48} :rules {:toolbar true}
+                          :items [{:id "page-name" :type :titlebar/page-name :title "Page name" :order 10}] :toolbar []}
+              "ilhs" {:id "ilhs" :region :ilhs :layout :column :size {:width 280 :min-width 200 :max-width 420} :rules {:resizable true}
+                      :items [{:id "explorer" :type :explorer/tree :title "Explorer" :source "explorer" :order 10}] :toolbar []}
+              "main" {:id "main" :region :main :layout :fill :size {}
+                      :items [{:id "texteditor" :type :view/texteditor :title "Text editor" :order 10}] :toolbar []}
+              "bhs" {:id "bhs" :region :bhs :layout :tabs :size {:height 240 :min-height 120 :max-height 480} :rules {:resizable true}
+                     :items [{:id "overview" :type :view/overview :title "Overview" :order 10}] :toolbar []}
+              "statusbar" {:id "statusbar" :region :statusbar :layout :row :size {:height 24}
+                           :items [{:id "space" :type :statusbar/space :title "Space"}] :toolbar []}
+              "overlay" {:id "overlay" :region :overlay :layout :overlay :size {:width 640} :rules {:modal true}
+                         :items [{:id "command-palette" :type :palette/command :title "Command palette" :placeholder "Type a command"
+                                  :commands [{:id "page/save" :title "Save page"} {:id "picker/open" :title "Go to page"}]
+                                  :activation {:commands ["palette/open"] :key "Mod-Shift-P"} :order 10}
+                                 {:id "page-picker" :type :picker/page :title "Go to page" :placeholder "Search pages"
+                                  :activation {:commands ["picker/open"] :key "Mod-K"} :order 20}] :toolbar []}}}`
 
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), 'http://qs.local')
@@ -70,6 +84,23 @@ const checks = [
   ['editor rendered', root?.querySelector('qs-texteditor') !== null],
   ['no captured errors', errors.length === 0],
 ]
+
+// Overlay regression: command palette -> picker -> Esc.
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'P', metaKey: true, shiftKey: true, bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 250))
+const paletteRendered = root?.querySelector('qs-command-palette') !== null
+const pickerCommand = [...(root?.querySelectorAll('.qs-overlay-item') ?? [])].find((button) => button.textContent.includes('Go to page'))
+pickerCommand?.click()
+await new Promise((resolve) => setTimeout(resolve, 250))
+const pickerRendered = root?.querySelector('qs-page-picker') !== null
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 150))
+const overlayClosed = root?.querySelector('.qs-overlay-panel') === null
+checks.push(
+  ['command palette opens', paletteRendered],
+  ['palette switches to picker', pickerRendered],
+  ['overlay closes on Escape', overlayClosed],
+)
 
 let failed = false
 for (const [label, passed] of checks) {

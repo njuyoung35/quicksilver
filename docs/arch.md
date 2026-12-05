@@ -70,12 +70,14 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 
 `search/indexes/<space-uuid>/fulltext-v4/` 아래에 세그먼트 파일들을 둔다. SilverBullet의 레이아웃을 참고하되, 계약(파일명·meta/version)은 인덱서를 구현할 때 확정한다.
 
-## module 조립
+## view/container 조립
 
-- `plugins/<name>/plugin.edn`의 `:modules` 목록을 읽어 각 module(`modules/*.edn`)을 로드·검증한다.
-- `GET /api/workbench?space=…`가 module 기여와 config 레이어(module 기본값 → plugin → server.edn → space.edn → users.edn)를 조립해 **workbench EDN**을 반환한다.
+- `plugins/<name>/plugin.edn`의 `:view-containers`와 `:views` 목록을 읽어 각 EDN을 로드·검증한다.
+- view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
+- `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
+- 클라이언트는 `:containers`(해석됨)와 `:views`(activation/shortcut)를 받아 레이아웃 모드만 렌더한다.
 - 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
-- 깨진 module은 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
+- 깨진 정의는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
 
 ## 확장
 

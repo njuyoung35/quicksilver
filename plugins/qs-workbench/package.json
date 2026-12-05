@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Workbench modules: titlebar, bhs tabs, statusbar, text editor.",
+  "description": "Workbench view containers and views: titlebar, explorer, bhs tabs, statusbar, editor, palette, picker.",
   "exports": {
     ".": "./index.js"
   },
@@ -11,7 +11,8 @@
     "index.js",
     "cordis.patch.yml",
     "plugin.edn",
-    "modules"
+    "views",
+    "view-containers"
   ],
   "dsh": {
     "bundle": {

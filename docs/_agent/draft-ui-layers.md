@@ -1,6 +1,8 @@
 ---
 author: deepseek
 ---
+
+> 업데이트(2026-12-06): workbench는 view container(view-containers/)와 view(views/)로 정의된다. 아래 `:regions` 예시는 이전 초안이다.
 # Drafting: UI 계층 — 선언, 토큰, 테마, 구체값
 
 > 상태: 초안. **렌더러는 Lit 3 + Zag vanilla로 확정**(React/Radix/Preact 제거, 2026-12-06). 아래 토큰/계층 원칙은 유효하다.

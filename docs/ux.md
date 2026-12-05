@@ -32,7 +32,7 @@ author: deepseek
 
 - 텍스트 내 트리거: `/`(슬래시 커맨드), `@`(지목·참조), `:`(emoji/ex), `[[`(wiki link), `#`(태그·채널·헤딩), `{{`(템플릿), `//`(날짜·주석), `::`(속성).
 - 블록/구조: `>`, `-`, `*`, `+`, `---`, `#`, 코드 펜스, `~~`(취소선), `==`(형광펜).
-- `Cmd/Ctrl + K` 단일 진입점(페이지 피커), `Ctrl + /` 커맨드 팔레트.
+- `Cmd/Ctrl + K` 단일 진입점(페이지 피커), `Cmd/Ctrl + Shift + P` 커맨드 팔레트.
 - 접두 키: `meta`(데스크톱), `ctrl`(바깥 앱), `shift`(앱 내부), `leader`(모달 에디터).
 
 ## 키 설계 원칙
@@ -49,9 +49,16 @@ author: deepseek
 - 상태바: 루트, space, 인덱스 상태, 동기화 상태.
 - 커맨드 팔레트가 모든 동작의 단일 발견 지점.
 
+## view와 view container
+
+- **view container**는 영역(layout)과 규칙(size, min/max, resizable, scroll, modal)을 정의한다. `view-containers/*.edn`.
+- **view**는 `:type`/`:props`/config/`:when`을 정의하고 placement로 컨테이너의 `items`/`toolbar` 슬롯에 놓인다. `views/*.edn`.
+- view는 컨테이너의 레이아웃·규칙을 이용하고, 컨테이너는 view의 내용을 모른다.
+- overlay 컨테이너(`:layout :overlay`)가 palette/picker 같은 modal view를 담는다.
+
 ## 레이아웃 배분
 
-숫자는 테마가 아니라 **layout module**이 소유한다. `:contributes :workbench/layout`의 값이며, config(`layout :regions`)로 override할 수 있다.
+숫자는 테마가 아니라 **view container EDN**이 소유한다(`view-containers/<region>.edn`의 `:size`).
 
 | region | 기본 | 최소 | 최대 | resizable |
 | --- | --- | --- | --- | --- |
@@ -65,7 +72,7 @@ author: deepseek
 
 - 보더 1px, 영역 간 gap 8px(내부 툴바 기준).
 - 리사이즈: ilhs는 좌우 드래그, bhs는 상하 드래그. 키보드 ←/→·↑/↓(Shift 32px), 더블클릭 초기화.
-- 조정값은 device/local 레이어로 `localStorage`(`qs-layout`)에 저장되고, layout module의 min/max를 넘지 않는다.
+- 조정값은 device/local 레이어로 `localStorage`(`qs-layout`)에 저장되고, 컨테이너 `:size`의 min/max를 넘지 않는다.
 
 ## 접근성·테마
 
@@ -90,6 +97,6 @@ author: deepseek
 - [ ] context menu (`-ize`): bold / italic / code / highlight / wiki-link / link / comment
 - [ ] line actions: turn into heading/bullet/numbered/task, upload file, add comment (context-aware)
 
-흐름: 기여 수집 → 스키마/참조 검증 → config 해석 → workbench EDN 조립 → 클라이언트 렌더러가 :type을 내장 컴포넌트에 매핑.
+흐름: view container/view 수집 → 스키마/참조 검증 → config 해석 → workbench EDN 조립 → 클라이언트 렌더러가 :type을 내장 컴포넌트에 매핑.
 
 순서/충돌은 :order → :priority → :id로 결정적입니다. 미지의 :type은 placeholder + 경고.

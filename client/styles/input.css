@@ -137,3 +137,18 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 .qs-resizer-v::after { top: 0; bottom: 0; left: 2px; width: 2px; }
 .qs-resizer-h { cursor: row-resize; }
 .qs-resizer-h::after { left: 0; right: 0; top: 2px; height: 2px; }
+
+/* Overlay container: palette and picker are views inside it. */
+.qs-shell qs-container { display: flex; min-height: 0; min-width: 0; }
+.qs-titlebar qs-container, .qs-statusbar qs-container { width: 100%; }
+.qs-bhs qs-container { flex: 1; flex-direction: column; min-height: 0; }
+.qs-overlay-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: color-mix(in oklab, #000 42%, transparent); }
+.qs-overlay-panel { width: 640px; max-width: 720px; max-height: 480px; overflow: hidden; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); border-radius: var(--radius-box, 10px); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); }
+.qs-overlay-content { display: flex; flex-direction: column; min-height: 0; max-height: 480px; }
+.qs-overlay-input { width: 100%; border: 0; border-bottom: 1px solid var(--color-base-300); background: transparent; color: inherit; padding: 13px 15px; font-size: 14px; outline: none; }
+.qs-overlay-list { list-style: none; margin: 0; padding: 4px; overflow: auto; max-height: 360px; }
+.qs-overlay-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 10px; border: 0; border-radius: var(--radius-field, 6px); background: none; color: inherit; text-align: left; font-size: 13px; cursor: pointer; }
+.qs-overlay-item:hover, .qs-overlay-item.is-active { background: var(--color-base-200); }
+.qs-overlay-shortcut { font-family: var(--font-mono, monospace); font-size: 11px; opacity: 0.45; }
+.qs-overlay-empty { padding: 16px; font-size: 12px; opacity: 0.5; }
+.qs-overlay-hint { border-top: 1px solid var(--color-base-300); padding: 6px 12px; font-size: 10px; opacity: 0.4; }

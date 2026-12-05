@@ -1,0 +1,6 @@
+{:qs/view 1
+ :id "explorer"
+ :title "Explorer"
+ :type :explorer/tree
+ :config {:properties {:show-empty-folders {:type :boolean :default true}}}
+ :placements [{:container "ilhs" :slot :items :order 10}]}

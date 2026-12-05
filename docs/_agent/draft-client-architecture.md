@@ -1,6 +1,8 @@
 ---
 author: deepseek
 ---
+
+> 업데이트(2026-12-06): 렌더러는 `:containers`(해석됨)와 `:views`(activation)를 받아 레이아웃 모드만 렌더한다.
 # Drafting: 클라이언트 선언 방식 — SCI vs 서버 EDN → JS 레지스트리
 
 > 상태: 초안. 열린 질문에 대한 설명과 권고. **DOM + daisyUI/Tailwind/Radix**는 확정.

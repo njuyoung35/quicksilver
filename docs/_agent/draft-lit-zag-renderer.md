@@ -1,6 +1,8 @@
 ---
 author: deepseek
 ---
+
+> 업데이트(2026-12-06): EDN 단위는 view container와 view로 분리되었다(`contract-module-v0.md`).
 # Drafting: Lit + Zag 렌더러
 
 > 상태: 확정. Preact/React/Radix를 쓰지 않고 **Lit 3 + Zag vanilla + Tailwind 4 + daisyUI 5**로 EDN workbench를 렌더한다. module 저자는 여전히 EDN만 쓴다.

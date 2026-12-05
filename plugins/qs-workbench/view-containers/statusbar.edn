@@ -1,0 +1,6 @@
+{:qs/container 1
+ :id "statusbar"
+ :title "Status bar"
+ :region :statusbar
+ :layout :row
+ :size {:height 24}}

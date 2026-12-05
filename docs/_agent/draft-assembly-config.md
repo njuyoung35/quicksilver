@@ -1,6 +1,8 @@
 ---
 author: deepseek
 ---
+
+> 업데이트(2026-12-06): UI 조립은 view container + view + placement 모델로 대체되었다. 현재 payload/계약은 `contract-module-v0.md`를 따른다.
 # Drafting: 뷰 컨테이너 조립과 config override
 
 > 상태: 논의용 초안. `docs/ux.md`의 "confirmed by human"을 기준으로 한다. 목표: **모든 UI 조각은 단일 EDN module**이고, 클라이언트는 코어 렌더러가 조립한다. 플러그인 저자는 React를 쓰지 않는다.

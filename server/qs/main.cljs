@@ -88,11 +88,14 @@
         (if-not (spaces/find-space cfg space)
           (http/json-error 404 (str "unknown space: " space))
           (let [plugins (modules/load-all (:plugins-dir cfg))
-                valid (modules/valid-modules plugins)]
+                views (modules/valid-views plugins)
+                containers (modules/valid-containers plugins)
+                result (workbench/assemble views containers cfg space)]
             {:status 200
              :headers {"content-type" "application/edn; charset=utf-8"}
-             :body (pr-str (assoc (workbench/assemble valid cfg space)
-                                  :diagnostics (vec (modules/diagnostics plugins))))}))))]
+             :body (pr-str (update result :diagnostics
+                                   (fn [problems]
+                                     (vec (concat (modules/diagnostics plugins) problems)))))}))))]
 
    ["GET" "/api/spaces/:name/overview"
     (fn [_req {:keys [name]}]

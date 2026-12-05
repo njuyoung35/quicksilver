@@ -2,6 +2,8 @@
 author: deepseek
 ---
 
+> 업데이트(2026-12-06): UI 정의는 `views/`와 `view-containers/`로 분리되었다. 이 문서의 module 용어는 legacy host module에 해당한다. 현재 계약은 `contract-module-v0.md`를 따른다.
+
 # Drafting: 단일 파일 EDN module
 
 > 상태: 논의용 초안. **plugin = DSH 번들 디렉터리(설치·활성화 단위), module = `<name>.edn` 단일 파일(저작·검증 단위)** 로 용어를 고정한다.

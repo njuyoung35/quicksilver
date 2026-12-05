@@ -200,26 +200,70 @@ async function check(argv) {
       const manifest = await parseEdn(ednFile)
       if (manifest.plugin) {
         if (typeof manifest.id !== 'string' || manifest.id.length === 0) fail('plugin.edn에 :id가 없습니다')
+        const views = Array.isArray(manifest.views) ? manifest.views : []
+        const containers = Array.isArray(manifest['view-containers']) ? manifest['view-containers'] : []
         const modules = Array.isArray(manifest.modules) ? manifest.modules : []
-        if (modules.length === 0) fail('plugin.edn에 :modules가 없습니다')
-        else ok(`plugin.edn: ${manifest.id} (${modules.length} modules)`)
+        if (views.length + containers.length + modules.length === 0) {
+          fail('plugin.edn에 :views, :view-containers 또는 :modules가 없습니다')
+        }
+
+        for (const rel of containers) {
+          if (typeof rel !== 'string') { fail('container 경로가 문자열이 아닙니다'); continue }
+          const file = join(dir, rel)
+          if (!existsSync(file)) { fail(`container 파일이 없습니다: ${rel}`); continue }
+          try {
+            const def = await parseEdn(file)
+            if (!def.container) { fail(`${rel}: :qs/container 1이 없습니다`); continue }
+            const missing = []
+            if (typeof def.id !== 'string' || def.id.length === 0) missing.push(':id')
+            if (typeof def.region !== 'string') missing.push(':region')
+            if (typeof def.layout !== 'string') missing.push(':layout')
+            if (missing.length > 0) fail(`${rel}: 필수 필드 없음 ${missing.join(', ')}`)
+            else ok(`${rel}: container ${def.id}`)
+          } catch (error) {
+            fail(`${rel}: EDN 파싱 실패: ${error.message}`)
+          }
+        }
+
+        for (const rel of views) {
+          if (typeof rel !== 'string') { fail('view 경로가 문자열이 아닙니다'); continue }
+          const file = join(dir, rel)
+          if (!existsSync(file)) { fail(`view 파일이 없습니다: ${rel}`); continue }
+          try {
+            const def = await parseEdn(file)
+            if (!def.view) { fail(`${rel}: :qs/view 1이 없습니다`); continue }
+            const missing = []
+            if (typeof def.id !== 'string' || def.id.length === 0) missing.push(':id')
+            if (typeof def.title !== 'string' || def.title.length === 0) missing.push(':title')
+            if (typeof def.type !== 'string') missing.push(':type')
+            if (!Array.isArray(def.placements)) missing.push(':placements')
+            if (missing.length > 0) {
+              fail(`${rel}: 필수 필드 없음 ${missing.join(', ')}`)
+              continue
+            }
+            const invalid = def.placements.filter((placement) =>
+              !placement || typeof placement.container !== 'string' || !['items', 'toolbar'].includes(placement.slot))
+            if (invalid.length > 0) fail(`${rel}: placement에 :container와 :slot(:items|:toolbar)가 필요합니다`)
+            else ok(`${rel}: view ${def.id} (${def.placements.length} placements)`)
+          } catch (error) {
+            fail(`${rel}: EDN 파싱 실패: ${error.message}`)
+          }
+        }
+
         for (const rel of modules) {
           if (typeof rel !== 'string') { fail('module 경로가 문자열이 아닙니다'); continue }
           const moduleFile = join(dir, rel)
           if (!existsSync(moduleFile)) { fail(`module 파일이 없습니다: ${rel}`); continue }
           try {
             const mod = await parseEdn(moduleFile)
-            if (!mod.module) {
-              fail(`${rel}: :qs/module 1이 없습니다`)
-              continue
-            }
+            if (!mod.module) { fail(`${rel}: :qs/module 1이 없습니다`); continue }
             const moduleProblems = []
             if (typeof mod.id !== 'string' || mod.id.length === 0) moduleProblems.push(':id')
             if (typeof mod.title !== 'string' || mod.title.length === 0) moduleProblems.push(':title')
             if (typeof mod.version !== 'string' || mod.version.length === 0) moduleProblems.push(':version')
             if (!Number.isInteger(mod.api)) moduleProblems.push(':api')
             if (moduleProblems.length > 0) fail(`${rel}: 필수 필드 없음 ${moduleProblems.join(', ')}`)
-            else ok(`${rel}: ${mod.id}`)
+            else ok(`${rel}: module ${mod.id}`)
             if (mod.host?.source && !existsSync(join(dir, mod.host.source))) {
               fail(`${rel}: :host source 파일이 없습니다: ${mod.host.source}`)
             }
@@ -272,9 +316,22 @@ async function checkModuleFile(file) {
     const mod = await parseEdn(file)
     if (mod.plugin) {
       fail('plugin.edn은 디렉터리 검사로 확인하세요: qs dev check <dir>')
-    } else if (!mod.module) {
-      fail(':qs/module 1이 없습니다 (module 파일이 아닙니다)')
-    } else {
+    } else if (mod.view) {
+      const missing = []
+      if (typeof mod.id !== 'string' || mod.id.length === 0) missing.push(':id')
+      if (typeof mod.title !== 'string' || mod.title.length === 0) missing.push(':title')
+      if (typeof mod.type !== 'string') missing.push(':type')
+      if (!Array.isArray(mod.placements)) missing.push(':placements')
+      if (missing.length > 0) fail(`필수 필드 없음: ${missing.join(', ')}`)
+      else ok(`view: ${mod.id} → ${mod.type} (${mod.placements.length} placements)`)
+    } else if (mod.container) {
+      const missing = []
+      if (typeof mod.id !== 'string' || mod.id.length === 0) missing.push(':id')
+      if (typeof mod.region !== 'string') missing.push(':region')
+      if (typeof mod.layout !== 'string') missing.push(':layout')
+      if (missing.length > 0) fail(`필수 필드 없음: ${missing.join(', ')}`)
+      else ok(`container: ${mod.id} (${mod.region}/${mod.layout})`)
+    } else if (mod.module) {
       const missing = []
       if (typeof mod.id !== 'string' || mod.id.length === 0) missing.push(':id')
       if (typeof mod.title !== 'string' || mod.title.length === 0) missing.push(':title')
@@ -285,6 +342,8 @@ async function checkModuleFile(file) {
       if (mod.host?.source && !existsSync(resolve(dirname(file), mod.host.source))) {
         fail(`:host source 파일이 없습니다: ${mod.host.source}`)
       }
+    } else {
+      fail(':qs/module, :qs/view, :qs/container 중 하나가 필요합니다')
     }
   } catch (error) {
     fail(`EDN 파싱 실패: ${error.message}`)
@@ -300,14 +359,22 @@ async function parseEdn(file) {
        (js/JSON.stringify
         (clj->js {:id (:id m)
                   :title (:title m)
+                  :type (some-> (:type m) str)
                   :version (:version m)
                   :api (:api m)
                   :entry (:entry m)
                   :source (:source m)
                   :requires (:requires m)
                   :modules (:modules m)
+                  :views (:views m)
+                  :view-containers (:view-containers m)
+                  :placements (:placements m)
+                  :region (some-> (:region m) str)
+                  :layout (some-> (:layout m) str)
                   :host (:host m)
                   :module (contains? m :qs/module)
+                  :view (contains? m :qs/view)
+                  :container (contains? m :qs/container)
                   :plugin (contains? m :qs/plugin)})))`,
   )
   return JSON.parse(json)

@@ -1,0 +1,7 @@
+{:qs/view 1
+ :id "texteditor"
+ :title "Text editor"
+ :type :view/texteditor
+ :config {:properties {:wrapping {:type :boolean :default true}
+                       :line-numbers {:type :boolean :default true}}}
+ :placements [{:container "main" :slot :items :order 10}]}

@@ -1,0 +1,7 @@
+{:qs/container 1
+ :id "titlebar"
+ :title "Title bar"
+ :region :titlebar
+ :layout :row
+ :size {:height 48}
+ :rules {:toolbar true}}

@@ -31,6 +31,8 @@ author: deepseek
 - [ ] wiki link `[[…]]`
 - [ ] linked mention
 - [x] explorer (파일 트리: 빈 폴더 옵션 `show-empty-folders`, 기본 표시)
+- [x] command palette (`Mod-Shift-P`)
+- [x] page picker (`Mod-K`)
 - [x] search (explorer 필터)
 - [ ] full-text search
 - [ ] transclusion

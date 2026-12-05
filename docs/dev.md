@@ -46,11 +46,12 @@ just dev                    # http://127.0.0.1:18081/
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.
 - `monospace/`는 ACE 구조(`+`, `atlas`, `calendar`, `effort`, `x`) 실험 space다.
 
-## Plugins과 modules
+## Plugins, views, view containers
 
-- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 modules 목록·기본 config·host를 담는다.
-- **module** = `modules/<name>.edn` 단일 파일. `:view/containers`로 UI를 기여한다.
-- 서버는 `/api/workbench?space=<name>`에서 module을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
+- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view 목록을 담는다.
+- **view container** = `view-containers/<region>.edn`. region/layout/size/rules(`:qs/container`).
+- **view** = `views/<name>.edn`. type/props/config/placements(`:qs/view`). palette/picker도 view다.
+- 서버는 `/api/workbench?space=<name>`에서 둘을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
 - config 파일: `<root>/server.edn`, `<space>/space.edn`, `<root>/users.edn` (기기/실행 레이어는 클라이언트).
 - 진단은 응답의 `:diagnostics`에 담긴다(깨진 module이 서버를 죽이지 않는다).
 
@@ -62,10 +63,11 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 
 - `client/` — **Lit 3 + Zag vanilla** (light DOM), 스타일은 daisyUI 5 + Tailwind 4. React/Radix/Preact 없음.
 - `just client` 빌드, `just dev`는 서버 전에 자동 빌드. `just smoke`가 happy-dom으로 셸 마운트를 검사한다.
-- `/api/workbench` EDN을 `edn-data`로 파싱하고, `:regions`/`:layout`을 그대로 렌더한다.
+- `/api/workbench` EDN을 `edn-data`로 파싱하고 `:containers`(해석됨) + `:views`(activation)를 렌더한다.
 - Explorer는 `/api/spaces/:name/tree`로 페이지와 디렉터리를 함께 받는다. 빈 폴더 표시는 `explorer` module의 `:show-empty-folders`(기본 true)로 제어한다.
-- region 수치는 `plugins/qs-workbench/modules/layout.edn`이 소유한다(ux.md 레이아웃 표).
+- region 수치는 `plugins/qs-workbench/view-containers/*.edn`의 `:size`가 소유한다(ux.md 레이아웃 표).
 - ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.
+- palette(`Mod-Shift-P`)/picker(`Mod-K`)는 overlay 컨테이너의 view다. ↑↓/Enter/Esc, 배경 클릭 닫기.
 - 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
 
 ## UI 스택 (확정)
@@ -84,7 +86,8 @@ just qd check plugins/hello
 ```
 
 - `qd new <name>`은 `templates/plugin-host`에서 패키지를 생성한다.
-- `qd check [dir]`는 package.json·패치·plugin.edn·엔트리를 검증한다(종료 코드 1 on error).
+- `qd check [dir]`는 package.json·패치·plugin.edn과 `:views`/`:view-containers`/`:modules` 정의를 검증한다(종료 코드 1 on error).
+- `qd module check <file.edn>`은 단일 view/container/module 파일을 검증한다.
 - `just qs …`, `just qd …`로 실행한다. 직접 실행은 `node bin/qs.mjs`.
 
 ## Git
@@ -103,13 +106,13 @@ just qd check plugins/hello
   ```
 - 예외: DSH 번들 상세 문서(`bundle-docs/DETAIL*.md`)는 이미지 한 줄 규칙(dsh-doc)을 지켜야 하므로 frontmatter를 넣지 않는다.
 
-## 플러그인/모듈 추가
+## 플러그인/view 추가
 
 1. `plugins/<name>/` (plugin)을 만들고 `package.json` + `cordis.patch.yml` + `plugin.edn`을 둔다.
-2. `plugin.edn`의 `:modules`에 `modules/<module>.edn`을 나열한다.
-3. module은 `:qs/module 1`과 `:id`/`:title`/`:version`/`:api`, `:view/containers` 기여를 담는다.
-4. `qd plugin check plugins/<name>`과 `qd module check modules/<module>.edn`으로 검증한다.
-5. 로더는 `/api/workbench`에서 module을 조립한다(`:diagnostics`로 문제 보고).
+2. `plugin.edn`의 `:view-containers`에 `view-containers/*.edn`, `:views`에 `views/*.edn`을 나열한다.
+3. 새 view는 `:qs/view 1`, `:id`/`:title`/`:type`, `:placements`를 갖는다.
+4. `qd plugin check plugins/<name>`과 `qd module check <file.edn>`으로 검증한다.
+5. 로더는 `/api/workbench`에서 컨테이너/뷰를 조립한다(`:diagnostics`로 문제 보고).
 - `qd new` 템플릿은 아직 이전 레이아웃이므로, 새 모델은 `plugins/qs-workbench/`를 참고한다(템플릿 갱신 예정).
 
 ## 확인

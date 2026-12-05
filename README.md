@@ -41,7 +41,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror 6, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
-| `plugins/<name>/` | Plugins (DSH bundles); each composes `modules/*.edn` |
+| `plugins/<name>/` | Plugins (DSH bundles); each composes `view-containers/` and `views/` |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
 | `docs/` | Documentation, hosted as the `docs` space; `docs/_agent/` is agent-authored |

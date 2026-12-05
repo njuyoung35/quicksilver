@@ -1,0 +1,6 @@
+{:qs/container 1
+ :id "lhs"
+ :title "Activity bar"
+ :region :lhs
+ :layout :column
+ :size {:width 48}}
