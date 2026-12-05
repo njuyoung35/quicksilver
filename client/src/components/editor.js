@@ -1,5 +1,5 @@
 import { html } from 'lit'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
@@ -54,39 +54,48 @@ export class QsTextEditor extends QSElement {
   constructor () {
     super()
     this._view = null
+    this._lastPath = null
   }
 
   firstUpdated () {
     this._createEditor()
   }
 
+  _extensions () {
+    const config = this.store?.state?.workbench?.config?.texteditor ?? {}
+    const extensions = []
+    if (config['line-numbers'] !== false) {
+      extensions.push(lineNumbers(), highlightActiveLineGutter())
+    }
+    extensions.push(
+      highlightActiveLine(),
+      history(),
+      drawSelection(),
+      dropCursor(),
+      bracketMatching(),
+      indentOnInput(),
+      markdown(),
+      syntaxHighlighting(markdownHighlight),
+      editorTheme,
+      keymap.of([...defaultKeymap, ...historyKeymap]),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged) return
+        this.store?.setText(update.state.doc.toString())
+      }),
+    )
+    if (config.wrapping !== false) extensions.push(EditorView.lineWrapping)
+    return extensions
+  }
+
   _createEditor () {
     const host = this.querySelector('.qs-editor-host')
     if (!host) return
+    this._lastPath = this.store?.state.currentPath ?? null
     this._view = new EditorView({
       parent: host,
       state: EditorState.create({
         doc: this.store?.state.text ?? '',
-        extensions: [
-          lineNumbers(),
-          highlightActiveLineGutter(),
-          highlightActiveLine(),
-          history(),
-          drawSelection(),
-          dropCursor(),
-          bracketMatching(),
-          indentOnInput(),
-          EditorView.lineWrapping,
-          markdown(),
-          syntaxHighlighting(markdownHighlight),
-          editorTheme,
-          // Mod-S is handled by the command registry shortcut at the workbench root.
-          keymap.of([...defaultKeymap, ...historyKeymap]),
-          EditorView.updateListener.of((update) => {
-            if (!update.docChanged) return
-            this.store?.setText(update.state.doc.toString())
-          }),
-        ],
+        extensions: this._extensions(),
       }),
     })
   }
@@ -94,9 +103,20 @@ export class QsTextEditor extends QSElement {
   updated (changed) {
     super.updated(changed)
     if (!this._view) return
-    const text = this.store?.state.text ?? ''
+    const state = this.store?.state
+    const path = state?.currentPath ?? null
+    const text = state?.text ?? ''
+    if (path !== this._lastPath) {
+      // Page switches create a fresh state so undo never restores the previous page.
+      this._lastPath = path
+      this._view.setState(EditorState.create({ doc: text, extensions: this._extensions() }))
+      return
+    }
     if (this._view.state.doc.toString() !== text) {
-      this._view.dispatch({ changes: { from: 0, to: this._view.state.doc.length, insert: text } })
+      this._view.dispatch({
+        changes: { from: 0, to: this._view.state.doc.length, insert: text },
+        annotations: Transaction.addToHistory.of(false),
+      })
     }
   }
 

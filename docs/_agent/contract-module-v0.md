@@ -67,7 +67,7 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`의 `.clj*` 파
 - `qs.contributions/register!` — view/container manifest.
 - `qs.commands/register!` — command + shortcut + handler.
 - `.cljc`는 nbb(ClojureScript)에서 JVM 전용 코드가 없으면 실행된다. `.cljs`는 JS interop용. `.clj`는 JVM 전용이라 현재 로드 대상이 아니다.
-- command palette module(`qs-command-palette.cljc`)이 자기 view와 `Mod-Shift-P`를 직접 등록한다.
+- command palette module(`qs-command-palette.cljc`)이 자기 view와 `Ctrl-/`를 직접 등록한다.
 
 ## 4. view 스키마
 
@@ -132,7 +132,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 | 기기/로컬 | `localStorage` (레이아웃 `qs-layout`, 테마 `qs-theme`) |
 | 실행 시 | URL·세션 |
 
-- 병합: 맵 깊은 병합, 스칼라 교체, 벡터 기본 교체(`:merge :append/:prepend/:deep`), `nil`/`[:delete]` 제거.
+- 병합(현재 구현): 맵 깊은 병합, 스칼라 교체, 벡터 기본 교체(`:merge :append/:prepend/:deep`). `nil`/`[:delete]` 삭제와 타입 검증은 아직 미구현이며 후속 과제다.
 - 서버가 기본값~user를 조립하고, 클라이언트가 기기/로컬·실행 오버레이를 적용한다.
 - provenance: `<definition-id>/<prop>` → layer.
 
@@ -148,7 +148,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
  :config {:explorer {:show-empty-folders true}
           :space-switcher {:show true}}
  :provenance {:config {"space-switcher/show" "server"}}
- :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Mod-Shift-P"}
+ :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Ctrl-/"}
             {:id "page/save" :title "Save page" :category "Page" :key "Mod-S"}]
  :views {"command-palette" {:id "command-palette" :title "Command palette"
                             :type :palette/command}}
@@ -176,7 +176,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 ## 8. palette / picker / overlay
 
 - overlay 컨테이너: `width 640`, `max-width 720`, `max-height 480`, `:modal true`, `:backdrop true`.
-- 명령 팔레트: `:palette/command`, registry 명령 목록(`workbench.commands`)을 표시. `Mod-Shift-P`.
+- 명령 팔레트: `:palette/command`, registry 명령 목록(`workbench.commands`)을 표시. `Ctrl-/`.
 - 페이지 피커: `:picker/page`, `Mod-K`.
 - 키보드: ↑↓ 이동, Enter 실행/열기, Esc 닫기. 배경 클릭 닫기.
 - 동작은 모두 command 호출이다. 클라이언트는 `POST /api/commands`로 실행하고 effect를 적용한다.
@@ -196,8 +196,11 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `qs.commands`는 CLJC. `register!`/`unregister!`/`all`/`metadata`/`execute!`.
 - `POST /api/commands` body: `{id, args, context, requestId}`. `context`는 `{space, path, text}`.
 - 응답: `{:ok true :id ... :effects [...]}` 또는 `{:ok false :error ... :cancelled ...}`.
+- command metadata: `:context`(필요한 client context 키), `:scope`(shortcut 범위), `:palette`, `:cancelable`.
 - `requestId`가 있으면 `commands/begin!`이 취소 토큰을 만들고 `(:token ctx)`로 전달한다.
 - `POST /api/commands/cancel {requestId}`로 진행 중 command를 cooperative cancel한다.
+- history: `context.push`가 false면 `history/replace`, true면 `history/push`. bootstrap/popstate는 replace.
+- save: `save/applied` effect에 `space`/`path`/`text`/`savedAt`을 실어 현재 상태와 일치할 때만 적용한다. 현재 페이지가 없으면 no-op.
 - effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
 - **취소**: `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. 클라이언트는 새 command·Esc 시 이전 요청을 abort + cancel하고, 취소된 결과의 effect는 적용하지 않는다.
 - 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.

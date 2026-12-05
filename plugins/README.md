@@ -54,5 +54,5 @@ A view declares what it is and where it goes:
 - Commands open overlays via effects (`:overlay/open`); register them in CLJC with `qs.commands/register!`.
 - The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
 - Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
-- `modules/qs-command-palette.cljc` registers its own view/placement and `palette/open` (Mod-Shift-P). Long handlers receive a cancellation token (`:token ctx`).
+- `modules/qs-command-palette.cljc` registers its own view/placement and `palette/open` (Ctrl-/). Long handlers receive a cancellation token (`:token ctx`).
 - Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

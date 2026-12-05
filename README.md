@@ -57,10 +57,11 @@ Production default is `/var/lib/qs` (set by the DSH row). Development uses
 
 ## Workbench
 
-`/` serves the workbench shell: top bar, page tree, CodeMirror editor with a
-preview toggle, and a bottom dock (Overview / Data / Console). `Ctrl/Cmd+K`
-opens the page picker, `Ctrl/Cmd+/` the command palette, `Ctrl/Cmd+S` saves.
-Pages are plain Markdown written atomically by the server.
+`/` serves the installable PWA workbench shell: top bar, explorer tree, CodeMirror
+editor, and a bottom dock (Overview / Console). `Ctrl/Cmd+K` opens the page picker,
+`Ctrl+/` the command palette, `Ctrl/Cmd+S` saves.
+Pages are plain Markdown written atomically by the server. The client ships a
+manifest and service worker (`/manifest.webmanifest`, `/sw.js`).
 
 ## API
 

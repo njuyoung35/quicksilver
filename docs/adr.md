@@ -73,7 +73,7 @@ author: deepseek
 
 세 기둥을 차용한다: **activation events**, **contribution points**, **API namespaces**. 단, 선언은 `package.json`이 아니라 `plugin.edn`에 둔다. JSON 중심 선언을 EDN/Clojure 중심으로 옮기는 것이 이 프로젝트의 의의다. 상세는 [Extension](extension.md).
 
-## ADR-0009 — DOM + daisyUI/Tailwind + Radix UI
+## ADR-0009 — DOM + daisyUI/Tailwind + Radix UI (superseded by ADR-0013)
 
 **결정.** 클라이언트는 DOM 기반으로 간다. 시각 값은 daisyUI 5 + Tailwind CSS 4가 소유하고, 행동·ARIA는 Radix UI(헤드리스)가 담당한다. quicksilver 코어는 의미 토큰 이름만 선언하며 색상값·수치를 갖지 않는다.
 
@@ -91,11 +91,19 @@ author: deepseek
 
 **근거.** EDN은 Clojure 도구·REPL·스키마와 맞물린다. 반면 번역 문자열은 도구 생태계(번역 플랫폼, JSON 로더)와 맞물리는 편이 낫다. 두 형식을 계층별로 구분해 혼용을 관리한다.
 
-## ADR-0012 — 클라이언트는 셸 + 레지스트리, 선언은 서버 EDN으로
+## ADR-0012 — 클라이언트는 셸 + 레지스트리, 선언은 서버 EDN으로 (superseded by ADR-0013)
 
 **결정.** 클라이언트는 React 셸(상단 바·트리·에디터·Dock)과 **기여 레지스트리**로 구성한다. 셸은 시각 모듈을 직접 import하지 않고, 모듈이 레지스트리에 Dock 탭/뷰를 등록한다. 향후 동적 UI는 서버가 EDN 선언을 제공하고 같은 레지스트리가 렌더한다(초기 MVP는 정적 셸 + JSON 데이터 API).
 
 **근거.** SCI를 브라우저에 넣지 않고 Clojure는 데이터·의미·커맨드에 집중시킨다. 레지스트리는 플러그인 경계이자, 셸을 "슴슴"하게 유지하는 장치다.
+
+## ADR-0013 — Lit 3 + Zag, views/containers, command registry, PWA
+
+**결정.** 클라이언트 렌더러는 Lit 3 + Zag vanilla(light DOM)로 확정한다. React/Radix/Preact는 제거한다. workbench는 **view container**(region/layout/size/rules)와 **view**(type/props/placements)로 분리하고, command는 `qs.commands`(CLJC)에 programmatic하게 등록한다. module은 `.edn`뿐 아니라 `.cljc`/`.cljs` code module을 허용한다. PWA(manifest/service worker)를 기본 제공한다.
+
+**근거.** EDN/code module이 정적 manifest와 동작을 함께 소유하면 클라이언트는 레이아웃 모드와 effect만 알면 된다. command 단일 출처는 편집기·워크벤치·팔레트의 동작을 일관되게 만든다. PWA standalone은 브라우저 chrome 단축키 충돌을 줄인다.
+
+**취소.** `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`를 프로토콜로 두고, command handler는 협력적으로 취소를 확인한다.
 
 ## 미결
 

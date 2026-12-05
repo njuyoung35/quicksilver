@@ -155,7 +155,7 @@
                                (when-let [kv (re-matches #"^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$" line)]
                                  [(keyword (nth kv 1)) (nth kv 2)]))
                              (str/split-lines head)))]
-      {:frontmatter fields :body body})
+      {:frontmatter fields :frontmatter-text (nth matched 1) :body body})
     {:frontmatter {} :body text}))
 
 (defn write-page!

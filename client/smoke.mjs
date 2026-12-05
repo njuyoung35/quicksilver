@@ -30,14 +30,14 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 globalThis.matchMedia = window.matchMedia?.bind(window) ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 
 const commands = [
-  { id: 'space/switch', palette: false, title: 'Switch space', category: 'Navigation' },
-  { id: 'page/open', palette: false, title: 'Open page', category: 'Navigation' },
-  { id: 'page/save', title: 'Save page', category: 'Page', key: 'Mod-S' },
-  { id: 'palette/open', title: 'Command palette', category: 'View', key: 'Mod-Shift-P' },
-  { id: 'picker/open', title: 'Go to page', category: 'View', key: 'Mod-K' },
-  { id: 'overlay/close', palette: false, title: 'Close overlay', category: 'View', key: 'Escape' },
-  { id: 'dock/toggle', title: 'Toggle dock', category: 'View' },
-  { id: 'theme/toggle', title: 'Toggle theme', category: 'View' },
+  { id: 'space/switch', palette: false, title: 'Switch space', category: 'Navigation', context: ['space', 'path'] },
+  { id: 'page/open', palette: false, title: 'Open page', category: 'Navigation', context: ['space', 'path'] },
+  { id: 'page/save', title: 'Save page', category: 'Page', scope: 'editor', key: 'Mod-S', context: ['space', 'path', 'text'] },
+  { id: 'palette/open', title: 'Command palette', category: 'View', key: 'Ctrl-/', context: [] },
+  { id: 'picker/open', title: 'Go to page', category: 'View', key: 'Mod-K', context: [] },
+  { id: 'overlay/close', palette: false, title: 'Close overlay', category: 'View', key: 'Escape', context: [] },
+  { id: 'dock/toggle', title: 'Toggle dock', category: 'View', context: [] },
+  { id: 'theme/toggle', title: 'Toggle theme', category: 'View', context: [] },
 ]
 
 const workbench = {
@@ -102,10 +102,10 @@ const pagePatch = {
   loading: false,
 }
 
-function commandResponse (id, args) {
+function commandResponse (id, args, context = {}) {
   switch (id) {
     case 'space/switch':
-      return { ok: true, id, effects: [{ effect: 'store/patch', value: pagePatch }, { effect: 'history/push', url: '/s/docs/index.md' }] }
+      return { ok: true, id, effects: [{ effect: 'store/patch', value: pagePatch }, { effect: 'history/replace', url: '/s/docs/index.md' }] }
     case 'palette/open':
       return { ok: true, id, effects: [{ effect: 'overlay/open', view: 'command-palette' }] }
     case 'picker/open':
@@ -120,19 +120,27 @@ function commandResponse (id, args) {
       ] }
     }
     case 'page/save':
-      return { ok: true, id, effects: [{ effect: 'store/patch', value: { savedText: args?.text ?? text, dirty: false } }] }
+      return { ok: true, id, effects: [{
+        effect: 'save/applied',
+        space: context.space ?? 'docs',
+        path: context.path ?? 'index.md',
+        text: context.text ?? '',
+        savedAt: new Date().toISOString(),
+      }] }
     default:
       return { ok: true, id, effects: [] }
   }
 }
 
+const commandRequests = []
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input), 'http://qs.local')
   const json = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
   if (url.pathname === '/api/spaces') return json({ spaces: [{ name: 'docs', path: 'docs' }] })
   if (url.pathname === '/api/commands') {
     const body = JSON.parse(options.body ?? '{}')
-    return json(commandResponse(body.id, body.args))
+    commandRequests.push(body)
+    return json(commandResponse(body.id, body.args, body.context))
   }
   return new Response('not found', { status: 404 })
 }
@@ -156,8 +164,14 @@ const checks = [
   ['no captured errors', errors.length === 0],
 ]
 
-window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'P', metaKey: true, shiftKey: true, bubbles: true }))
+const bootstrapRequest = commandRequests.find((request) => request.id === 'space/switch')
+checks.push(
+  ['bootstrap does not push history', bootstrapRequest?.context?.push === false],
+  ['canonical history URL', window.location.pathname === '/s/docs/index.md'],
+)
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 300))
+const paletteRequest = commandRequests.find((request) => request.id === 'palette/open')
 const paletteRendered = root?.querySelector('qs-command-palette') !== null
 const pickerCommand = [...(root?.querySelectorAll('.qs-overlay-item') ?? [])].find((button) => button.textContent.includes('Go to page'))
 pickerCommand?.click()
@@ -166,7 +180,36 @@ const pickerRendered = root?.querySelector('qs-page-picker') !== null
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 200))
 const overlayClosed = root?.querySelector('.qs-overlay-panel') === null
+// Shortcut scope: page/save only runs when the editor has focus.
+const saveBefore = commandRequests.filter((request) => request.id === 'page/save').length
+const editorContent = root?.querySelector('.cm-content')
+editorContent?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 250))
+const saveAfterEditor = commandRequests.filter((request) => request.id === 'page/save').length
+document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 250))
+const saveAfterBody = commandRequests.filter((request) => request.id === 'page/save').length
 checks.push(
+  ['editor-scoped save runs in editor', saveAfterEditor === saveBefore + 1],
+  ['editor-scoped save is not global', saveAfterBody === saveAfterEditor],
+)
+
+// Dirty guard and save race.
+root.store.setText('# dirty')
+globalThis.confirm = () => false
+const blocked = await root.executeCommand('page/open', { path: 'adr.md' })
+checks.push(['dirty navigation blocked', blocked?.reason === 'dirty'])
+root.store.setText(text)
+root.store.setText('# typing')
+const pendingSave = root.executeCommand('page/save')
+root.store.setText('# concurrent edit')
+await pendingSave
+checks.push(
+  ['save race keeps dirty', root.store.state.dirty === true && Boolean(root.store.state.savedAt)],
+)
+
+checks.push(
+  ['palette request omits page text', paletteRequest?.context?.text === undefined],
   ['command palette opens', paletteRendered],
   ['palette switches to picker', pickerRendered],
   ['overlay closes on Escape', overlayClosed],

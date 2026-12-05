@@ -11,11 +11,11 @@ author: deepseek
 
 - [x] overview — pages, tasks(open/done), links, top tags (Dock 구현)
 - [ ] config — appearance, editor, layout, widgets, smart quotes, sync, capture, indexing, journal, query, GitHub, key bindings
-- [x] data (현재 page metadata), [x] console (client log); code/libraries/maintenance 미구현
+- [x] console (client log); data/code/libraries/maintenance 미구현
 
 ## Editing & writing
 
-- [x] Text editor (CodeMirror 6, 저장·프리뷰 토글)
+- [x] Text editor (CodeMirror 6, 저장)
 - [ ] Live preview (인라인 데코레이션)
 - [ ] tasks (checkbox ↔ `task.*.v1` 이벤트)
 - [ ] outlining
@@ -34,7 +34,8 @@ author: deepseek
 - [x] command registry (`qs.commands/register!`, `/api/commands`)
 - [x] code modules (`.cljc`/`.cljs`가 view/command를 programmatic 등록)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)
-- [x] command palette (`Mod-Shift-P`, registry 명령 목록)
+- [x] PWA (manifest/service worker, standalone)
+- [x] command palette (`Ctrl-/`, registry 명령 목록)
 - [x] page picker (`Mod-K`)
 - [x] search (explorer 필터)
 - [ ] full-text search

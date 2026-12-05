@@ -1,13 +1,13 @@
 /**
  * Builds the quicksilver workbench client.
  *
- * JS (React + CodeMirror + Radix) through esbuild, CSS through the Tailwind 4
+ * JS (Lit + CodeMirror + Zag) through esbuild, CSS through the Tailwind 4
  * CLI (daisyUI plugin). Output goes to client/dist and is served by the qs
  * server; it is a build artifact and is gitignored.
  */
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
-import { cp, mkdir } from 'node:fs/promises'
+import { cp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,6 +15,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url))
 const CLIENT = join(REPO, 'client')
 const DIST = join(CLIENT, 'dist')
 
+await rm(DIST, { recursive: true, force: true })
 await mkdir(DIST, { recursive: true })
 
 await build({
@@ -39,4 +40,11 @@ if (tailwind.status !== 0) {
 }
 
 await cp(join(CLIENT, 'index.html'), join(DIST, 'index.html'))
+
+// PWA shell: manifest + service worker at the root, icons under /assets/pwa.
+await cp(join(CLIENT, 'public/manifest.webmanifest'), join(DIST, 'manifest.webmanifest'))
+await cp(join(CLIENT, 'public/sw.js'), join(DIST, 'sw.js'))
+await mkdir(join(DIST, 'pwa'), { recursive: true })
+await cp(join(CLIENT, 'public/icons'), join(DIST, 'pwa'), { recursive: true })
+
 console.log(`client built → ${DIST}`)

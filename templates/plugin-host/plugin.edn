@@ -1,7 +1,7 @@
-{:id "{{name}}"
+{:qs/plugin 1
+ :id "{{name}}"
  :title "{{Name}}"
  :version "0.1.0"
- :api 1
- :description "{{Name}} — quicksilver feature plugin."
- :entry "qs-plugin.{{ns}}"
- :source "src/qs_plugin/{{nsPath}}.cljs"}
+ :modules ["modules/module.cljc"]
+ :view-containers []
+ :views []}

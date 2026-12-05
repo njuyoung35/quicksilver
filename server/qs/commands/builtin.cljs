@@ -20,6 +20,22 @@
   (str "/s/" (js/encodeURIComponent space) "/"
        (str/join "/" (map js/encodeURIComponent (str/split path #"/")))))
 
+(defn- space-url [space]
+  (str "/s/" (js/encodeURIComponent space)))
+
+(defn- push? [ctx args]
+  (let [value (if (contains? args :push)
+                (:push args)
+                (get-in ctx [:client :push]))]
+    (if (nil? value) true (boolean value))))
+
+(defn- history-effects [ctx args space path]
+  (let [url (if (and (string? path) (seq path))
+              (page-url space path)
+              (space-url space))]
+    [{:effect (if (push? ctx args) "history/push" "history/replace")
+      :url url}]))
+
 (defn- page-value [space path page]
   {"space" space
    "currentPath" path
@@ -28,7 +44,6 @@
    "savedText" (:body page)
    "dirty" false
    "savedAt" nil
-   "overlay" nil
    "error" nil
    "loading" false})
 
@@ -40,8 +55,10 @@
     (if-let [page (and space path (spaces/read-page cfg space path))]
       (do
         (check! ctx)
-        {:effects [{:effect "store/patch" :value (page-value space path page)}
-                 {:effect "history/push" :url (page-url space path)}]})
+        {:effects (into [{:effect "store/patch"
+                          :value (page-value space path page)}
+                         {:effect "overlay/close"}]
+                        (history-effects ctx args space path))})
       {:ok false :error (str "page not found: " space "/" path)})))
 
 (defn- switch-space [ctx args]
@@ -70,7 +87,6 @@
                               "pages" pages
                               "folders" (or (:folders tree) [])
                               "overview" (spaces/overview cfg space)
-                              "overlay" nil
                               "error" nil
                               "loading" false}
                              (if page
@@ -84,9 +100,9 @@
                                 "text" ""
                                 "savedText" ""
                                 "dirty" false}))]
-            {:effects (cond-> [{:effect "store/patch" :value value}]
-                        page (conj {:effect "history/push"
-                                    :url (page-url space path)}))}))))))
+            {:effects (into [{:effect "store/patch" :value value}
+                             {:effect "overlay/close"}]
+                            (history-effects ctx args space (when page path)))}))))))
 
 (defn- save-page [ctx args]
   (check! ctx)
@@ -94,15 +110,29 @@
         space (arg-or-client ctx args :space)
         path (arg-or-client ctx args :path)
         text (if (contains? args :text) (:text args) (get-in ctx [:client :text]))]
-    (if (and (string? space) (string? path) (string? text)
-             (do (check! ctx) (spaces/write-page! cfg space path text)))
-      {:effects [{:effect "store/patch"
-                  :value {"savedText" text
-                          "dirty" false
-                          "savedAt" (.toISOString (js/Date.))}}
+    (cond
+      (or (nil? space) (not (and (string? path) (seq path))) (nil? text))
+      {:ok true :noop true :effects [{:effect "overlay/close"}]}
+
+      (and (string? space) (string? path) (string? text)
+           (do
+             (check! ctx)
+             (let [existing (spaces/read-page cfg space path)
+                   content (if (and existing (contains? existing :frontmatter-text))
+                             (str "---\n" (:frontmatter-text existing) "\n---\n" text)
+                             text)]
+               (spaces/write-page! cfg space path content))))
+      {:effects [{:effect "save/applied"
+                  :space space
+                  :path path
+                  :text text
+                  :savedAt (.toISOString (js/Date.))}
                  {:effect "notify"
                   :level "info"
-                  :message (str "saved " space "/" path)}]}
+                  :message (str "saved " space "/" path)}
+                 {:effect "overlay/close"}]}
+
+      :else
       {:ok false :error (str "cannot save page: " space "/" path)})))
 
 (commands/register!
@@ -111,6 +141,8 @@
   :category "Navigation"
   :scope "global"
   :palette false
+  :cancelable true
+  :context ["space" "path"]
   :args {:space :string :path :string}
   :handler switch-space})
 
@@ -120,6 +152,8 @@
   :category "Navigation"
   :scope "navigation"
   :palette false
+  :cancelable true
+  :context ["space" "path"]
   :args {:space :string :path :string}
   :handler open-page})
 
@@ -130,5 +164,6 @@
   :scope "editor"
   :key "Mod-S"
   :cancelable true
+  :context ["space" "path" "text"]
   :args {:space :string :path :string :text :string}
   :handler save-page})

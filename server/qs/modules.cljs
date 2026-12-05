@@ -52,8 +52,7 @@
     (conj ":rules must be a map")))
 
 (defn- view-problems [definition]
-  (let [placements (:placements definition)
-        activation (:activation definition)]
+  (let [placements (:placements definition)]
     (cond-> []
       (not= 1 (:qs/view definition))
       (conj "missing or invalid :qs/view (expected 1)")
@@ -66,17 +65,7 @@
       (not (vector? placements))
       (conj "missing :placements vector")
       (and (vector? placements) (some (fn [p] (seq (placement-problems p))) placements))
-      (conj "invalid placement")
-      (and (some? activation) (not (map? activation)))
-      (conj ":activation must be a map")
-      (and (map? activation)
-           (contains? activation :commands)
-           (not (vector? (:commands activation))))
-      (conj ":activation :commands must be a vector")
-      (and (map? activation)
-           (contains? activation :key)
-           (not (string? (:key activation))))
-      (conj ":activation :key must be a string"))))
+      (conj "invalid placement"))))
 
 (defn- module-problems [definition]
   (cond-> []

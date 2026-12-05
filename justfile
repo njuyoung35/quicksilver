@@ -24,6 +24,7 @@ client:
 # Headless smoke test for the built workbench client.
 smoke: client
     cd "{{repo}}" && node client/smoke.mjs
+    cd "{{repo}}" && node server/smoke.mjs
 
 # Run the qs server; rebuilds the workbench client first.
 dev port="18081": client
@@ -44,6 +45,9 @@ check:
     cd "{{repo}}" && node --check bin/qd.mjs
     cd "{{repo}}" && node --check cli/main.mjs
     cd "{{repo}}" && node --check client/build.mjs
+    cd "{{repo}}" && node --check scripts/make-pwa-icons.mjs
+    cd "{{repo}}" && node client/build.mjs
+    cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-workbench
 
 # Run the quicksilver CLI (qs ...).
 qs *args:

@@ -84,7 +84,7 @@ author: deepseek
 - qs-workbench EDN을 `views/`와 `view-containers/`로 분리. view는 placement로 컨테이너 슬롯에 놓인다.
 - 컨테이너가 region/layout/size/rules를 소유; layout module 제거.
 - `/api/workbench`가 `:views` + 해석된 `:containers`를 반환. 클라이언트는 레이아웃 모드만 렌더.
-- palette/picker를 overlay 컨테이너의 view로 추가 (`Mod-Shift-P`, `Mod-K`).
+- palette/picker를 overlay 컨테이너의 view로 추가 (`Ctrl-/`, `Mod-K`).
 - config 키를 view id 기준으로 정리 (`space-switcher/show`, `explorer/show-empty-folders`).
 - qd check가 views/containers를 검증.
 
@@ -103,6 +103,15 @@ author: deepseek
 - command palette를 `modules/qs-command-palette.cljc`로 이동: 자기 view/placement와 `palette/open`(Mod-Shift-P)를 직접 등록.
 - `qs.cancellation` 프로토콜(`CancellationToken`/`CancellationTokenSource`), `/api/commands/cancel`, 클라이언트 abort.
 - command 실행에 requestId 토큰을 전달하고, 페이지/space handler가 협력적으로 취소 확인.
+
+## 이번 턴의 변경 (2026-12-06, 12차)
+
+- history: `context.push` 플래그로 bootstrap/popstate는 replace, 사용자 이동은 push; 빈 space canonical URL.
+- dirty guard(confirm + beforeunload)와 save race 방지(`save/applied` identity/text 비교), 프론트매터 보존.
+- command context 축소(`:context`), shortcut scope(editor/global), palette `Ctrl-/`, 팔레트 명령 overlay close.
+- 에디터 페이지 전환 시 state 재생성(undo로 이전 페이지 복원 방지), wrapping/line-numbers config 소비.
+- PWA: manifest, service worker(network-first shell), 192/512 icons, `/manifest.webmanifest`·`/sw.js` 라우트, environment 감지.
+- smoke: client history/dirty/save race/context, server command/history/PWA, `qd check templates` 수리.
 
 ## 알려진 한계
 

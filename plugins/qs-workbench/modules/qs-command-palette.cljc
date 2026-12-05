@@ -25,6 +25,7 @@
   :title "Command palette"
   :category "View"
   :scope "global"
-  :key "Mod-Shift-P"
+  :key "Ctrl-/"
+  :context []
   :handler (fn [_ _]
              {:effects [{:effect "overlay/open" :view "command-palette"}]})})

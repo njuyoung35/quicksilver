@@ -199,7 +199,7 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
 
 레이어: module 기본값 → plugin → 서버 → space → 사용자 → 기기/로컬 → 실행 시 override. (module = 단일 `<name>.edn`, plugin = DSH 번들 디렉터리)
 
-병합: 맵은 깊은 병합, 스칼라는 교체, 벡터는 기본 교체(:merge :append|:prepend 명시), nil/[:delete]는 제거. 스키마 위반은 그 레이어에서 거부.
+병합(현재 구현): 맵은 깊은 병합, 스칼라는 교체, 벡터는 기본 교체 `:merge` 지원. `nil`/`[:delete]` 삭제와 타입/스키마 검증은 후속.
 
 조립 override: :enabled, :hide, :order, :region 이동, :view/type 치환을 데이터로 선언.
 추적 가능성: qd config show --explain과 조립 결과의 :source로 "왜 이렇게 보이는지"를 남깁니다. config 변경은 재조립만 유발합니다.

@@ -19,3 +19,11 @@ registerType('ui/button', 'qs-ui-button')
 registerType('ui/icon-button', 'qs-ui-icon-button')
 registerType('palette/command', 'qs-command-palette')
 registerType('picker/page', 'qs-page-picker')
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      /* PWA is optional; the app works without a service worker. */
+    })
+  })
+}

@@ -151,6 +151,19 @@
         (http/json stats)
         (http/json-error 404 (str "unknown space: " name))))]
 
+   ["GET" "/manifest.webmanifest"
+    (fn [_req _params]
+      (or (static/serve (:client-dir cfg) "manifest.webmanifest")
+          (http/not-found)))]
+
+   ["GET" "/sw.js"
+    (fn [_req _params]
+      (if-let [response (static/serve (:client-dir cfg) "sw.js")]
+        (update response :headers assoc
+                "Service-Worker-Allowed" "/"
+                "cache-control" "no-cache")
+        (http/not-found)))]
+
    ["GET" "/assets/*path"
     (fn [_req {:keys [path]}]
       (or (static/serve (:client-dir cfg) path)

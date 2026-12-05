@@ -115,7 +115,7 @@
         :path-prefix (and (string? (:path context))
                           (str/starts-with? (:path context) (first args)))
         :role (= (:role context) (first args))
-        true))
+        false))
     :else true))
 
 (defn- order-key [item]
@@ -129,7 +129,7 @@
 (defn assemble
   "Builds the workbench EDN for one space.
 
-  `:views` holds view definitions (activation/shortcuts stay inspectable) and
+  `:views` holds lightweight view definitions and
   `:containers` holds resolved containers with sorted items."
   [views containers cfg space-name]
   (let [{:keys [config provenance]} (resolve-config (concat views containers) cfg space-name)
@@ -152,14 +152,14 @@
       (when (and (not= false (:enabled view-config))
                  (when-true? (:when view) context))
         (swap! state assoc-in [:views view-id]
-               (select-keys view [:id :title :type :activation]))
+               (select-keys view [:id :title :type]))
         (doseq [placement (:placements view)
                 :let [container-id (:container placement)
                       slot (:slot placement)]]
           (if-not (contains? (:containers @state) container-id)
             (swap! state update :diagnostics conj
                    (str "view " view-id ": unknown container " container-id))
-            (let [item (merge (select-keys view [:id :title :type :when :activation])
+            (let [item (merge (select-keys view [:id :title :type :when])
                               (:props view)
                               (:props placement)
                               {:source view-id

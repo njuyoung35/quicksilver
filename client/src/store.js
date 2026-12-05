@@ -1,3 +1,14 @@
+function detectEnvironment () {
+  const nav = typeof navigator === 'undefined' ? {} : navigator
+  const standalone = (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) || nav.standalone === true
+  return {
+    pwa: standalone,
+    displayMode: standalone ? 'standalone' : 'browser',
+    mobile: /Mobi|Android/i.test(nav.userAgent ?? ''),
+    platform: nav.userAgentData?.platform ?? nav.platform ?? '',
+  }
+}
+
 function readLayoutOverrides () {
   try {
     if (typeof localStorage === 'undefined') return {}
@@ -31,6 +42,7 @@ export class QsStore extends EventTarget {
       theme: localStorage.getItem('qs-theme') ?? 'dark',
       dockOpen: true,
       layoutOverrides: readLayoutOverrides(),
+      environment: detectEnvironment(),
       loading: false,
       error: null,
       logs: [],

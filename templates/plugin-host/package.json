@@ -11,6 +11,7 @@
     "index.js",
     "cordis.patch.yml",
     "plugin.edn",
+    "modules",
     "src"
   ],
   "dependencies": {

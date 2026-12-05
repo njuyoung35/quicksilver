@@ -11,6 +11,7 @@
   :category "View"
   :scope "global"
   :key "Mod-K"
+  :context []
   :handler (fn [_ _]
              {:effects [{:effect "overlay/open" :view "page-picker"}]})})
 
@@ -21,6 +22,7 @@
   :scope "global"
   :key "Escape"
   :palette false
+  :context []
   :handler (fn [_ _]
              {:effects [{:effect "overlay/close"}]})})
 
@@ -29,13 +31,17 @@
   :title "Toggle dock"
   :category "View"
   :scope "global"
+  :context []
   :handler (fn [_ _]
-             {:effects [{:effect "dock/toggle"}]})})
+             {:effects [{:effect "dock/toggle"}
+                        {:effect "overlay/close"}]})})
 
 (commands/register!
  {:id "theme/toggle"
   :title "Toggle theme"
   :category "View"
   :scope "global"
+  :context []
   :handler (fn [_ _]
-             {:effects [{:effect "theme/toggle"}]})})
+             {:effects [{:effect "theme/toggle"}
+                        {:effect "overlay/close"}]})})

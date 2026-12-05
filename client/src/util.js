@@ -12,18 +12,6 @@ export function parseRoute (pathname) {
   return { space, path }
 }
 
-export function encodePath (path) {
-  return path.split('/').map(encodeURIComponent).join('/')
-}
-
-export function spaceUrl (space) {
-  return `/s/${encodeURIComponent(space)}`
-}
-
-export function pageUrl (space, path) {
-  return `${spaceUrl(space)}/${encodePath(path)}`
-}
-
 /**
  * Turns page paths and directory paths into a folder/page tree.
  * Directory paths come from the server explorer API and include empty
@@ -78,8 +66,4 @@ export function buildTree (pages, folders = []) {
   }
 
   return finalize(root).children
-}
-
-export function nowTime () {
-  return new Date().toLocaleTimeString('ko-KR', { hour12: false })
 }

@@ -68,6 +68,8 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
 - 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
+- `:context` 메타데이터로 필요한 client context만 보낸다(팔레트/토글에는 text를 싣지 않는다). `:scope`로 shortcut 범위를 판정한다(예: `page/save`는 editor에서만).
+- bootstrap/popstate는 `push:false`로 history를 replace하고, 사용자 이동은 push한다. save는 `save/applied`로 현재 space/path/text와 일치할 때만 반영한다.
 - 명령 목록/단축키는 `/api/workbench`의 `:commands`에서 오고, 팔레트가 이를 표시한다.
 
 ```sh
@@ -79,6 +81,14 @@ curl -X POST -H 'content-type: application/json' \
   http://127.0.0.1:18081/api/commands/cancel
 ```
 
+## PWA
+
+- `client/public/manifest.webmanifest` + `sw.js` + `icons/`가 빌드 시 `client/dist`로 복사된다.
+- 서버는 `/manifest.webmanifest`(`application/manifest+json`)와 `/sw.js`(root scope)를 서빙한다.
+- service worker는 network-first 셸 캐시, `/api/*`는 network-only. 오프라인에서는 캐시된 셸만 뜬다.
+- 등록은 `client/src/main.js`에서 한다. `store.environment`에 display mode/모바일 여부를 기록해 두어 향후 introspection/shortcut 충돌 안내에 쓸 수 있다.
+- PWA 설치와 service worker는 secure context(HTTPS 또는 localhost)에서만 동작한다. LAN HTTP 배포는 HTTPS 리버스 프록시가 필요하다.
+
 ## Workbench 클라이언트 (Lit)
 
 - `client/` — **Lit 3 + Zag vanilla** (light DOM), 스타일은 daisyUI 5 + Tailwind 4. React/Radix/Preact 없음.
@@ -87,7 +97,7 @@ curl -X POST -H 'content-type: application/json' \
 - Explorer는 `/api/spaces/:name/tree`로 페이지와 디렉터리를 함께 받는다. 빈 폴더 표시는 `explorer` module의 `:show-empty-folders`(기본 true)로 제어한다.
 - region 수치는 `plugins/qs-workbench/view-containers/*.edn`의 `:size`가 소유한다(ux.md 레이아웃 표).
 - ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.
-- palette(`Mod-Shift-P`)/picker(`Mod-K`)는 overlay 컨테이너의 view다. ↑↓/Enter/Esc, 배경 클릭 닫기.
+- palette(`Ctrl-/`)/picker(`Mod-K`)는 overlay 컨테이너의 view다. ↑↓/Enter/Esc, 배경 클릭 닫기.
 - 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
 
 ## UI 스택 (확정)

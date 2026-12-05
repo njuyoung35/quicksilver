@@ -42,7 +42,7 @@
   "Serializable command descriptors (no handlers)."
   []
   (mapv (fn [command]
-          (select-keys command [:id :title :category :scope :key :args :palette :cancelable]))
+          (select-keys command [:id :title :category :scope :key :args :palette :cancelable :context]))
         (all)))
 
 (defonce ^:private active (atom {}))

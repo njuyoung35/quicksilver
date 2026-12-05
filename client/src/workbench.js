@@ -143,6 +143,11 @@ export class QsWorkbench extends LitElement {
     this._onCommand = (event) => this.runCommand(event.detail)
     this._onPopState = () => this.routeFromLocation()
     this._onKeyDown = (event) => this.handleShortcut(event)
+    this._onBeforeUnload = (event) => {
+      if (!this.store.state.dirty) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
     this._shortcuts = []
     this._activeCommand = null
   }
@@ -158,6 +163,7 @@ export class QsWorkbench extends LitElement {
     this.addEventListener('qs-command', this._onCommand)
     window.addEventListener('popstate', this._onPopState)
     window.addEventListener('keydown', this._onKeyDown)
+    window.addEventListener('beforeunload', this._onBeforeUnload)
     void this.bootstrap()
   }
 
@@ -167,6 +173,7 @@ export class QsWorkbench extends LitElement {
     this.removeEventListener('qs-command', this._onCommand)
     window.removeEventListener('popstate', this._onPopState)
     window.removeEventListener('keydown', this._onKeyDown)
+    window.removeEventListener('beforeunload', this._onBeforeUnload)
     super.disconnectedCallback()
   }
 
@@ -181,7 +188,7 @@ export class QsWorkbench extends LitElement {
         this.store.update({ loading: false })
         return
       }
-      await this.executeCommand('space/switch', { space: name, path: route?.path || undefined })
+      await this.executeCommand('space/switch', { space: name, path: route?.path || undefined }, { push: false })
     } catch (error) {
       this.fail(error)
     }
@@ -197,20 +204,42 @@ export class QsWorkbench extends LitElement {
     const route = parseRoute(window.location.pathname)
     if (!route) return
     if (route.space !== this.store.state.space) {
-      void this.executeCommand('space/switch', { space: route.space, path: route.path || undefined })
+      void this.executeCommand('space/switch', { space: route.space, path: route.path || undefined }, { push: false })
     } else if (route.path) {
-      void this.executeCommand('page/open', { path: route.path })
+      void this.executeCommand('page/open', { path: route.path }, { push: false })
+    } else {
+      void this.executeCommand('space/switch', { space: route.space }, { push: false })
     }
   }
 
   buildShortcuts () {
     this._shortcuts = (this.store.state.workbench?.commands ?? [])
       .filter((command) => command.key && command.key !== 'Escape')
-      .map((command) => ({ key: command.key, command: command.id }))
+  }
+
+  scopeAllows (scope, event) {
+    const inEditor = Boolean(event.target?.closest?.('qs-texteditor'))
+    if (scope === 'editor') return inEditor
+    if (scope === 'navigation') return !inEditor
+    return true
+  }
+
+  setOverlay (view) {
+    const wasOpen = Boolean(this.store.state.overlay)
+    const willOpen = Boolean(view)
+    if (willOpen && !wasOpen) {
+      this._previousFocus = document.activeElement
+      document.body.style.overflow = 'hidden'
+    } else if (!willOpen && wasOpen) {
+      document.body.style.overflow = ''
+      this._previousFocus?.focus?.()
+      this._previousFocus = null
+    }
+    this.store.update({ overlay: view ?? null })
   }
 
   closeOverlay () {
-    if (this.store.state.overlay) this.store.update({ overlay: null })
+    if (this.store.state.overlay) this.setOverlay(null)
   }
 
   handleShortcut (event) {
@@ -226,10 +255,11 @@ export class QsWorkbench extends LitElement {
         return
       }
     }
-    for (const shortcut of this._shortcuts) {
-      if (!matchShortcut(event, shortcut.key)) continue
+    for (const command of this._shortcuts) {
+      if (!matchShortcut(event, command.key)) continue
+      if (!this.scopeAllows(command.scope, event)) continue
       event.preventDefault()
-      void this.executeCommand(shortcut.command)
+      void this.executeCommand(command.id)
       return
     }
   }
@@ -250,10 +280,31 @@ export class QsWorkbench extends LitElement {
     this.store.log(`cancelled ${active.id}`)
   }
 
-  async executeCommand (id, args = {}) {
+  shouldGuardNavigation (id, args) {
+    const state = this.store.state
+    if (!state.dirty) return false
+    if (id === 'page/open' && args.path === state.currentPath) return false
+    if (id !== 'page/open' && id !== 'space/switch') return false
+    if (typeof globalThis.confirm !== 'function') return true
+    return !globalThis.confirm('저장하지 않은 변경이 있습니다. 이동할까요?')
+  }
+
+  async executeCommand (id, args = {}, options = {}) {
+    if (this.shouldGuardNavigation(id, args)) {
+      this.store.log('navigation cancelled: unsaved changes')
+      return { ok: false, id, cancelled: true, reason: 'dirty' }
+    }
     this.cancelActive()
     const state = this.store.state
-    const context = { space: state.space, path: state.currentPath, text: state.text }
+    const metadata = (state.workbench?.commands ?? []).find((command) => command.id === id)
+    const context = {}
+    for (const key of metadata?.context ?? []) {
+      if (key === 'space') context.space = state.space
+      else if (key === 'path') context.path = state.currentPath
+      else if (key === 'text') context.text = state.text
+    }
+    context.dirty = state.dirty
+    context.push = options.push !== false
     const requestId = globalThis.crypto?.randomUUID?.() ?? `cmd-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const controller = new AbortController()
     this._activeCommand = { requestId, controller, id }
@@ -287,13 +338,16 @@ export class QsWorkbench extends LitElement {
           if (effect.value?.workbench) this.buildShortcuts()
           break
         case 'overlay/open':
-          this.store.update({ overlay: effect.view ?? null })
+          this.setOverlay(effect.view ?? null)
           break
         case 'overlay/close':
           this.closeOverlay()
           break
         case 'history/push':
-          if (effect.url) window.history.pushState({}, '', effect.url)
+          if (effect.url && effect.url !== window.location.pathname) window.history.pushState({}, '', effect.url)
+          break
+        case 'history/replace':
+          if (effect.url && effect.url !== window.location.pathname) window.history.replaceState({}, '', effect.url)
           break
         case 'dock/toggle':
           this.store.update({ dockOpen: !this.store.state.dockOpen })
@@ -305,6 +359,15 @@ export class QsWorkbench extends LitElement {
           this.store.update({ theme })
           break
         }
+        case 'save/applied':
+          if (this.store.state.space === effect.space && this.store.state.currentPath === effect.path) {
+            this.store.update({
+              savedText: effect.text ?? '',
+              dirty: this.store.state.text !== (effect.text ?? ''),
+              savedAt: effect.savedAt ?? null,
+            })
+          }
+          break
         case 'notify':
           this.store.log(effect.message ?? '', effect.level ?? 'info')
           break
@@ -468,7 +531,7 @@ export class QsWorkbench extends LitElement {
         ${state.overlay && overlay
           ? html`
               <div class="qs-overlay-backdrop" @click=${() => void this.executeCommand('overlay/close')}>
-                <div class="qs-overlay-panel" style=${overlayStyle(overlay)} @click=${(event) => event.stopPropagation()}>
+                <div class="qs-overlay-panel" role="dialog" aria-modal="true" aria-label="Workbench overlay" style=${overlayStyle(overlay)} @click=${(event) => event.stopPropagation()}>
                   <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
                 </div>
               </div>`

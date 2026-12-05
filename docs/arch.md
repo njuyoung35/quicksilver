@@ -60,11 +60,12 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 
 ## UI
 
-- **Workbench 셸**은 `client/`(React 19 + CM6 + Radix)로 구현되어 `/`와 `/s/*`에서 서빙된다. 상단 바, 좌측 트리, 에디터, 하단 Dock(Overview/Data/Console), 상태바로 구성된다.
+- **Workbench 셸**은 `client/`(Lit 3 + Zag + CM6)로 구현되어 `/`와 `/s/*`에서 서빙된다. titlebar, lhs, ilhs explorer, main editor, bhs(Overview/Console), statusbar, overlay로 구성된다.
 - 값은 daisyUI 5 + Tailwind 4 변수(`--color-*`, `--radius-*`, `--spacing`)에서 온다. qs 코드에는 hex/px가 없다.
-- 셸은 `client/src/registry.js`로 Dock 탭·뷰를 받는다. 시각 모듈은 레지스트리에 기여하고 셸은 직접 import하지 않는다 — 플러그인 경계.
-- 선언 계층(서버 EDN → JS 레지스트리)은 다음 단계다. 현재 셸은 정적 레이아웃 + JSON 데이터 API.
-- 에디터는 T1 시각 플러그인으로 추출 예정(`@qs/texteditor`/`@qs/codemirror` 계약 분리).
+- 셸은 서버 payload의 `:containers`/`:views`를 받아 `:type`을 custom element 레지스트리로 매핑한다. view module은 셸을 직접 import하지 않는다.
+- 선언 계층(서버 EDN/code module → workbench payload → JS 레지스트리)은 구현되어 있다.
+- 에디터는 `:view/texteditor` view이며, 이후 별도 T1 플러그인으로 분리할 수 있다.
+- `/manifest.webmanifest`와 `/sw.js`로 PWA(standalone) 배포를 지원한다. service worker는 network-first 셸 캐시이며 API는 캐시하지 않는다.
 
 ## 인덱스 (예약)
 
@@ -75,7 +76,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - `plugins/<name>/plugin.edn`의 `:view-containers`/`:views` EDN과 `:modules`의 `.clj*` code module을 읽는다. code module은 부팅 시 로드되어 `qs.contributions`/`qs.commands`에 등록한다.
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
-- 클라이언트는 `:containers`(해석됨)와 `:views`(activation/shortcut)를 받아 레이아웃 모드만 렌더한다.
+- 클라이언트는 `:containers`(해석됨)와 `:commands`(registry)를 받아 레이아웃 모드만 렌더한다.
 - 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
 - 깨진 정의는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
 
