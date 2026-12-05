@@ -55,5 +55,5 @@ A view declares what it is and where it goes:
 - The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
 - Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
 - `modules/qs-command-palette.cljc` registers its own view/placement and `palette/open` (Ctrl-/). Long handlers receive a cancellation token (`:token ctx`).
-- `plugins/qs-mobile/` contributes `:devices {:mobile {...}}` for the left drawer, hidden sidebars and dock-off default. Device rules are EDN in a code module.
+- `plugins/qs-mobile/` contributes `:devices {:mobile {...}}` for full-width left/right drawers, hidden sidebars and dock-off default. Device rules are EDN in a code module.
 - Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

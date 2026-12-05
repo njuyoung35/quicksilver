@@ -50,7 +50,7 @@ try {
   check('command catalog', commandIds.includes('palette/open') && commandIds.includes('page/save'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   const mobile = workbench.devices?.mobile
-  check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.['hide-containers']?.includes('bhs') === true)
+  check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '100%' && mobile?.['hide-containers']?.includes('bhs') === true)
 
   const replace = await post('space/switch', { space: 'docs' }, { push: false })
   const replaceEffects = (replace.effects ?? []).map((effect) => effect.effect)

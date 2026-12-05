@@ -77,9 +77,10 @@ author: deepseek
 ## 모바일 문법
 
 - breakpoint(기본 768px) 이하: `lhs`/`ilhs`/`bhs`/`rhs`는 기본 숨김. topbar와 statusbar는 그대로.
-- `lhs`+`ilhs`는 중앙 로우 위로 슬라이드되는 **왼쪽 drawer**가 된다. Discord처럼 화면 가장자리에서 열리고 중앙 로우만 덮는다.
-- 왼쪽 가장자리에서 오른쪽 스와이프로 열고, 오른쪽에서 왼쪽 스와이프로 닫는다. backdrop 탭과 topbar의 ☰ 버튼도 동작한다.
-- drawer 폭은 `min(88vw, 360px)`, 메뉴 버튼은 40px 터치 타깃, `touch-action: pan-y`로 세로 스크롤을 방해하지 않는다.
+- `lhs`+`ilhs`는 중앙 로우 위로 슬라이드되는 **왼쪽 drawer**가 된다. Discord처럼 화면 가장자리에서 열리고 중앙 로우 **전체 폭**을 덮는다.
+- `rhs`는 **오른쪽 drawer**로 열린다. 오른쪽 화면 끝에서 왼쪽으로 스와이프하면 Inspector가 나온다.
+- 왼쪽 가장자리 → 오른쪽 스와이프로 왼쪽 drawer 열기, 오른쪽 가장자리 → 왼쪽 스와이프로 오른쪽 drawer 열기. 각각 반대 방향 스와이프로 닫는다. ☰/backdrop/Inspector × 버튼도 동작한다.
+- drawer 폭은 `100%`, 메뉴 버튼은 40px 터치 타깃, `touch-action: pan-y`로 세로 스크롤을 방해하지 않는다. CodeMirror 위에서 시작한 edge swipe도 window capture + edge hit 영역으로 잡는다.
 - safe-area inset(top/bottom/left/right)을 titlebar/statusbar/drawer에 반영한다.
 - `bhs`는 기본 꺼짐. 데스크톱에서는 기존 layout을 유지한다.
 - device config는 `@qs/mobile` plugin의 `:devices {:mobile {...}}`가 소유한다.

@@ -42,6 +42,7 @@ export class QsStore extends EventTarget {
       theme: localStorage.getItem('qs-theme') ?? 'dark',
       dockOpen: true,
       drawerOpen: false,
+      rightDrawerOpen: false,
       layoutOverrides: readLayoutOverrides(),
       environment: detectEnvironment(),
       loading: false,

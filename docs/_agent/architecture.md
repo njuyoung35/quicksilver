@@ -116,8 +116,8 @@ author: deepseek
 ## 이번 턴의 변경 (2026-12-06, 13차)
 
 - `@qs/mobile` plugin 추가: `:devices {:mobile ...}`로 breakpoint/hide/drawer를 EDN 정의.
-- 클라이언트 모바일 셸: lhs/ilhs를 중앙 로우 drawer로, bhs/rhs 숨김, topbar/statusbar 유지.
-- 모바일 제스처: 왼쪽 가장자리 → 오른쪽 스와이프 열기, 오른쪽 → 왼쪽 닫기, ☰/backdrop 지원.
+- 클라이언트 모바일 셸: lhs/ilhs를 중앙 로우 전체 폭 왼쪽 drawer, rhs를 오른쪽 Inspector drawer로, bhs 숨김, topbar/statusbar 유지.
+- 모바일 제스처: 왼쪽 가장자리 → 오른쪽(왼쪽 drawer), 오른쪽 가장자리 → 왼쪽(rhs Inspector drawer), 반대 방향으로 닫기. window capture + edge hit 영역으로 CodeMirror 위에서도 포착.
 - safe-area inset, 40px 터치 타깃, `touch-action: pan-y` 적용. desktop layout은 유지.
 
 ## 알려진 한계

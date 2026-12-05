@@ -150,7 +150,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
  :provenance {:config {"space-switcher/show" "server"}}
  :devices {:mobile {:breakpoint 768
                     :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
-                    :drawer {:containers ["lhs" "ilhs"] :width "min(88vw, 360px)"}}}
+                    :drawer {:containers ["lhs" "ilhs"] :right-containers ["rhs"] :width "100%"}}}
  :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Ctrl-/"}
             {:id "page/save" :title "Save page" :category "Page" :key "Mod-S"}]
  :views {"command-palette" {:id "command-palette" :title "Command palette"

@@ -3,6 +3,7 @@ import './components/titlebar.js'
 import './components/explorer.js'
 import './components/editor.js'
 import './components/overlay.js'
+import './components/aux.js'
 import './components/panels.js'
 import './workbench.js'
 import { registerType } from './registry.js'
@@ -15,6 +16,7 @@ registerType('view/overview', 'qs-view-overview')
 registerType('view/console', 'qs-view-console')
 registerType('statusbar/space', 'qs-statusbar-space')
 registerType('statusbar/save-state', 'qs-statusbar-save-state')
+registerType('rhs/aux', 'qs-rhs-aux')
 registerType('ui/button', 'qs-ui-button')
 registerType('ui/icon-button', 'qs-ui-icon-button')
 registerType('palette/command', 'qs-command-palette')

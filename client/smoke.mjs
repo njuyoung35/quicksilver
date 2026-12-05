@@ -233,12 +233,25 @@ root?.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clie
 window.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 120, clientY: 305 }))
 await new Promise((resolve) => setTimeout(resolve, 200))
 const drawerClosed = mobileDrawer?.classList.contains('is-open') === false
+root?.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clientX: window.innerWidth - 5, clientY: 300 }))
+window.dispatchEvent(new window.PointerEvent('pointerup', { clientX: window.innerWidth - 140, clientY: 305 }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+const rightDrawer = root?.querySelector('.qs-drawer-right')
+const rightOpened = rightDrawer?.classList.contains('is-open') === true
+root?.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 300 }))
+window.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 220, clientY: 305 }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+const rightClosed = rightDrawer?.classList.contains('is-open') === false
 checks.push(
   ['mobile shell active', mobileShell?.classList.contains('qs-mobile') === true],
-  ['mobile hides dock and rhs', root?.querySelector('.qs-bhs') === null && root?.querySelector('.qs-rhs') === null],
+  ['mobile hides dock and rhs', root?.querySelector('.qs-bhs') === null && root?.querySelector('.qs-body > .qs-rhs') === null],
+  ['mobile drawer is full width', mobileDrawer?.getAttribute('style')?.includes('--qs-drawer-w:100%') === true],
   ['mobile drawer holds lhs/ilhs', Boolean(mobileDrawer?.querySelector('.qs-lhs')) && Boolean(mobileDrawer?.querySelector('.qs-ilhs'))],
   ['mobile menu opens drawer', drawerOpened],
-  ['swipe closes drawer', drawerClosed],
+  ['swipe closes left drawer', drawerClosed],
+  ['right edge swipe opens rhs', rightOpened && Boolean(rightDrawer?.querySelector('.qs-rhs'))],
+  ['swipe right closes rhs drawer', rightClosed],
+  ['edge capture zones present', root?.querySelectorAll('.qs-mobile-edge').length === 2],
 )
 
 let failed = false

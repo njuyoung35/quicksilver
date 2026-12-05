@@ -22,4 +22,5 @@
          "views/texteditor.edn"
          "views/statusbar-space.edn"
          "views/statusbar-save-state.edn"
+         "views/rhs-aux.edn"
          "views/page-picker.edn"]}

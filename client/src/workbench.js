@@ -47,9 +47,10 @@ const DEFAULT_MOBILE = {
   'hide-containers': ['lhs', 'ilhs', 'bhs', 'rhs'],
   drawer: {
     containers: ['lhs', 'ilhs'],
+    'right-containers': ['rhs'],
     edge: 'left',
     'edge-width': 28,
-    width: 'min(88vw, 360px)',
+    width: '100%',
     toggle: true,
   },
 }
@@ -182,9 +183,9 @@ export class QsWorkbench extends LitElement {
     window.addEventListener('keydown', this._onKeyDown)
     window.addEventListener('beforeunload', this._onBeforeUnload)
     window.addEventListener('resize', this._onResize)
-    this.addEventListener('pointerdown', this._onPointerDown)
-    window.addEventListener('pointerup', this._onPointerUp)
-    window.addEventListener('pointercancel', this._onPointerCancel)
+    window.addEventListener('pointerdown', this._onPointerDown, true)
+    window.addEventListener('pointerup', this._onPointerUp, true)
+    window.addEventListener('pointercancel', this._onPointerCancel, true)
     void this.bootstrap()
   }
 
@@ -196,9 +197,9 @@ export class QsWorkbench extends LitElement {
     window.removeEventListener('keydown', this._onKeyDown)
     window.removeEventListener('beforeunload', this._onBeforeUnload)
     window.removeEventListener('resize', this._onResize)
-    this.removeEventListener('pointerdown', this._onPointerDown)
-    window.removeEventListener('pointerup', this._onPointerUp)
-    window.removeEventListener('pointercancel', this._onPointerCancel)
+    window.removeEventListener('pointerdown', this._onPointerDown, true)
+    window.removeEventListener('pointerup', this._onPointerUp, true)
+    window.removeEventListener('pointercancel', this._onPointerCancel, true)
     super.disconnectedCallback()
   }
 
@@ -263,12 +264,31 @@ export class QsWorkbench extends LitElement {
 
   setDrawer (open) {
     const next = Boolean(open)
-    if (this.store.state.drawerOpen !== next) this.store.update({ drawerOpen: next })
+    const patch = { drawerOpen: next }
+    if (next) patch.rightDrawerOpen = false
+    this.store.update(patch)
+  }
+
+  setRightDrawer (open) {
+    const next = Boolean(open)
+    const patch = { rightDrawerOpen: next }
+    if (next) patch.drawerOpen = false
+    this.store.update(patch)
+  }
+
+  closeDrawers () {
+    this.store.update({ drawerOpen: false, rightDrawerOpen: false })
   }
 
   startSwipe (event) {
     if (!this.isMobileLayout() || this.store.state.overlay) return
     if (event.button !== undefined && event.button !== 0) return
+    const edge = Number((this.mobileConfig().drawer ?? {})['edge-width'] ?? 28)
+    const width = window.innerWidth || 0
+    const open = this.store.state.drawerOpen || this.store.state.rightDrawerOpen
+    const nearLeft = event.clientX <= edge
+    const nearRight = event.clientX >= width - edge
+    if (!open && !nearLeft && !nearRight) return
     this._swipe = { x: event.clientX, y: event.clientY }
   }
 
@@ -279,10 +299,16 @@ export class QsWorkbench extends LitElement {
     const dx = event.clientX - swipe.x
     const dy = event.clientY - swipe.y
     if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return
-    const drawer = this.mobileConfig().drawer ?? {}
-    const edge = Number(drawer['edge-width'] ?? 28)
-    if (!this.store.state.drawerOpen && dx > 0 && swipe.x <= edge) this.setDrawer(true)
-    else if (this.store.state.drawerOpen && dx < 0) this.setDrawer(false)
+    const edge = Number((this.mobileConfig().drawer ?? {})['edge-width'] ?? 28)
+    const width = window.innerWidth || 0
+    const leftOpen = this.store.state.drawerOpen
+    const rightOpen = this.store.state.rightDrawerOpen
+    if (leftOpen && dx <= -48) this.setDrawer(false)
+    else if (rightOpen && dx >= 48) this.setRightDrawer(false)
+    else if (!leftOpen && !rightOpen) {
+      if (dx >= 48 && swipe.x <= edge) this.setDrawer(true)
+      else if (dx <= -48 && swipe.x >= width - edge) this.setRightDrawer(true)
+    }
   }
 
   setOverlay (view) {
@@ -291,7 +317,7 @@ export class QsWorkbench extends LitElement {
     if (willOpen && !wasOpen) {
       this._previousFocus = document.activeElement
       document.body.style.overflow = 'hidden'
-      this.setDrawer(false)
+      this.closeDrawers()
     } else if (!willOpen && wasOpen) {
       document.body.style.overflow = ''
       this._previousFocus?.focus?.()
@@ -400,7 +426,7 @@ export class QsWorkbench extends LitElement {
           this.store.update(patch)
           if (Object.prototype.hasOwnProperty.call(patch, 'space') ||
               Object.prototype.hasOwnProperty.call(patch, 'currentPath')) {
-            this.setDrawer(false)
+            this.closeDrawers()
           }
           if (patch.workbench) this.buildShortcuts()
           break
@@ -579,7 +605,10 @@ export class QsWorkbench extends LitElement {
     const drawer = device.drawer ?? {}
     const hidden = mobile ? new Set(device['hide-containers'] ?? []) : new Set()
     const drawerContainers = drawer.containers ?? ['lhs', 'ilhs']
-    const drawerWidth = drawer.width ?? 'min(88vw, 360px)'
+    const rightDrawerContainers = drawer['right-containers'] ?? ['rhs']
+    const drawerWidth = drawer.width ?? '100%'
+    const edgeWidth = Number(drawer['edge-width'] ?? 28)
+    const anyDrawer = state.drawerOpen || state.rightDrawerOpen
     const menuButton = mobile && drawer.toggle !== false
     const rhsVisible = Boolean(rhs) && rhs.rules?.collapsed === false && px(rhs.size?.width, 0) > 0
 
@@ -589,6 +618,11 @@ export class QsWorkbench extends LitElement {
 
     const drawerEl = mobile
       ? html`
+          ${!anyDrawer
+            ? html`
+                <div class="qs-mobile-edge left" style=${`width:${edgeWidth}px`} aria-hidden="true"></div>
+                <div class="qs-mobile-edge right" style=${`width:${edgeWidth}px`} aria-hidden="true"></div>`
+            : nothing}
           <div
             id="qs-drawer"
             class="qs-drawer ${state.drawerOpen ? 'is-open' : ''}"
@@ -600,7 +634,21 @@ export class QsWorkbench extends LitElement {
             ${drawerContainers.includes('lhs') ? html`<aside class="qs-lhs">${containerEl(lhs)}</aside>` : nothing}
             ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs">${containerEl(ilhs)}</aside>` : nothing}
           </div>
-          ${state.drawerOpen ? html`<div class="qs-drawer-backdrop" @click=${() => this.setDrawer(false)}></div>` : nothing}
+          ${rightDrawerContainers.length > 0
+            ? html`
+                <div
+                  id="qs-right-drawer"
+                  class="qs-drawer qs-drawer-right ${state.rightDrawerOpen ? 'is-open' : ''}"
+                  style=${`--qs-drawer-w:${drawerWidth}`}
+                  role="navigation"
+                  aria-label="Inspector"
+                  ?inert=${!state.rightDrawerOpen}
+                >
+                  <button class="qs-drawer-close" type="button" aria-label="Close inspector" @click=${() => this.setRightDrawer(false)}>×</button>
+                  ${rightDrawerContainers.includes('rhs') ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
+                </div>`
+            : nothing}
+          ${anyDrawer ? html`<div class="qs-drawer-backdrop" @click=${() => this.closeDrawers()}></div>` : nothing}
         `
       : html`
           <div class="qs-drawer">

@@ -11,7 +11,8 @@
    {:breakpoint 768
     :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
     :drawer {:containers ["lhs" "ilhs"]
+             :right-containers ["rhs"]
              :edge :left
              :edge-width 28
-             :width "min(88vw, 360px)"
+             :width "100%"
              :toggle true}}}})
