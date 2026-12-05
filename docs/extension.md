@@ -72,6 +72,7 @@ lazy activation이 기본이다. `:on-startup`은 최소한만 쓴다.
 | `:keybindings` | 키 → 명령 | `contributes.keybindings` |
 | `:menus` | 컨텍스트 메뉴 항목 | `contributes.menus` |
 | `:views` | 워크벤치 패널/트리 | `contributes.views` |
+| `:devices` | 기기별 레이아웃 override (drawer/hide) | `contributes.views` 유사 |
 | `:surfaces` | 4개 평면(아래 [UX](ux.md))에 붙는 화면 | `contributes.views` |
 | `:pages` | 특수 페이지 뷰(예: workbench overview) | custom editor |
 | `:widgets` | 인라인 위젯/블록 | — |

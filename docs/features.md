@@ -35,6 +35,7 @@ author: deepseek
 - [x] code modules (`.cljc`/`.cljs`가 view/command를 programmatic 등록)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)
 - [x] PWA (manifest/service worker, standalone)
+- [x] mobile layout (`@qs/mobile`: drawer, bhs off, swipe)
 - [x] command palette (`Ctrl-/`, registry 명령 목록)
 - [x] page picker (`Mod-K`)
 - [x] search (explorer 필터)

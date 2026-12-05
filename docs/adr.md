@@ -99,7 +99,7 @@ author: deepseek
 
 ## ADR-0013 — Lit 3 + Zag, views/containers, command registry, PWA
 
-**결정.** 클라이언트 렌더러는 Lit 3 + Zag vanilla(light DOM)로 확정한다. React/Radix/Preact는 제거한다. workbench는 **view container**(region/layout/size/rules)와 **view**(type/props/placements)로 분리하고, command는 `qs.commands`(CLJC)에 programmatic하게 등록한다. module은 `.edn`뿐 아니라 `.cljc`/`.cljs` code module을 허용한다. PWA(manifest/service worker)를 기본 제공한다.
+**결정.** 클라이언트 렌더러는 Lit 3 + Zag vanilla(light DOM)로 확정한다. React/Radix/Preact는 제거한다. workbench는 **view container**(region/layout/size/rules)와 **view**(type/props/placements)로 분리하고, command는 `qs.commands`(CLJC)에 programmatic하게 등록한다. module은 `.edn`뿐 아니라 `.cljc`/`.cljs` code module을 허용한다. PWA(manifest/service worker)를 기본 제공하고, `@qs/mobile` plugin의 `:devices`로 모바일 drawer/hide를 정의한다.
 
 **근거.** EDN/code module이 정적 manifest와 동작을 함께 소유하면 클라이언트는 레이아웃 모드와 effect만 알면 된다. command 단일 출처는 편집기·워크벤치·팔레트의 동작을 일관되게 만든다. PWA standalone은 브라우저 chrome 단축키 충돌을 줄인다.
 

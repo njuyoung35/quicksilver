@@ -152,3 +152,23 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 .qs-overlay-shortcut { font-family: var(--font-mono, monospace); font-size: 11px; opacity: 0.45; }
 .qs-overlay-empty { padding: 16px; font-size: 12px; opacity: 0.5; }
 .qs-overlay-hint { border-top: 1px solid var(--color-base-300); padding: 6px 12px; font-size: 10px; opacity: 0.4; }
+
+/* Mobile layout: drawer takes the center row; top bar and status bar remain. */
+.qs-drawer { display: flex; min-width: 0; flex: 0 0 auto; }
+.qs-titlebar { height: calc(var(--qs-titlebar-h, 48px) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+.qs-statusbar { height: calc(var(--qs-statusbar-h, 24px) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+.qs-mobile-menu { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px; border: 0; border-radius: var(--radius-field, 6px); background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.qs-mobile-menu:hover, .qs-mobile-menu:focus-visible { background: var(--color-base-200); outline: none; }
+.qs-mobile .qs-titlebar qs-container { width: auto; flex: 1; min-width: 0; }
+.qs-mobile .qs-titlebar { gap: 4px; }
+.qs-mobile .qs-page-name { min-width: 0; }
+.qs-mobile .qs-page-path { max-width: 45vw; }
+.qs-mobile .qs-body { position: relative; overflow: hidden; touch-action: pan-y; overscroll-behavior: none; }
+.qs-mobile .qs-drawer { position: absolute; top: 0; bottom: 0; left: 0; z-index: 40; width: var(--qs-drawer-w, min(88vw, 360px)); display: flex; min-width: 0; background: var(--color-base-100); border-right: 1px solid var(--color-base-300); box-shadow: 18px 0 40px rgb(0 0 0 / 0.22); padding-left: env(safe-area-inset-left); transform: translateX(-102%); transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.qs-mobile .qs-drawer.is-open { transform: translateX(0); }
+.qs-mobile .qs-drawer .qs-lhs { flex: 0 0 44px; width: 44px; }
+.qs-mobile .qs-drawer .qs-ilhs { flex: 1; width: auto; min-width: 0; border-right: 0; }
+.qs-mobile .qs-main { width: 100%; }
+.qs-mobile .qs-resizer { display: none; }
+.qs-drawer-backdrop { position: absolute; inset: 0; z-index: 30; background: rgb(0 0 0 / 0.38); }
+.qs-mobile [data-id="dock"] { display: none; }

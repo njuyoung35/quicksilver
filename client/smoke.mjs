@@ -15,7 +15,7 @@ const keys = [
   'customElements', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node',
   'DocumentFragment', 'CSSStyleSheet', 'MutationObserver', 'ResizeObserver',
   'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
-  'matchMedia', 'Event', 'EventTarget', 'CustomEvent', 'KeyboardEvent', 'Window',
+  'matchMedia', 'Event', 'EventTarget', 'CustomEvent', 'KeyboardEvent', 'PointerEvent', 'Window',
 ]
 for (const key of keys) {
   const value = window[key]
@@ -213,6 +213,32 @@ checks.push(
   ['command palette opens', paletteRendered],
   ['palette switches to picker', pickerRendered],
   ['overlay closes on Escape', overlayClosed],
+)
+
+// Mobile layout: drawer closed by default, swipe open/close.
+globalThis.matchMedia = (query) => ({
+  matches: query.includes('max-width'),
+  addEventListener() {},
+  removeEventListener() {},
+})
+window.dispatchEvent(new window.Event('resize'))
+await new Promise((resolve) => setTimeout(resolve, 250))
+const mobileShell = root?.querySelector('.qs-shell')
+const mobileDrawer = root?.querySelector('.qs-drawer')
+const mobileMenu = root?.querySelector('.qs-mobile-menu')
+mobileMenu?.click()
+await new Promise((resolve) => setTimeout(resolve, 200))
+const drawerOpened = mobileDrawer?.classList.contains('is-open') === true
+root?.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, clientX: 240, clientY: 300 }))
+window.dispatchEvent(new window.PointerEvent('pointerup', { clientX: 120, clientY: 305 }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+const drawerClosed = mobileDrawer?.classList.contains('is-open') === false
+checks.push(
+  ['mobile shell active', mobileShell?.classList.contains('qs-mobile') === true],
+  ['mobile hides dock and rhs', root?.querySelector('.qs-bhs') === null && root?.querySelector('.qs-rhs') === null],
+  ['mobile drawer holds lhs/ilhs', Boolean(mobileDrawer?.querySelector('.qs-lhs')) && Boolean(mobileDrawer?.querySelector('.qs-ilhs'))],
+  ['mobile menu opens drawer', drawerOpened],
+  ['swipe closes drawer', drawerClosed],
 )
 
 let failed = false

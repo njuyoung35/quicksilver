@@ -100,7 +100,7 @@ author: deepseek
 
 - module을 `.edn`에서 `.clj*`로 확장: `plugin.edn :modules`의 code module을 부팅 시 로드.
 - `qs.contributions`로 view/container를, `qs.commands/register!`로 command를 programmatic 등록.
-- command palette를 `modules/qs-command-palette.cljc`로 이동: 자기 view/placement와 `palette/open`(Mod-Shift-P)를 직접 등록.
+- command palette를 `modules/qs-command-palette.cljc`로 이동: 자기 view/placement와 `palette/open`(Ctrl-/)를 직접 등록.
 - `qs.cancellation` 프로토콜(`CancellationToken`/`CancellationTokenSource`), `/api/commands/cancel`, 클라이언트 abort.
 - command 실행에 requestId 토큰을 전달하고, 페이지/space handler가 협력적으로 취소 확인.
 
@@ -112,6 +112,13 @@ author: deepseek
 - 에디터 페이지 전환 시 state 재생성(undo로 이전 페이지 복원 방지), wrapping/line-numbers config 소비.
 - PWA: manifest, service worker(network-first shell), 192/512 icons, `/manifest.webmanifest`·`/sw.js` 라우트, environment 감지.
 - smoke: client history/dirty/save race/context, server command/history/PWA, `qd check templates` 수리.
+
+## 이번 턴의 변경 (2026-12-06, 13차)
+
+- `@qs/mobile` plugin 추가: `:devices {:mobile ...}`로 breakpoint/hide/drawer를 EDN 정의.
+- 클라이언트 모바일 셸: lhs/ilhs를 중앙 로우 drawer로, bhs/rhs 숨김, topbar/statusbar 유지.
+- 모바일 제스처: 왼쪽 가장자리 → 오른쪽 스와이프 열기, 오른쪽 → 왼쪽 닫기, ☰/backdrop 지원.
+- safe-area inset, 40px 터치 타깃, `touch-action: pan-y` 적용. desktop layout은 유지.
 
 ## 알려진 한계
 

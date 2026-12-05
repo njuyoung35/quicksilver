@@ -23,6 +23,11 @@
 (defn all []
   @modules)
 
+(defn devices
+  "Device layout overrides contributed by code modules."
+  []
+  (reduce merge {} (keep :devices (all))))
+
 (defn views
   "Views contributed by code modules."
   []

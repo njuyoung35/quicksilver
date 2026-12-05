@@ -193,4 +193,5 @@
     (assoc (update result :diagnostics
                    (fn [problems]
                      (vec (concat (modules/diagnostics plugins) problems))))
-           :commands (commands/metadata))))
+           :commands (commands/metadata)
+           :devices (contributions/devices))))

@@ -81,6 +81,16 @@ curl -X POST -H 'content-type: application/json' \
   http://127.0.0.1:18081/api/commands/cancel
 ```
 
+## Mobile layout
+
+- `plugins/qs-mobile/`가 `modules/qs-mobile.cljc`에서 `:devices {:mobile {...}}`를 등록한다.
+- `hide-containers`, `breakpoint`, `drawer.containers/width/edge-width`를 EDN으로 조정한다.
+- 클라이언트는 viewport가 breakpoint 이하이거나 mobile UA이면 `qs-mobile` 셸로 전환한다.
+  - lhs/ilhs는 왼쪽 drawer(중앙 로우 overlay), bhs/rhs는 숨김.
+  - 왼쪽 가장자리 스와이프로 열고 왼쪽 스와이프로 닫는다. ☰ 버튼/backdrop도 지원.
+  - safe-area inset과 `touch-action: pan-y` 적용.
+- `@qs/mobile`이 없으면 클라이언트 기본 모바일 설정으로 폴백한다.
+
 ## PWA
 
 - `client/public/manifest.webmanifest` + `sw.js` + `icons/`가 빌드 시 `client/dist`로 복사된다.

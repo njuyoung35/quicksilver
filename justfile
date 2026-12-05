@@ -48,6 +48,7 @@ check:
     cd "{{repo}}" && node --check scripts/make-pwa-icons.mjs
     cd "{{repo}}" && node client/build.mjs
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-workbench
+    cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-mobile
 
 # Run the quicksilver CLI (qs ...).
 qs *args:

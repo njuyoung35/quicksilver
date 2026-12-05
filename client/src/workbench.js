@@ -42,6 +42,18 @@ function overlayStyle (container) {
   return parts.join(';')
 }
 
+const DEFAULT_MOBILE = {
+  breakpoint: 768,
+  'hide-containers': ['lhs', 'ilhs', 'bhs', 'rhs'],
+  drawer: {
+    containers: ['lhs', 'ilhs'],
+    edge: 'left',
+    'edge-width': 28,
+    width: 'min(88vw, 360px)',
+    toggle: true,
+  },
+}
+
 function matchShortcut (event, shortcut) {
   const parts = shortcut.split('-').map((part) => part.toLowerCase())
   const key = parts.pop()
@@ -150,6 +162,11 @@ export class QsWorkbench extends LitElement {
     }
     this._shortcuts = []
     this._activeCommand = null
+    this._swipe = null
+    this._onResize = () => this.requestUpdate()
+    this._onPointerDown = (event) => this.startSwipe(event)
+    this._onPointerUp = (event) => this.endSwipe(event)
+    this._onPointerCancel = () => { this._swipe = null }
   }
 
   createRenderRoot () {
@@ -164,6 +181,10 @@ export class QsWorkbench extends LitElement {
     window.addEventListener('popstate', this._onPopState)
     window.addEventListener('keydown', this._onKeyDown)
     window.addEventListener('beforeunload', this._onBeforeUnload)
+    window.addEventListener('resize', this._onResize)
+    this.addEventListener('pointerdown', this._onPointerDown)
+    window.addEventListener('pointerup', this._onPointerUp)
+    window.addEventListener('pointercancel', this._onPointerCancel)
     void this.bootstrap()
   }
 
@@ -174,6 +195,10 @@ export class QsWorkbench extends LitElement {
     window.removeEventListener('popstate', this._onPopState)
     window.removeEventListener('keydown', this._onKeyDown)
     window.removeEventListener('beforeunload', this._onBeforeUnload)
+    window.removeEventListener('resize', this._onResize)
+    this.removeEventListener('pointerdown', this._onPointerDown)
+    window.removeEventListener('pointerup', this._onPointerUp)
+    window.removeEventListener('pointercancel', this._onPointerCancel)
     super.disconnectedCallback()
   }
 
@@ -224,12 +249,49 @@ export class QsWorkbench extends LitElement {
     return true
   }
 
+  mobileConfig () {
+    return this.store.state.workbench?.devices?.mobile ?? DEFAULT_MOBILE
+  }
+
+  isMobileLayout () {
+    const config = this.mobileConfig()
+    const breakpoint = Number(config.breakpoint ?? 768)
+    const byViewport = typeof matchMedia === 'function' &&
+      matchMedia(`(max-width: ${breakpoint}px)`).matches
+    return Boolean(this.store.state.environment.mobile || byViewport)
+  }
+
+  setDrawer (open) {
+    const next = Boolean(open)
+    if (this.store.state.drawerOpen !== next) this.store.update({ drawerOpen: next })
+  }
+
+  startSwipe (event) {
+    if (!this.isMobileLayout() || this.store.state.overlay) return
+    if (event.button !== undefined && event.button !== 0) return
+    this._swipe = { x: event.clientX, y: event.clientY }
+  }
+
+  endSwipe (event) {
+    const swipe = this._swipe
+    this._swipe = null
+    if (!swipe || !this.isMobileLayout()) return
+    const dx = event.clientX - swipe.x
+    const dy = event.clientY - swipe.y
+    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return
+    const drawer = this.mobileConfig().drawer ?? {}
+    const edge = Number(drawer['edge-width'] ?? 28)
+    if (!this.store.state.drawerOpen && dx > 0 && swipe.x <= edge) this.setDrawer(true)
+    else if (this.store.state.drawerOpen && dx < 0) this.setDrawer(false)
+  }
+
   setOverlay (view) {
     const wasOpen = Boolean(this.store.state.overlay)
     const willOpen = Boolean(view)
     if (willOpen && !wasOpen) {
       this._previousFocus = document.activeElement
       document.body.style.overflow = 'hidden'
+      this.setDrawer(false)
     } else if (!willOpen && wasOpen) {
       document.body.style.overflow = ''
       this._previousFocus?.focus?.()
@@ -333,10 +395,16 @@ export class QsWorkbench extends LitElement {
   applyEffects (effects) {
     for (const effect of effects) {
       switch (effect.effect) {
-        case 'store/patch':
-          this.store.update(effect.value ?? {})
-          if (effect.value?.workbench) this.buildShortcuts()
+        case 'store/patch': {
+          const patch = effect.value ?? {}
+          this.store.update(patch)
+          if (Object.prototype.hasOwnProperty.call(patch, 'space') ||
+              Object.prototype.hasOwnProperty.call(patch, 'currentPath')) {
+            this.setDrawer(false)
+          }
+          if (patch.workbench) this.buildShortcuts()
           break
+        }
         case 'overlay/open':
           this.setOverlay(effect.view ?? null)
           break
@@ -506,25 +574,65 @@ export class QsWorkbench extends LitElement {
     const bhs = containerByRegion(containers, 'bhs')
     const statusbar = containerByRegion(containers, 'statusbar')
     const overlay = containerByRegion(containers, 'overlay')
+    const mobile = this.isMobileLayout()
+    const device = this.mobileConfig()
+    const drawer = device.drawer ?? {}
+    const hidden = mobile ? new Set(device['hide-containers'] ?? []) : new Set()
+    const drawerContainers = drawer.containers ?? ['lhs', 'ilhs']
+    const drawerWidth = drawer.width ?? 'min(88vw, 360px)'
+    const menuButton = mobile && drawer.toggle !== false
     const rhsVisible = Boolean(rhs) && rhs.rules?.collapsed === false && px(rhs.size?.width, 0) > 0
 
     const containerEl = (container) => container
       ? html`<qs-container .container=${container} .store=${this.store}></qs-container>`
       : nothing
 
-    return html`
-      <div class="qs-shell" style=${layoutStyle(containers, state.layoutOverrides)}>
-        <header class="qs-titlebar">${containerEl(titlebar)}</header>
-        <div class="qs-body">
-          <aside class="qs-lhs">${containerEl(lhs)}</aside>
-          <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
+    const drawerEl = mobile
+      ? html`
+          <div
+            id="qs-drawer"
+            class="qs-drawer ${state.drawerOpen ? 'is-open' : ''}"
+            style=${`--qs-drawer-w:${drawerWidth}`}
+            role="navigation"
+            aria-label="Sidebar"
+            ?inert=${!state.drawerOpen}
+          >
+            ${drawerContainers.includes('lhs') ? html`<aside class="qs-lhs">${containerEl(lhs)}</aside>` : nothing}
+            ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs">${containerEl(ilhs)}</aside>` : nothing}
+          </div>
+          ${state.drawerOpen ? html`<div class="qs-drawer-backdrop" @click=${() => this.setDrawer(false)}></div>` : nothing}
+        `
+      : html`
+          <div class="qs-drawer">
+            <aside class="qs-lhs">${containerEl(lhs)}</aside>
+            <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
+          </div>
           ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
+        `
+
+    return html`
+      <div class="qs-shell ${mobile ? 'qs-mobile' : ''}" style=${layoutStyle(containers, state.layoutOverrides)}>
+        <header class="qs-titlebar">
+          ${menuButton
+            ? html`<button
+                type="button"
+                class="qs-mobile-menu"
+                aria-label=${state.drawerOpen ? 'Close sidebar' : 'Open sidebar'}
+                aria-controls="qs-drawer"
+                aria-expanded=${state.drawerOpen ? 'true' : 'false'}
+                @click=${() => this.setDrawer(!state.drawerOpen)}
+              >☰</button>`
+            : nothing}
+          ${containerEl(titlebar)}
+        </header>
+        <div class="qs-body">
+          ${drawerEl}
           <main class="qs-main">${containerEl(main)}</main>
-          ${rhsVisible ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
+          ${rhsVisible && !hidden.has('rhs') ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
         </div>
-        ${state.dockOpen && bhs
+        ${bhs && !hidden.has('bhs') && state.dockOpen
           ? html`
-              ${bhs.rules?.resizable !== false ? this.resizer('bhs', 'h') : nothing}
+              ${bhs.rules?.resizable !== false && !mobile ? this.resizer('bhs', 'h') : nothing}
               <footer class="qs-bhs">${containerEl(bhs)}</footer>`
           : nothing}
         <footer class="qs-statusbar">${containerEl(statusbar)}</footer>
@@ -541,5 +649,6 @@ export class QsWorkbench extends LitElement {
       </div>
     `
   }
+
 }
 customElements.define('qs-workbench', QsWorkbench)

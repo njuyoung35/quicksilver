@@ -74,6 +74,16 @@ author: deepseek
 - 리사이즈: ilhs는 좌우 드래그, bhs는 상하 드래그. 키보드 ←/→·↑/↓(Shift 32px), 더블클릭 초기화.
 - 조정값은 device/local 레이어로 `localStorage`(`qs-layout`)에 저장되고, 컨테이너 `:size`의 min/max를 넘지 않는다.
 
+## 모바일 문법
+
+- breakpoint(기본 768px) 이하: `lhs`/`ilhs`/`bhs`/`rhs`는 기본 숨김. topbar와 statusbar는 그대로.
+- `lhs`+`ilhs`는 중앙 로우 위로 슬라이드되는 **왼쪽 drawer**가 된다. Discord처럼 화면 가장자리에서 열리고 중앙 로우만 덮는다.
+- 왼쪽 가장자리에서 오른쪽 스와이프로 열고, 오른쪽에서 왼쪽 스와이프로 닫는다. backdrop 탭과 topbar의 ☰ 버튼도 동작한다.
+- drawer 폭은 `min(88vw, 360px)`, 메뉴 버튼은 40px 터치 타깃, `touch-action: pan-y`로 세로 스크롤을 방해하지 않는다.
+- safe-area inset(top/bottom/left/right)을 titlebar/statusbar/drawer에 반영한다.
+- `bhs`는 기본 꺼짐. 데스크톱에서는 기존 layout을 유지한다.
+- device config는 `@qs/mobile` plugin의 `:devices {:mobile {...}}`가 소유한다.
+
 ## 접근성·테마
 
 - 라이트/다크, 시스템 설정 추종.

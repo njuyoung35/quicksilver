@@ -64,7 +64,7 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`의 `.clj*` 파
 (commands/register! {...})
 ```
 
-- `qs.contributions/register!` — view/container manifest.
+- `qs.contributions/register!` — view/container manifest. `:devices`를 추가로 기여할 수 있다(예: `@qs/mobile`의 `{:mobile {...}}`).
 - `qs.commands/register!` — command + shortcut + handler.
 - `.cljc`는 nbb(ClojureScript)에서 JVM 전용 코드가 없으면 실행된다. `.cljs`는 JS interop용. `.clj`는 JVM 전용이라 현재 로드 대상이 아니다.
 - command palette module(`qs-command-palette.cljc`)이 자기 view와 `Ctrl-/`를 직접 등록한다.
@@ -148,6 +148,9 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
  :config {:explorer {:show-empty-folders true}
           :space-switcher {:show true}}
  :provenance {:config {"space-switcher/show" "server"}}
+ :devices {:mobile {:breakpoint 768
+                    :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
+                    :drawer {:containers ["lhs" "ilhs"] :width "min(88vw, 360px)"}}}
  :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Ctrl-/"}
             {:id "page/save" :title "Save page" :category "Page" :key "Mod-S"}]
  :views {"command-palette" {:id "command-palette" :title "Command palette"

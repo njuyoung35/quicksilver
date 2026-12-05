@@ -23,7 +23,7 @@ export class QsUiButton extends QSElement {
   render () {
     const item = this.item ?? {}
     return html`
-      <button type="button" class="btn btn-ghost btn-xs" title=${item.title ?? ''} @click=${() => emit(this, item)}>
+      <button type="button" class="btn btn-ghost btn-xs" data-id=${item.id ?? ''} title=${item.title ?? ''} @click=${() => emit(this, item)}>
         ${item.title ?? item.id ?? 'button'}
       </button>
     `
@@ -37,7 +37,7 @@ export class QsUiIconButton extends QSElement {
   render () {
     const item = this.item ?? {}
     return html`
-      <button type="button" class="btn btn-ghost btn-xs btn-square" title=${item.title ?? ''} @click=${() => emit(this, item)}>
+      <button type="button" class="btn btn-ghost btn-xs btn-square" data-id=${item.id ?? ''} title=${item.title ?? ''} @click=${() => emit(this, item)}>
         <span class="qs-icon-glyph">${(item.title ?? '?').slice(0, 1)}</span>
       </button>
     `

@@ -1,0 +1,3 @@
+- insert:
+    - id: qs-mobile
+      name: '@qs/mobile'

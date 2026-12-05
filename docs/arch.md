@@ -66,6 +66,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - 선언 계층(서버 EDN/code module → workbench payload → JS 레지스트리)은 구현되어 있다.
 - 에디터는 `:view/texteditor` view이며, 이후 별도 T1 플러그인으로 분리할 수 있다.
 - `/manifest.webmanifest`와 `/sw.js`로 PWA(standalone) 배포를 지원한다. service worker는 network-first 셸 캐시이며 API는 캐시하지 않는다.
+- `@qs/mobile` plugin의 `:devices`가 모바일 drawer/hide 규칙을 제공한다. topbar/statusbar는 유지하고 lhs/ilhs를 중앙 로우 drawer로 전환한다.
 
 ## 인덱스 (예약)
 
