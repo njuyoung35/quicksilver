@@ -1,0 +1,7 @@
+{:id "hello"
+ :title "Hello"
+ :version "0.1.0"
+ :api 1
+ :description "Example feature plugin loaded by quicksilver."
+ :entry "qs-plugin.hello"
+ :source "src/qs_plugin/hello.cljs"}

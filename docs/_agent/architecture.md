@@ -1,0 +1,36 @@
+---
+author: deepseek
+---
+# Architecture snapshot (2026-12-06)
+
+> `docs/_agent/` 격리 문서. 공식 문서는 `docs/arch.md`, `docs/adr.md`를 따른다.
+
+## 이 시점의 구현
+
+- qs는 DSH Host 번들(`@local/quicksilver`)이며, 서버는 `0.0.0.0:18081`을 기본으로 바인딩한다.
+- 서버 코어는 ClojureScript(`server/qs/*.cljs`)이고 nbb(SCI)로 Node 위에서 실행된다. JVM은 쓰지 않는다.
+- 엔트리는 얇은 JS: `index.js`(DSH 행), `boot.mjs`(SCI 부팅·글로벌 주입), `dev.mjs`(DSH 없는 개발 실행).
+- JS 엣지의 첫 사례: `render.mjs`가 markdown-it을 감싸고, Clojure는 `globalThis.__QS_RENDER__`로 HTML만 받는다.
+- space 레지스트리는 `<root>/spaces.json`. 기본 `notes` space와, 저장소의 `docs/`를 절대 경로로 등록한 `docs` space가 자동 생성된다.
+- API: `/api/health`, `/api/spaces`, `/api/spaces/:name/pages`, `/api/spaces/:name/page?path=`, `/api/discovery`, `/`(space 목록), `/spaces/:name`, `/spaces/:name/<page>`(마크다운 렌더).
+- 플러그인 발견: `plugins/` 스캔 + `registry/index.json`.
+
+## 결정 요약
+
+- 기능 플러그인은 각자 패키지(독립 DSH 번들): `package.json` + `cordis.patch.yml` + `plugin.edn` + light JS + `.cljs`.
+- 확장 모델은 VS Code API의 세 기둥(activation events / contribution points / API namespaces)을 EDN으로 옮긴다.
+- 저장 모델은 envelope + tier 0~3 + append-only 로그 + fold.
+- 생명주기 소유권은 LoD별 위임(방임 / 외부 위임 / 시스템 소유).
+
+## 이번 턴의 변경
+
+- `docs/`를 space로 호스팅(18081), 문서 구조를 `docs/*.md` + `docs/_agent/`로 재편.
+- 번들 상세 문서를 `bundle-docs/`로 이동(DETAIL.md는 이미지 1줄 규칙 유지).
+- 마크다운 렌더러 도입(markdown-it 15.0.3, JS 엣지).
+- space/page API와 HTML 뷰 추가.
+
+## 알려진 한계
+
+- 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.
+- HTTP/FS는 아직 Clojure가 직접 만진다 — Phase 1에서 TS 엣지로 이동 예정.
+- 인덱서, 로그, 플러그인 API는 미구현.

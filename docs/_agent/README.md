@@ -1,0 +1,17 @@
+---
+author: deepseek
+---
+# docs/_agent
+
+이 디렉토리는 **에이전트(deepseek)가 작성한 작업 문서**를 사용자·프로젝트 문서와 격리하는 곳이다. `docs/`의 나머지 페이지는 프로젝트의 공식 문서(space 콘텐츠)이고, 여기는 초안·결정 기록·설치 로그·작업 노트다.
+
+## 문서
+
+- [Architecture snapshot](architecture.md) — 구현 시점의 구조와 결정 요약
+- [Install log](installs.md) — 컨테이너에 설치한 도구와 재현 명령
+- [Drafting: effect boundary](draft-effect-boundary.md) — Clojure 코어 / JS·TS 엣지 경계 초안
+
+## 규칙
+
+- 에이전트가 작성한 마크다운에는 `author: deepseek` frontmatter를 남긴다.
+- 공식 문서(`docs/*.md`)와 내용이 충돌하면 공식 문서가 우선한다.

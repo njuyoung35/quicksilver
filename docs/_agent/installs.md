@@ -1,0 +1,27 @@
+---
+author: deepseek
+---
+# Install log
+
+This container runtime can be discarded at any time. Every tool installed
+outside the repository's own files must be recorded here, with the exact
+command or recipe needed to recreate it.
+
+| Date | Tool | Version | Where | Why | Recreate |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-05 | nbb | 1.6.215 | `node_modules/` (npm) | ClojureScript (SCI) runtime on Node for the qs server and plugins | `scripts/bootstrap.sh`, then `just setup` |
+| 2026-12-05 | just | 1.59.0 | `.tools/just` (project-local binary) | Run project commands from `justfile` | `scripts/bootstrap.sh` |
+| 2026-12-06 | markdown-it | 15.0.3 | `node_modules/` (npm) | Markdown → HTML in the JS edge (`render.mjs`); kept out of the Clojure core | `just setup` |
+
+## Notes
+
+- npm cache is kept inside the workspace (`.cache/npm`) because the container
+  blocks writes to `/root/.npm` under the current file policy.
+- `node_modules/`, `.tools/`, `.cache/`, `dev/qs-root/` are recreated by
+  `scripts/bootstrap.sh` and `just setup`; they are gitignored.
+- No system packages (apt) were installed. No JVM, Clojure, or Babashka is
+  required: the Clojure runtime is nbb/SCI on Node.
+- The installed DSH profile is separate from this repository's dependencies:
+  the profile links this package, and `nbb`/`markdown-it` resolve from this
+  repository's `node_modules`.
+- Lockfile: `package-lock.json` pins nbb 1.6.215 and markdown-it 15.0.3.

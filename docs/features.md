@@ -1,0 +1,72 @@
+---
+author: deepseek
+---
+# Features
+
+초기 인벤토리. 상태 표시: `구현` / `설계` / `미정`.
+
+## Workbench
+
+- [ ] overview — pages(일/주/월), tasks(open/done), links, documents(disk), top tags, runtime(version/script count/style count)
+- [ ] config — appearance, editor, layout, widgets, smart quotes, sync, capture, indexing, journal, query, GitHub, key bindings
+- [ ] data, code, libraries, maintenance, console
+
+## Editing & writing
+
+- [ ] Live preview editor
+- [ ] tasks (checkbox ↔ `task.*.v1` 이벤트)
+- [ ] outlining
+- [ ] vim mode
+- [ ] templates
+- [ ] embed / media (blobs + `sha256:`)
+- [ ] comment
+- [ ] context menu (`-ize`): bold / italic / code / highlight / wiki-link / link / comment
+- [ ] line actions: turn into heading/bullet/numbered/task, upload file, add comment (context-aware)
+
+## Link, query, exploring
+
+- [ ] wiki link `[[…]]`
+- [ ] linked mention
+- [ ] search
+- [ ] transclusion
+- [ ] live query
+- [ ] tags
+- [ ] object graph
+
+## Customization
+
+- [ ] space `.clj` + style + layout
+- [ ] widget
+- [ ] workbench
+- [ ] library
+
+## Sync & collaboration
+
+- [ ] 공유, 동기화, 협업 (tier 1 로그 병합부터)
+
+## Commands (초안)
+
+`bake`, `client`, `comment`, `config`, `credentials`, `debug`, `desktop`, `document`, `editor`, `file`, `git`, `graph`, `journal`, `library`, `navigate`, `outline`, `page`, `revision`, `share`, `space`, `system`, `task`, `text`, `theme`, `widget`, `workbench`.
+
+- command palette: `Ctrl + /`
+- page picker: `Ctrl + K`
+- navigate: tree
+- 우측 패널은 `Navigate:` 커맨드로 연다
+
+## Triggers
+
+- `/` — 컨텍스트별 슬래시 커맨드
+- `@` — 지목·참조(사용자, 페이지, 날짜, 파일, 폴더, 심볼)
+- `:` — emoji / ex command
+- `[[` — wiki link
+- `#` — 태그, 채널, 이슈, 헤딩
+- `{{`, `((`, `//`, `::` — 템플릿, 날짜/주석, 속성
+- `>`, `-`, `*`, `+`, `---`, `#` — 블록/리스트
+- `` ``` ``, `~~`, `==` — 코드, 취소선, 형광펜
+
+상세 규칙은 [UX](ux.md).
+
+## Meta
+
+- [ ] URI scheme
+- [ ] REST API & route (초기 `/api/spaces`, `/api/spaces/:name/pages` 구현)

@@ -1,0 +1,36 @@
+<svg width="640" height="300" viewBox="0 0 640 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="win">
+      <rect x="212" y="62" width="364" height="176" rx="16"/>
+    </clipPath>
+    <linearGradient id="server" x1="64" y1="110" x2="140" y2="190" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5AA7FF"/>
+      <stop offset="1" stop-color="#2F5BE0"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="64" y="110" width="76" height="80" rx="14" fill="url(#server)"/>
+  <rect x="78" y="126" width="48" height="8" rx="4" fill="#EAF1FF" fill-opacity=".95"/>
+  <rect x="78" y="146" width="48" height="8" rx="4" fill="#EAF1FF" fill-opacity=".75"/>
+  <rect x="78" y="166" width="30" height="8" rx="4" fill="#EAF1FF" fill-opacity=".55"/>
+
+  <path d="M150 150h34" stroke="#5F82C9" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 9"/>
+  <path d="M190 144l9 6-9 6v-12z" fill="#5F82C9"/>
+
+  <g clip-path="url(#win)">
+    <rect x="212" y="62" width="364" height="40" fill="#D7E3FA"/>
+    <path d="M212 102h364" stroke="#9FB6DF" stroke-width="2"/>
+    <rect x="236" y="122" width="132" height="12" rx="6" fill="#2F55C4"/>
+    <rect x="236" y="146" width="188" height="8" rx="4" fill="#C4D5F0"/>
+    <rect x="236" y="162" width="152" height="8" rx="4" fill="#C4D5F0"/>
+    <rect x="236" y="186" width="124" height="30" rx="15" fill="#2F55C4"/>
+    <rect x="256" y="196" width="84" height="10" rx="5" fill="#EAF1FF"/>
+  </g>
+  <rect x="212" y="62" width="364" height="176" rx="16" stroke="#6F89BE" stroke-width="2"/>
+
+  <circle cx="234" cy="82" r="5" fill="#4F7AE0"/>
+  <circle cx="252" cy="82" r="5" fill="#2FA97F"/>
+  <circle cx="270" cy="82" r="5" fill="#D08A2E"/>
+  <circle cx="552" cy="82" r="5.5" fill="#22A35B"/>
+  <circle cx="552" cy="82" r="10" stroke="#22A35B" stroke-opacity=".25" stroke-width="4"/>
+</svg>

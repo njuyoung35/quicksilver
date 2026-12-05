@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Quicksilver 스페이스 서버",
+    "description": "플러그인이 켜져 있는 동안 quicksilver 스페이스 서버를 기본 0.0.0.0:18081 에서 실행합니다. 서버 데이터는 루트(기본 /var/lib/qs) 아래에 저장되며, host·port·root는 프로필의 cordis.patch.yml(profiles/web/cordis.patch.yml)에 있는 quicksilver 행 값으로 바꿀 수 있습니다. /api/health, /api/discovery, 간단한 / 페이지를 제공하고 plugins/ 폴더와 정적 레지스트리에서 기능 플러그인을 찾습니다. 플러그인을 끄면 서버가 종료됩니다.",
+    "detail": "bundle-docs/DETAIL.ko.md"
+  }
+}

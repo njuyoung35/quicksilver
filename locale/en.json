@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Quicksilver spaces server",
+    "description": "Starts the quicksilver spaces server on 0.0.0.0:18081 (default host and port) while the plugin is active. Server data lives under the root (/var/lib/qs by default); set host, port, or root on the quicksilver row in the profile's cordis.patch.yml (profiles/web/cordis.patch.yml). It exposes /api/health, /api/discovery, and a minimal page at /, discovers feature plugins under plugins/ plus the static registry, and stops when the plugin is disabled.",
+    "detail": "bundle-docs/DETAIL.md"
+  }
+}

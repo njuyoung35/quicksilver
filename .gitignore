@@ -1,0 +1,6 @@
+node_modules/
+.cache/
+.pnpm-store/
+.tools/
+dev/qs-root/
+.spike/

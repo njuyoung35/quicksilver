@@ -1,0 +1,34 @@
+/**
+ * Development entry: runs the quicksilver server as a plain Node process,
+ * without DSH. State goes to a workspace-local root by default so the
+ * container's host paths stay untouched.
+ */
+import { fileURLToPath } from 'node:url'
+import { start } from './boot.mjs'
+
+const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
+
+const port = Number(process.env.QS_PORT ?? 18082)
+const config = {
+  host: process.env.QS_HOST ?? '0.0.0.0',
+  port,
+  root: process.env.QS_ROOT ?? `${REPO_DIR}dev/qs-root`,
+  pluginsDir: process.env.QS_PLUGINS ?? `${REPO_DIR}plugins`,
+  registryFile: process.env.QS_REGISTRY ?? `${REPO_DIR}registry/index.json`,
+  docsDir: process.env.QS_DOCS ?? `${REPO_DIR}docs`,
+}
+
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`qs: invalid QS_PORT: ${process.env.QS_PORT}`)
+  process.exit(1)
+}
+
+const handle = await start(config)
+console.log(`qs dev server listening on http://${config.host}:${handle.port}/ (root ${config.root})`)
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, async () => {
+    await handle.stop()
+    process.exit(0)
+  })
+}

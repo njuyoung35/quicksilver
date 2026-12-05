@@ -1,0 +1,118 @@
+---
+author: deepseek
+---
+# Extension model
+
+VS Code 확장 API의 세 기둥을 참조하되, 선언 형식을 JSON에서 EDN으로 옮긴다.
+
+1. **activation events** — 언제 플러그인을 깨울 것인가
+2. **contribution points** — 무엇을 어디에 기여하는가
+3. **API namespaces** — 어떤 함수를 호출하는가
+
+`package.json`에는 DSH가 요구하는 최소 메타(이름, 버전, exports, `dsh.bundle.patch`, 의존성)만 둔다. 그 밖의 모든 선언은 `plugin.edn`에 둔다. **이것이 "JSON 중심 → EDN 중심" 이동의 핵심이다.**
+
+## 매니페스트: `plugin.edn`
+
+```clojure
+{:id "hello"
+ :title "Hello"
+ :version "0.1.0"
+ :api 1                              ; qs 플러그인 API 버전
+ :description "Example feature plugin."
+ :entry "qs-plugin.hello"            ; 로드할 ns
+ :source "src/qs_plugin/hello.cljs"
+
+ :activation
+ {:events [{:type :on-command :command "hello.say"}]}
+
+ :contributes
+ {:commands [{:id "hello.say"
+              :title "Hello: 인사하기"
+              :category "hello"}]
+  :keybindings [{:command "hello.say" :key "ctrl+alt+h" :when "space"}]
+  :menus [{:id "page/context" :command "hello.say" :group "hello"}]
+  :configuration {:properties [{:key "hello.format" :type :string :default "plain"}]}}
+
+ :capabilities #{:spaces/read :storage/kv :log/append}}
+```
+
+`capabilities`는 플러그인이 요구하는 권한이다. 코어는 설치·활성화 시 이 집합을 검사하고, 이후 API 호출에서 강제한다(설계 예정).
+
+## 활성화 이벤트
+
+| qs 이벤트 | VS Code 대응 | 트리거 |
+| --- | --- | --- |
+| `:on-startup` | `onStartupFinished` | 서버 부팅 |
+| `:on-command` | `onCommand` | 해당 command 첫 실행 |
+| `:on-space-open` | `onLanguage` | space가 열릴 때 |
+| `:on-page-open` | `onLanguage` | page가 열릴 때 |
+| `:on-view` | `onView` | 특정 surface가 보일 때 |
+| `:on-event` | `onDebug…` | 특정 로그 이벤트 타입 수신 시 |
+| `:on-interval` | (없음) | 주기 실행(저빈도) |
+
+lazy activation이 기본이다. `:on-startup`은 최소한만 쓴다.
+
+## 기여 지점
+
+| qs | 내용 | VS Code 유사 |
+| --- | --- | --- |
+| `:commands` | 명령 정의(제목, 카테고리, 인자 스키마) | `contributes.commands` |
+| `:keybindings` | 키 → 명령 | `contributes.keybindings` |
+| `:menus` | 컨텍스트 메뉴 항목 | `contributes.menus` |
+| `:views` | 워크벤치 패널/트리 | `contributes.views` |
+| `:surfaces` | 4개 평면(아래 [UX](ux.md))에 붙는 화면 | `contributes.views` |
+| `:pages` | 특수 페이지 뷰(예: workbench overview) | custom editor |
+| `:widgets` | 인라인 위젯/블록 | — |
+| `:templates` | 캡처·저널 템플릿 | `contributes.snippets` 유사 |
+| `:configuration` | space/플러그인 설정 스키마 | `contributes.configuration` |
+| `:triggers` | 인라인 트리거 문자 확장 | — |
+
+## API 네임스페이스 (목표)
+
+Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 EDN 또는 `Promise`/`future`.
+
+| ns | 역할 | 지금 상태 |
+| --- | --- | --- |
+| `qs.spaces` | space 목록·경로·page 읽기 | 읽기 구현 |
+| `qs.pages` | page 목록·frontmatter·본문 | 읽기 구현 |
+| `qs.log` | `append!`·`fold`·질의 | 설계 |
+| `qs.commands` | `register!`·`execute!` | 설계 |
+| `qs.views` | surface/view 등록 | 설계 |
+| `qs.workbench` | 패널, 상태바, 개요 | 설계 |
+| `qs.storage` | 전역/space/플러그인 스코프 KV | 설계 |
+| `qs.window` | 알림, quick pick, input | 설계 |
+| `qs.progress` | 진행 표시 + 취소 토큰 | 설계 |
+| `qs.events` | 로그/수명주기 이벤트 구독 | 설계 |
+| `qs.disposables` | 해제 스택 | 설계 |
+
+## 생명주기와 취소
+
+- `activate`/`deactivate` (JS 엔트리에서 cljs ns 로드 후 호출).
+- 모든 등록은 `Disposable`을 돌려주고, 플러그인 해제 시 역순으로 정리한다.
+- **취소 토큰**: VS Code의 `CancellationToken`처럼, 사용자 행동이 바뀌면 진행 중 작업에 취소를 알린다. 협력적 취소이며 강제 종료가 아니다.
+- **원자적 커밋**: 파일/로그 변경은 임시 파일 + rename, 또는 단일 append로 커밋한다. 부분 상태를 남기지 않는다.
+
+## VS Code ↔ qs 매핑
+
+| VS Code | qs |
+| --- | --- |
+| `package.json` `contributes` | `plugin.edn` `:contributes` |
+| `activationEvents` | `:activation {:events [...]}` |
+| `extensionDependencies` | `:requires` + `:api` 버전 |
+| `vscode.commands.executeCommand` | `qs.commands/execute!` |
+| `workspaceState` / `globalState` | `qs.storage` 스코프 |
+| `storageUri` / `globalStorageUri` | `qs.storage/dir` |
+| `CancellationTokenSource` | `qs.progress/cancellation-token` |
+| `Disposable` | `qs.disposables/dispose!` |
+| `vscode.window.showInformationMessage` | `qs.window/notify!` |
+| `vscode.window.showQuickPick` | `qs.window/pick!` |
+
+## 효과 경계
+
+효과가 필요한 API(파일, HTTP, 프로세스, 서드파티)는 JS/TS 어댑터가 구현하고, Clojure API는 그 위의 데이터 인터페이스만 노출한다. 예: 마크다운 렌더링은 `render.mjs`(markdown-it)가 하고, Clojure는 `globalThis.__QS_RENDER__`를 통해 문자열만 받는다. 경계 원칙은 [Drafting: effect boundary](_agent/draft-effect-boundary.md)에 정리했다.
+
+## 미결
+
+- API 버전 협상과 capability 강제 시점
+- 플러그인 샌드박스(별도 프로세스 vs 동일 SCI 런타임)
+- 클라이언트 하프가 있는 플러그인의 배포 단위(별도 패키지)
