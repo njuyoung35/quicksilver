@@ -1,33 +1,53 @@
 /**
- * Headless smoke test for the built workbench bundle.
+ * Headless smoke test for the built Lit workbench bundle.
  *
- * happy-dom provides the DOM; fetch is stubbed with minimal API responses.
- * It catches the failure mode that bit us once: a render error unmounting the
- * whole React tree (leaving only <div id="root">).
+ * happy-dom provides the DOM; fetch is stubbed with minimal API responses,
+ * including an EDN workbench payload. It fails if the shell cannot mount.
  */
 import { Window } from 'happy-dom'
 
 const window = new Window({ url: 'http://qs.local/' })
 const { document } = window
-document.body.innerHTML = '<div id="root"></div>'
+document.body.innerHTML = '<qs-workbench></qs-workbench>'
 
-const keys = ['window', 'document', 'navigator', 'localStorage', 'location', 'history', 'HTMLElement', 'Node', 'MutationObserver', 'ResizeObserver', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'matchMedia']
+const keys = [
+  'window', 'document', 'navigator', 'localStorage', 'location', 'history',
+  'customElements', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'DocumentFragment',
+  'CSSStyleSheet', 'MutationObserver', 'ResizeObserver', 'getComputedStyle',
+  'requestAnimationFrame', 'cancelAnimationFrame', 'matchMedia', 'Event',
+  'EventTarget', 'CustomEvent', 'Window',
+]
 for (const key of keys) {
   const value = window[key]
-  Object.defineProperty(globalThis, key, { value: typeof value === 'function' ? value.bind(window) : value, configurable: true, writable: true })
+  Object.defineProperty(globalThis, key, {
+    value: typeof value === 'function' ? value.bind(window) : value,
+    configurable: true,
+    writable: true,
+  })
 }
 globalThis.requestAnimationFrame = (callback) => setTimeout(() => callback(Date.now()), 0)
 globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 globalThis.matchMedia = window.matchMedia?.bind(window) ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-globalThis.Window = window.Window
+
+const workbenchEdn = `{:qs/workbench 1 :space "docs" :api 1
+ :config {}
+ :provenance {:config {}}
+ :layout {:titlebar {:height 48} :lhs {:width 48} :ilhs {:width 280} :bhs {:height 240} :statusbar {:height 24}}
+ :regions {:titlebar {:items [{:id "page-name" :type :titlebar/page-name}]}
+           :lhs {:items [{:id "tree" :type :lhs/tree}]}
+           :main {:items [{:id "editor" :type :view/texteditor}]}
+           :bhs {:items [{:id "overview" :type :view/overview}]}
+           :statusbar {:items [{:id "space" :type :statusbar/space}]}}}`
 
 globalThis.fetch = async (input) => {
   const url = new URL(String(input), 'http://qs.local')
   const json = (data) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } })
+  const text = (body) => new Response(body, { status: 200, headers: { 'content-type': 'application/edn' } })
   if (url.pathname === '/api/spaces') return json({ spaces: [{ name: 'docs', path: 'docs' }] })
   if (url.pathname === '/api/spaces/docs/pages') return json({ pages: ['index.md', 'adr.md'] })
   if (url.pathname === '/api/spaces/docs/page') return json({ path: url.searchParams.get('path'), frontmatter: { author: 'deepseek' }, body: '# Home\n\n- [ ] task\n' })
   if (url.pathname === '/api/spaces/docs/overview') return json({ space: 'docs', pages: 2, tasks: { open: 1, done: 0 }, links: 0, tags: [] })
+  if (url.pathname === '/api/workbench') return text(workbenchEdn)
   return new Response('not found', { status: 404 })
 }
 
@@ -39,13 +59,13 @@ window.addEventListener('error', (event) => errors.push(event.error ?? new Error
 await import('./dist/app.js')
 await new Promise((resolve) => setTimeout(resolve, 1200))
 
-const root = document.getElementById('root')
-const text = root.textContent ?? ''
+const root = document.querySelector('qs-workbench')
+const text = root?.textContent ?? ''
 const checks = [
-  ['root renders children', root.children.length > 0],
-  ['shell text present', text.includes('quicksilver')],
-  ['page opened', text.includes('index.md') || text.includes('adr.md')],
-  ['no error boundary', !text.includes('Workbench error')],
+  ['workbench mounted', root !== null && root.children.length > 0],
+  ['page name rendered', text.includes('index.md')],
+  ['tree rendered', root?.querySelector('qs-lhs-tree') !== null],
+  ['editor rendered', root?.querySelector('qs-texteditor') !== null],
   ['no captured errors', errors.length === 0],
 ]
 

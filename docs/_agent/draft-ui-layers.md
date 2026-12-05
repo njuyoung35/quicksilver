@@ -3,7 +3,7 @@ author: deepseek
 ---
 # Drafting: UI 계층 — 선언, 토큰, 테마, 구체값
 
-> 상태: 초안. quicksilver 코어는 "슴슴"하게 두고, 시각 요소는 플러그인과 테마가 소유한다.
+> 상태: 초안. **렌더러는 Lit 3 + Zag vanilla로 확정**(React/Radix/Preact 제거, 2026-12-06). 아래 토큰/계층 원칙은 유효하다.
 
 ## 명제
 

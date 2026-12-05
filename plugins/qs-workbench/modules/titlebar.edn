@@ -24,8 +24,15 @@
       :order 20
       :when [:config :show-space-switcher]}]
     :toolbar
-    [{:type :ui/icon-button
+    [{:type :ui/button
       :id :save
       :title "Save"
-      :command [:command :page/save]
-      :when [:dirty?]}]}]}}}
+      :command [:command :page/save]}
+     {:type :ui/button
+      :id :dock
+      :title "Dock"
+      :command [:command :dock/toggle]}
+     {:type :ui/button
+      :id :theme
+      :title "Theme"
+      :command [:command :theme/toggle]}]}]}}}

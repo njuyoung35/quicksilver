@@ -49,6 +49,23 @@ author: deepseek
 - 상태바: 루트, space, 인덱스 상태, 동기화 상태.
 - 커맨드 팔레트가 모든 동작의 단일 발견 지점.
 
+## 레이아웃 배분
+
+숫자는 테마가 아니라 **layout module**이 소유한다. `:contributes :workbench/layout`의 값이며, config(`layout :regions`)로 override할 수 있다.
+
+| region | 기본 | 최소 | 최대 | resizable |
+| --- | --- | --- | --- | --- |
+| `:titlebar` | height 48px | — | — | no |
+| `:lhs` | width 48px | 44px | 56px | no |
+| `:ilhs` | width 280px | 200px | 420px | yes (예정) |
+| `:rhs` | width 320px (기본 collapsed) | 240px | 480px | yes (예정) |
+| `:bhs` | height 240px | 120px | 480px | yes (예정) |
+| `:statusbar` | height 24px | — | — | no |
+| `:main` | fill | — | — | — |
+
+- 보더 1px, 영역 간 gap 8px(내부 툴바 기준).
+- 리사이즈 동작은 다음 단계이며, 지금은 수치만 적용된다.
+
 ## 접근성·테마
 
 - 라이트/다크, 시스템 설정 추종.

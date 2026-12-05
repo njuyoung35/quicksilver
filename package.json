@@ -47,13 +47,14 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
-    "@radix-ui/react-dropdown-menu": "2.2.2",
     "@tailwindcss/cli": "4.3.5",
+    "@zag-js/menu": "1.49.0",
+    "@zag-js/vanilla": "1.49.0",
     "daisyui": "5.8.3",
+    "edn-data": "1.2.3",
     "esbuild": "0.28.2",
     "happy-dom": "21.0.4",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
+    "lit": "3.3.3",
     "tailwindcss": "4.3.5"
   }
 }

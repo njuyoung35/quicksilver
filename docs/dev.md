@@ -58,24 +58,20 @@ just dev                    # http://127.0.0.1:18081/
 curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 ```
 
-## Workbench 클라이언트
+## Workbench 클라이언트 (Lit)
 
-- `client/` — React 19 + CodeMirror 6 + Radix UI. 스타일은 daisyUI 5 + Tailwind 4.
-- `just client`가 `client/dist`를 만든다. `just dev`는 서버 시작 전에 자동 빌드한다.
-- 서버는 `/`와 `/s/*`에서 셸(`client/dist/index.html`), `/assets/*`에서 번들을 서빙한다.
-- 레이아웃: 상단 바 · 좌측 페이지 트리 · 중앙 CM6 에디터(프리뷰 토글) · 하단 Dock(Overview/Data/Console) · 상태바.
-- 키: `Ctrl/Cmd+K` 페이지 피커, `Ctrl/Cmd+/` 커맨드 팔레트, `Ctrl/Cmd+S` 저장.
-- 편집 저장은 `PUT /api/spaces/:name/page?path=`로 원자적 파일 쓰기.
-- `client/smoke.mjs`가 happy-dom으로 셸이 실제로 마운트되는지 검사한다(렌더 에러로 `#root`가 비는 회귀 방지).
-- Dock 탭은 `client/src/registry.js`에 등록된다. 셸은 탭을 직접 import하지 않는다(플러그인 경계).
-- 클라이언트 번들은 빌드 산출물이며 gitignore된다.
+- `client/` — **Lit 3 + Zag vanilla** (light DOM), 스타일은 daisyUI 5 + Tailwind 4. React/Radix/Preact 없음.
+- `just client` 빌드, `just dev`는 서버 전에 자동 빌드. `just smoke`가 happy-dom으로 셸 마운트를 검사한다.
+- `/api/workbench` EDN을 `edn-data`로 파싱하고, `:regions`/`:layout`을 그대로 렌더한다.
+- region 수치는 `plugins/qs-workbench/modules/layout.edn`이 소유한다(ux.md 레이아웃 표).
+- 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
 
 ## UI 스택 (확정)
 
-- **DOM**. 에디터는 CodeMirror 6, 스타일은 daisyUI 5 + Tailwind CSS 4, 헤드리스 상호작용은 Radix UI.
-- 구체값은 daisyUI/Tailwind 변수에서 온다(`--color-*`, `--radius-*`, `--spacing`). qs는 의미 토큰 이름만 선언한다([UI layers](_agent/draft-ui-layers.md)).
-- 클라이언트 선언은 **서버 EDN → JS 컴포넌트 레지스트리**([client architecture](_agent/draft-client-architecture.md)).
-- 에디터 기능 플러그인은 T1([ecosystem draft](_agent/draft-ecosystem.md)).
+- **DOM + Lit 3 + Zag vanilla**. 스타일은 daisyUI 5 + Tailwind CSS 4, 에디터는 CodeMirror 6.
+- 구체값은 daisyUI/Tailwind 변수에서 온다(`--color-*`, `--radius-*`, `--spacing`). qs는 의미 토큰 이름만 선언한다.
+- 클라이언트 선언은 **서버 EDN → custom element 레지스트리**. React/Radix/Preact는 제거했다.
+- region 수치는 `layout` module이 소유한다([ux.md](ux.md) 레이아웃 표).
 
 ## CLI
 
@@ -105,12 +101,14 @@ just qd check plugins/hello
   ```
 - 예외: DSH 번들 상세 문서(`bundle-docs/DETAIL*.md`)는 이미지 한 줄 규칙(dsh-doc)을 지켜야 하므로 frontmatter를 넣지 않는다.
 
-## 플러그인 추가
+## 플러그인/모듈 추가
 
-1. `plugins/hello/`를 복사한다.
-2. `package.json`의 이름(`@qs/<name>`), `cordis.patch.yml`의 행 id, `plugin.edn`의 `:id`/`:entry`, `src/qs_plugin/*.cljs`의 ns를 바꾼다.
-3. 기능 로직은 `.cljs`에, 효과(HTTP/FS/서드파티)는 JS 엣지에 둔다.
-4. DSH 번들로 설치한 뒤 `/api/discovery`에서 확인한다.
+1. `plugins/<name>/` (plugin)을 만들고 `package.json` + `cordis.patch.yml` + `plugin.edn`을 둔다.
+2. `plugin.edn`의 `:modules`에 `modules/<module>.edn`을 나열한다.
+3. module은 `:qs/module 1`과 `:id`/`:title`/`:version`/`:api`, `:view/containers` 기여를 담는다.
+4. `qd plugin check plugins/<name>`과 `qd module check modules/<module>.edn`으로 검증한다.
+5. 로더는 `/api/workbench`에서 module을 조립한다(`:diagnostics`로 문제 보고).
+- `qd new` 템플릿은 아직 이전 레이아웃이므로, 새 모델은 `plugins/qs-workbench/`를 참고한다(템플릿 갱신 예정).
 
 ## 확인
 

@@ -14,6 +14,7 @@ author: deepseek
 | **workbench** | 전체 UI. view container의 집합 |
 | **view container** | `:titlebar`, `:lhs`, `:ilhs`, `:rhs`, `:bhs`, `:statusbar`. `items` + `toolbar`를 갖는다 |
 | **main** | 중앙 편집 영역(`:main`). view container는 아니지만 module이 `:view/texteditor`를 기여하는 자리 |
+| **layout** | `:workbench/layout` 기여. region별 수치(height/width/min/max/collapsed)를 소유 |
 | **bhs** | 하단 패널/composite. 문서에서 "bhs(Dock)"로 병기 |
 
 ## 2. 레이아웃
@@ -190,12 +191,14 @@ plugins/qs-workbench/          # plugin
 - `/api/workbench` EDN 응답: 구현됨 (space 없으면 404)
 - 첫 module: `plugins/qs-workbench/modules/*.edn` (titlebar, bhs-overview, bhs-console, statusbar, texteditor)
 - `plugins/hello`도 plugin/module 모델로 이전
-- Lit 렌더러: 다음 단계
+- Lit 렌더러: 첫 슬라이스 구현 (titlebar, ilhs tree, bhs tabs, statusbar, texteditor)
+- layout module: `:contributes :workbench/layout` + `:layout` payload
+- React/Radix/Preact 의존성 제거, `client/`는 Lit으로 교체 (`first-picture` 태그 보존)
 
 ## 열린 질문
 
 1. ~~EDN over wire vs JSON transport~~ → **EDN 확정**. 클라이언트는 `edn-data`로 파싱한다.
 2. user 레이어의 사용자 식별(현재 단일 사용자 가정).
-3. `:when` 확장 시점과 세션 데이터 노출 범위.
+3. `:when` 확장 시점. v0는 서버 조립 시 평가하므로 `:dirty?` 같은 클라이언트 상태는 항목을 제거한다(현재 Save 버튼은 `:when` 없이 항상 표시).
 4. module/plugin `:api` 버전 정책과 호환성 검사 위치.
 5. `:type` 이름의 네임스페이스(`region`/`view`/`ui`/...)와 렌더러 등록 방식.

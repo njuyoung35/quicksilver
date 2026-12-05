@@ -38,7 +38,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `boot.mjs` | Loads the ClojureScript server through nbb; installs the JS edge |
 | `render.mjs` | Markdown → HTML on the JS edge (markdown-it) |
 | `dev.mjs` | Plain Node dev process (no DSH) |
-| `client/` | Workbench client: React 19, CodeMirror 6, Radix UI, daisyUI/Tailwind |
+| `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror 6, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
 | `plugins/<name>/` | Plugins (DSH bundles); each composes `modules/*.edn` |
@@ -89,10 +89,11 @@ Git is initialized in this repository; agent commits use the local identity
 
 ## UI stack
 
-DOM with daisyUI 5 + Tailwind CSS 4 for values, Radix UI for headless
-behavior, CodeMirror 6 for the text editor. quicksilver itself declares only
-semantic tokens; concrete values come from the theme libraries. Declarations
-are EDN rendered through a client-side JS component registry.
+DOM with **Lit 3 + Zag vanilla**, daisyUI 5 + Tailwind CSS 4 for values, and
+CodeMirror 6 for the text editor. quicksilver declares only semantic tokens;
+concrete values come from the theme libraries. Declarations are EDN rendered
+through a client-side custom-element registry. React/Radix/Preact were removed
+after the Lit renderer reached the first-slice parity (`first-picture` tag).
 
 ## Docs
 

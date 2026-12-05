@@ -1,0 +1,18 @@
+import './components/buttons.js'
+import './components/titlebar.js'
+import './components/tree.js'
+import './components/editor.js'
+import './components/panels.js'
+import './workbench.js'
+import { registerType } from './registry.js'
+
+registerType('titlebar/page-name', 'qs-titlebar-page-name')
+registerType('titlebar/space-switcher', 'qs-titlebar-space-switcher')
+registerType('lhs/tree', 'qs-lhs-tree')
+registerType('view/texteditor', 'qs-texteditor')
+registerType('view/overview', 'qs-view-overview')
+registerType('view/console', 'qs-view-console')
+registerType('statusbar/space', 'qs-statusbar-space')
+registerType('statusbar/save-state', 'qs-statusbar-save-state')
+registerType('ui/button', 'qs-ui-button')
+registerType('ui/icon-button', 'qs-ui-icon-button')

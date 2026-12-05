@@ -1,0 +1,15 @@
+{:qs/module 1
+ :id "ilhs-tree"
+ :title "Pages tree"
+ :version "0.1.0"
+ :api 1
+ :description "ilhs(primary sidebar): space page tree."
+
+ :contributes
+ {:view/containers
+  [{:region :ilhs
+    :order 10
+    :items
+    [{:id "tree"
+      :type :lhs/tree
+      :order 10}]}]}}

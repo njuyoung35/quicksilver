@@ -58,6 +58,14 @@ author: deepseek
 - `plugins/hello`를 plugin/module 모델로 이전.
 - 전송 포맷 EDN 확정.
 
+## 이번 턴의 변경 (2026-12-06, 6차)
+
+- Lit 3 + Zag vanilla 렌더러로 `client/` 교체 (light DOM), React/Radix/Preact 제거.
+- `/api/workbench` EDN을 `edn-data`로 파싱해 `<qs-workbench>`/`<qs-region>`/`:type` custom element로 조립.
+- titlebar(page-name, Zag space menu), ilhs tree, bhs tabs(Overview/Console), statusbar, CM6 texteditor 구현.
+- `layout.edn` module 추가: region 수치를 EDN으로 소유, `/api/workbench :layout`으로 전달.
+- happy-dom 스모크 테스트와 라이브 통합 확인(페이지 열기, 메뉴, 테마, 레이아웃 변수).
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

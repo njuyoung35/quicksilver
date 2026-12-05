@@ -95,6 +95,14 @@
      base
      layers)))
 
+(defn- layout-plan [modules config]
+  (let [base (reduce (fn [acc module]
+                       (deep-merge acc (get-in module [:contributes :workbench/layout])))
+                     {}
+                     modules)
+        overrides (get-in config [:layout :regions])]
+    (deep-merge base (or overrides {}))))
+
 (defn- when-true? [form context]
   (cond
     (nil? form) true
@@ -150,6 +158,7 @@
      :api 1
      :config (into {} (remove (fn [[_ values]] (empty? values))) config)
      :provenance {:config provenance}
+     :layout (layout-plan modules config)
      :regions (into (sorted-map)
                     (map (fn [[region values]]
                            [region

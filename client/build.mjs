@@ -18,7 +18,7 @@ const DIST = join(CLIENT, 'dist')
 await mkdir(DIST, { recursive: true })
 
 await build({
-  entryPoints: [join(CLIENT, 'src/main.jsx')],
+  entryPoints: [join(CLIENT, 'src/main.js')],
   bundle: true,
   format: 'esm',
   target: ['es2022'],

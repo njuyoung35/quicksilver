@@ -1,4 +1,4 @@
-/** Thin fetch wrappers around the qs server API. */
+import { parseEDNString } from 'edn-data'
 
 async function request (url, options) {
   const response = await fetch(url, options)
@@ -26,20 +26,29 @@ export async function listPages (space) {
 
 export async function getPage (space, path) {
   const query = new URLSearchParams({ path })
-  const data = await (await request(`/api/spaces/${encodeURIComponent(space)}/page?${query}`)).json()
-  return data
+  return (await request(`/api/spaces/${encodeURIComponent(space)}/page?${query}`)).json()
 }
 
 export async function savePage (space, path, text) {
   const query = new URLSearchParams({ path })
-  const data = await (await request(`/api/spaces/${encodeURIComponent(space)}/page?${query}`, {
+  return (await request(`/api/spaces/${encodeURIComponent(space)}/page?${query}`, {
     method: 'PUT',
     headers: { 'content-type': 'text/plain; charset=utf-8' },
     body: text,
   })).json()
-  return data
 }
 
 export async function getOverview (space) {
   return (await request(`/api/spaces/${encodeURIComponent(space)}/overview`)).json()
+}
+
+/**
+ * Fetches the assembled workbench as EDN and parses it into plain JS data.
+ * Keywords become strings (`:view/overview` -> "view/overview") by design.
+ */
+export async function getWorkbench (space) {
+  const response = await fetch(`/api/workbench?space=${encodeURIComponent(space)}`)
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  const text = await response.text()
+  return parseEDNString(text, { mapAs: 'object', keywordAs: 'string' })
 }
