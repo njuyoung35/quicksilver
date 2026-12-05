@@ -36,7 +36,7 @@ export class QsExplorer extends QSElement {
   open (path) {
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'page/open', args: { path } },
+      detail: { command: 'navigation/open-page', args: { path } },
     }))
   }
 

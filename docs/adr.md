@@ -105,6 +105,12 @@ author: deepseek
 
 **취소.** `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`를 프로토콜로 두고, command handler는 협력적으로 취소를 확인한다.
 
+## ADR-0014 — qs-workbench을 core로 둔다
+
+**결정.** command registry, contributions, spaces, pages, workbench 조립을 `plugins/qs-workbench/src/qs/`로 옮긴다. `server/qs/`에는 HTTP/config/fs/modules/static/discovery/main 엣지만 남긴다. boot는 `plugins/qs-workbench/src`를 main보다 먼저 classpath에 추가한다. command ID는 `namespace/action` 문법을 강제한다(예: `editor/save`, `navigation/open-page`).
+
+**근거.** workbench는 spaces/pages/commands/contributions에 의존하므로 별도 core 묶음이 자연스럽다. "특별한 이름"의 서버 내부 디렉터리보다, 하나의 core plugin이 자기 의존성을 함께 소유하는 편이 경계가 명확하다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

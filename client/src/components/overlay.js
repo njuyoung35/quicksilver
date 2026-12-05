@@ -99,7 +99,10 @@ export class QsCommandPalette extends QSElement {
           ${filtered.map((command, index) => html`
             <li>
               <button type="button" class="qs-overlay-item ${index === this._index ? 'is-active' : ''}" @click=${() => this.run(command)}>
-                <span>${command.title ?? command.id}</span>
+                <span class="qs-overlay-label">
+                  ${command.category ? html`<span class="qs-overlay-category">${command.category}</span>` : nothing}
+                  <span>${command.title ?? command.id}</span>
+                </span>
                 ${command.key ? html`<span class="qs-overlay-shortcut">${command.key}</span>` : nothing}
               </button>
             </li>
@@ -161,7 +164,7 @@ export class QsPagePicker extends QSElement {
   open (path) {
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'page/open', args: { path } },
+      detail: { command: 'navigation/open-page', args: { path } },
     }))
   }
 

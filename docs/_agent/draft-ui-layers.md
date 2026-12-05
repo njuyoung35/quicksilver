@@ -77,7 +77,7 @@ author: deepseek
  :label "Save"
  :tone :tone/primary
  :size :size/md
- :command [:command :page/save {:buffer 42}]}
+ :command [:command :editor/save {:buffer 42}]}
 ```
 
 ```clojure
@@ -134,7 +134,7 @@ author: deepseek
 ;; EDN: 무엇을 보여줄지
 {:view :ui/menu
  :trigger {:view :button :label "Actions"}
- :items [{:label "Open" :command [:command :page/open {}]}
+ :items [{:label "Open" :command [:command :navigation/open-page {}]}
          {:label "Delete" :tone :tone/danger :command [:command :page/delete {}]}]}
 ```
 

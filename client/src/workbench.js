@@ -214,7 +214,7 @@ export class QsWorkbench extends LitElement {
         this.store.update({ loading: false })
         return
       }
-      await this.executeCommand('space/switch', { space: name, path: route?.path || undefined }, { push: false })
+      await this.executeCommand('navigation/switch-space', { space: name, path: route?.path || undefined }, { push: false })
     } catch (error) {
       this.fail(error)
     }
@@ -230,11 +230,11 @@ export class QsWorkbench extends LitElement {
     const route = parseRoute(window.location.pathname)
     if (!route) return
     if (route.space !== this.store.state.space) {
-      void this.executeCommand('space/switch', { space: route.space, path: route.path || undefined }, { push: false })
+      void this.executeCommand('navigation/switch-space', { space: route.space, path: route.path || undefined }, { push: false })
     } else if (route.path) {
-      void this.executeCommand('page/open', { path: route.path }, { push: false })
+      void this.executeCommand('navigation/open-page', { path: route.path }, { push: false })
     } else {
-      void this.executeCommand('space/switch', { space: route.space }, { push: false })
+      void this.executeCommand('navigation/switch-space', { space: route.space }, { push: false })
     }
   }
 
@@ -371,8 +371,8 @@ export class QsWorkbench extends LitElement {
   shouldGuardNavigation (id, args) {
     const state = this.store.state
     if (!state.dirty) return false
-    if (id === 'page/open' && args.path === state.currentPath) return false
-    if (id !== 'page/open' && id !== 'space/switch') return false
+    if (id === 'navigation/open-page' && args.path === state.currentPath) return false
+    if (id !== 'navigation/open-page' && id !== 'navigation/switch-space') return false
     if (typeof globalThis.confirm !== 'function') return true
     return !globalThis.confirm('저장하지 않은 변경이 있습니다. 이동할까요?')
   }

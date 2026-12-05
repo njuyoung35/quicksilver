@@ -11,6 +11,7 @@
     "index.js",
     "cordis.patch.yml",
     "plugin.edn",
+    "src",
     "views",
     "modules",
     "view-containers"

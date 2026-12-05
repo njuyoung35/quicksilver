@@ -4,6 +4,7 @@ author: deepseek
 # Plugins, views and view containers
 
 - **plugin** — a DSH bundle directory under `plugins/` (install/enable unit).
+- `plugins/qs-workbench/` is the core plugin: its `src/qs/` hosts commands, contributions, spaces, pages and workbench assembly. `server/qs/` keeps HTTP/config/fs/modules/static.
 - **view container** — a layout region and its rules (`view-containers/*.edn`).
 - **view** — a UI unit placed into containers (`views/*.edn`).
 - **module** — `.edn` or `.clj*`. Code modules register views/containers/commands at boot.

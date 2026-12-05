@@ -136,7 +136,7 @@
       {:ok false :error (str "cannot save page: " space "/" path)})))
 
 (commands/register!
- {:id "space/switch"
+ {:id "navigation/switch-space"
   :title "Switch space"
   :category "Navigation"
   :scope "global"
@@ -147,7 +147,7 @@
   :handler switch-space})
 
 (commands/register!
- {:id "page/open"
+ {:id "navigation/open-page"
   :title "Open page"
   :category "Navigation"
   :scope "navigation"
@@ -158,9 +158,9 @@
   :handler open-page})
 
 (commands/register!
- {:id "page/save"
+ {:id "editor/save"
   :title "Save page"
-  :category "Page"
+  :category "Editor"
   :scope "editor"
   :key "Mod-S"
   :cancelable true

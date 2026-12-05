@@ -38,7 +38,7 @@ DSH에서 번들은 다른 패키지의 행(row)을 마운트할 수 없다. 따
 [Clojure 서버: 페이지 읽기/쓰기, 이후 로그]  ←  [커맨드 버스]
 ```
 
-- 버퍼 내용은 CM6 어댑터가 소유하고, 저장은 `[:command :page/save {:space … :path … :text …}]`로 발행한다.
+- 버퍼 내용은 CM6 어댑터가 소유하고, 저장은 `[:command :editor/save {:space … :path … :text …}]`로 발행한다.
 - 커서/선택/스크롤 같은 좌표는 서버로 보내지 않는다. 저장 시에만 판본·해시를 기록한다.
 - 마크다운 파싱은 CM6의 `@codemirror/lang-markdown`(Lezer)을 쓴다.
 

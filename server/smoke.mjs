@@ -47,26 +47,26 @@ try {
   check('workbench is EDN', workbenchResponse.headers.get('content-type')?.startsWith('application/edn'))
   check('no diagnostics', Array.isArray(workbench.diagnostics) && workbench.diagnostics.length === 0)
   const commandIds = (workbench.commands ?? []).map((command) => command.id)
-  check('command catalog', commandIds.includes('palette/open') && commandIds.includes('page/save'))
+  check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   const mobile = workbench.devices?.mobile
   check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '100%' && mobile?.['hide-containers']?.includes('bhs') === true)
 
-  const replace = await post('space/switch', { space: 'docs' }, { push: false })
+  const replace = await post('navigation/switch-space', { space: 'docs' }, { push: false })
   const replaceEffects = (replace.effects ?? []).map((effect) => effect.effect)
   check('switch without push replaces history', replaceEffects.includes('history/replace'))
   check('switch loads index', replace.effects?.find((effect) => effect.effect === 'store/patch')?.value?.currentPath === 'index.md')
 
-  const push = await post('space/switch', { space: 'docs' }, { push: true })
+  const push = await post('navigation/switch-space', { space: 'docs' }, { push: true })
   check('switch with push pushes history', (push.effects ?? []).some((effect) => effect.effect === 'history/push'))
 
-  const empty = await post('space/switch', { space: 'monospace' }, { push: true })
+  const empty = await post('navigation/switch-space', { space: 'monospace' }, { push: true })
   check('empty space canonical URL', (empty.effects ?? []).some((effect) => effect.effect === 'history/push' && effect.url === '/s/monospace'))
 
-  const open = await post('page/open', { path: 'adr.md' }, { space: 'docs', push: false })
+  const open = await post('navigation/open-page', { path: 'adr.md' }, { space: 'docs', push: false })
   check('page open without push replaces history', (open.effects ?? []).some((effect) => effect.effect === 'history/replace'))
 
-  const noop = await post('page/save', {}, { space: 'docs', path: '', text: '' })
+  const noop = await post('editor/save', {}, { space: 'docs', path: '', text: '' })
   check('save without page is a no-op', noop.ok === true && noop.noop === true)
   check('save no-op closes overlay', (noop.effects ?? []).some((effect) => effect.effect === 'overlay/close'))
 

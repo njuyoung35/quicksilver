@@ -42,7 +42,7 @@ React/Radix/Preact 의존성이 사라진다. 렌더러는 "EDN → custom eleme
   ```js
   this.dispatchEvent(new CustomEvent('qs-command', {
     bubbles: true, composed: true,
-    detail: { command: 'page/save', args: {} },
+    detail: { command: 'editor/save', args: {} },
   }))
   ```
 

@@ -40,7 +40,8 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `dev.mjs` | Plain Node dev process (no DSH) |
 | `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror 6, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
-| `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
+| `server/qs/*.cljs` | Server edge: config, fs, http, modules, static, discovery, main |
+| `plugins/qs-workbench/src/qs/` | Core: commands, contributions, spaces, pages, workbench |
 | `plugins/<name>/` | Plugins (DSH bundles); `view-containers/` + `views/` + optional `.clj*` modules |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |

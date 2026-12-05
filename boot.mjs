@@ -11,7 +11,7 @@
 import { addClassPath, loadFile, loadString } from 'nbb'
 import { fileURLToPath } from 'node:url'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { renderMarkdown } from './render.mjs'
 
 const SERVER_DIR = fileURLToPath(new URL('./server/', import.meta.url))
@@ -20,6 +20,7 @@ const MAIN_FILE = `${SERVER_DIR}qs/main.cljs`
 let runtime
 let loaded = false
 let classpathAdded = false
+let coreClasspathAdded = false
 let codeModulesLoaded = false
 
 const CODE_MODULE = /\.(clj|cljc|cljs)$/
@@ -83,6 +84,17 @@ export async function start(config) {
   if (!classpathAdded) {
     addClassPath(SERVER_DIR)
     classpathAdded = true
+  }
+  if (!coreClasspathAdded) {
+    const defaultPluginsDir = fileURLToPath(new URL('./plugins/', import.meta.url))
+    const pluginsDir = config?.pluginsDir ? resolve(config.pluginsDir) : defaultPluginsDir
+    const coreSrc = join(pluginsDir, 'qs-workbench', 'src')
+    if (existsSync(coreSrc)) {
+      addClassPath(`${coreSrc}/`)
+    } else {
+      console.error(`[quicksilver] qs-workbench core source not found: ${coreSrc}`)
+    }
+    coreClasspathAdded = true
   }
   if (!loaded) {
     await loadFile(MAIN_FILE)

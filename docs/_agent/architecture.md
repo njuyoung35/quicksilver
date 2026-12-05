@@ -120,6 +120,13 @@ author: deepseek
 - 모바일 제스처: 왼쪽 가장자리 → 오른쪽(왼쪽 drawer), 오른쪽 가장자리 → 왼쪽(rhs Inspector drawer), 반대 방향으로 닫기. window capture + edge hit 영역으로 CodeMirror 위에서도 포착.
 - safe-area inset, 40px 터치 타깃, `touch-action: pan-y` 적용. desktop layout은 유지.
 
+## 이번 턴의 변경 (2026-12-06, 14차)
+
+- core를 `plugins/qs-workbench/src/qs/`로 이동: commands, contributions, spaces, pages, workbench(+cancellation, builtin/ui).
+- `server/qs/`는 HTTP/config/fs/modules/static/discovery/main edge만 유지. boot가 qs-workbench/src를 먼저 classpath에 추가.
+- command ID를 도메인 네임스페이스로 정리: `editor/save`, `navigation/open-page`, `navigation/switch-space`; `register!`가 `/` 없는 id를 거부.
+- command palette에 category 라벨 표시.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

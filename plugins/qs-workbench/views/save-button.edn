@@ -2,5 +2,5 @@
  :id "save-button"
  :title "Save"
  :type :ui/button
- :props {:title "Save" :command [:command :page/save]}
+ :props {:title "Save" :command [:command :editor/save]}
  :placements [{:container "titlebar" :slot :toolbar :order 10}]}

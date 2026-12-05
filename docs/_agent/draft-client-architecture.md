@@ -56,7 +56,7 @@ quicksilver의 UI는 "EDN/Clojure로 선언"하고 싶다. 그런데 브라우�
 
 ```clojure
 ;; 서버 또는 빌드 타임 EDN
-{:command [:command :page/open {:space "docs" :path "adr.md"}]
+{:command [:command :navigation/open-page {:space "docs" :path "adr.md"}]
  :view :workbench/region
  :props {:region :main
          :views [{:view :texteditor
@@ -83,7 +83,7 @@ registry.set('button', ButtonAdapter)           // Radix + daisyUI
 
 - 클라이언트 JS의 `TextEditor` 어댑터. Clojure 런타임 아님.
 - 서버 역할은 페이지 읽기/쓰기(Clojure)이고, 에디터는 렌더링·입력만 담당.
-- 편집 결과는 커맨드로 발행: `[:command :page/save {:space … :path … :text …}]`.
+- 편집 결과는 커맨드로 발행: `[:command :editor/save {:space … :path … :text …}]`.
 - 커서/선택/스크롤 좌표는 서버로 보내지 않는다(로컬 상태).
 
 ## 패키징 (초안)

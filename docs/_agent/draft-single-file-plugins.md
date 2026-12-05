@@ -67,11 +67,11 @@ plugins/qs-workbench/          # plugin (DSH bundle)
       :when [:config :show-space-switcher]}]
     :toolbar
     [{:type :button :id :save :title "Save"
-      :command [:command :page/save]
+      :command [:command :editor/save]
       :when [:dirty?]}]}]
 
-  :commands [{:id :page/save :title "Save page" :scope :editor}]
-  :keybindings [{:key "mod+s" :command [:command :page/save] :scope :editor}]}
+  :commands [{:id :editor/save :title "Save page" :scope :editor}]
+  :keybindings [{:key "mod+s" :command [:command :editor/save] :scope :editor}]}
 
  ;; 선택: host 코드가 필요할 때만
  :host {:ns "qs-plugin.titlebar" :source "host/titlebar.cljs"}}

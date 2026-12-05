@@ -84,7 +84,7 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`의 `.clj*` 파
 ```
 
 - `:placements`는 1개 이상. `:slot`은 `:items` 또는 `:toolbar`.
-- `:props`는 조립 시 item에 병합된다. `:props {:title "Save" :command [:command :page/save]}`.
+- `:props`는 조립 시 item에 병합된다. `:props {:title "Save" :command [:command :editor/save]}`.
 - overlay를 여는 동작은 view `:activation`이 아니라 **command effect**(`:overlay/open`)가 담당한다.
 - 검증: 필수 필드, placement 슬롯, container 참조, config 스키마. 실패는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
 - view는 여러 컨테이너에 배치될 수 있다.
@@ -152,7 +152,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
                     :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
                     :drawer {:containers ["lhs" "ilhs"] :right-containers ["rhs"] :width "100%"}}}
  :commands [{:id "palette/open" :title "Command palette" :category "View" :key "Ctrl-/"}
-            {:id "page/save" :title "Save page" :category "Page" :key "Mod-S"}]
+            {:id "editor/save" :title "Save page" :category "Editor" :key "Mod-S"}]
  :views {"command-palette" {:id "command-palette" :title "Command palette"
                             :type :palette/command}}
  :containers
@@ -192,11 +192,11 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
   (:require [qs.commands :as commands]))
 
 (commands/register!
- {:id "hello.say" :title "Hello" :category "hello" :scope "global" :key "Ctrl-Alt-H"
+ {:id "hello/say" :title "Hello" :category "hello" :scope "global" :key "Ctrl-Alt-H"
   :handler (fn [ctx args] {:effects [{:effect "notify" :message "hello"}]})})
 ```
 
-- `qs.commands`는 CLJC. `register!`/`unregister!`/`all`/`metadata`/`execute!`.
+- `qs.commands`는 CLJC. `register!`/`unregister!`/`all`/`metadata`/`execute!`. ID는 namespace/action 문법을 강제한다.
 - `POST /api/commands` body: `{id, args, context, requestId}`. `context`는 `{space, path, text}`.
 - 응답: `{:ok true :id ... :effects [...]}` 또는 `{:ok false :error ... :cancelled ...}`.
 - command metadata: `:context`(필요한 client context 키), `:scope`(shortcut 범위), `:palette`, `:cancelable`.
@@ -206,7 +206,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - save: `save/applied` effect에 `space`/`path`/`text`/`savedAt`을 실어 현재 상태와 일치할 때만 적용한다. 현재 페이지가 없으면 no-op.
 - effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
 - **취소**: `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. 클라이언트는 새 command·Esc 시 이전 요청을 abort + cancel하고, 취소된 결과의 effect는 적용하지 않는다.
-- 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.
+- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.
 - 클라이언트는 명령별 분기 없이 effect만 적용한다. 편집기/워크벤치 동작은 command 호출로 통일.
 
 ## 10. :when (v0)
@@ -223,7 +223,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `qd plugin check <dir>`: plugin.edn의 views/containers/modules 목록과 각 정의 파일 검증.
 - `qd module check <file>`: view/container/module 단일 파일 검증.
 - 구현: 로더(`qs.modules`), 조립(`qs.workbench`), `/api/workbench`, Lit 렌더러, explorer, resize, palette/picker.
-- command registry: `server/qs/commands.cljc`, UI 명령 `server/qs/commands/ui.cljc`(CLJC), 페이지/space 명령 `commands/builtin.cljs`, `POST /api/commands`, client effect applier.
+- command registry: `plugins/qs-workbench/src/qs/commands.cljc`, UI 명령 `.../commands/ui.cljc`(CLJC), navigation/editor 명령 `.../commands/builtin.cljs`, `POST /api/commands`, client effect applier.
 - code module: `plugins/qs-workbench/modules/qs-command-palette.cljc` (view/placement + `palette/open` 자체 등록), `qs.contributions`.
 - cancellation: `qs.cancellation` + `POST /api/commands/cancel` + client abort. `just smoke`가 overlay flow를 검증.
 - `plugins/hello`는 legacy `:modules` 예제로 유지.

@@ -2,7 +2,7 @@
  * Headless smoke test for the built Lit workbench bundle.
  *
  * happy-dom provides the DOM; fetch is stubbed. The client boots through the
- * command API (`space/switch`) and opens overlays through command effects.
+ * command API (`navigation/switch-space`) and opens overlays through command effects.
  */
 import { Window } from 'happy-dom'
 
@@ -30,9 +30,9 @@ globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
 globalThis.matchMedia = window.matchMedia?.bind(window) ?? (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
 
 const commands = [
-  { id: 'space/switch', palette: false, title: 'Switch space', category: 'Navigation', context: ['space', 'path'] },
-  { id: 'page/open', palette: false, title: 'Open page', category: 'Navigation', context: ['space', 'path'] },
-  { id: 'page/save', title: 'Save page', category: 'Page', scope: 'editor', key: 'Mod-S', context: ['space', 'path', 'text'] },
+  { id: 'navigation/switch-space', palette: false, title: 'Switch space', category: 'Navigation', context: ['space', 'path'] },
+  { id: 'navigation/open-page', palette: false, title: 'Open page', category: 'Navigation', context: ['space', 'path'] },
+  { id: 'editor/save', title: 'Save page', category: 'Editor', scope: 'editor', key: 'Mod-S', context: ['space', 'path', 'text'] },
   { id: 'palette/open', title: 'Command palette', category: 'View', key: 'Ctrl-/', context: [] },
   { id: 'picker/open', title: 'Go to page', category: 'View', key: 'Mod-K', context: [] },
   { id: 'overlay/close', palette: false, title: 'Close overlay', category: 'View', key: 'Escape', context: [] },
@@ -104,7 +104,7 @@ const pagePatch = {
 
 function commandResponse (id, args, context = {}) {
   switch (id) {
-    case 'space/switch':
+    case 'navigation/switch-space':
       return { ok: true, id, effects: [{ effect: 'store/patch', value: pagePatch }, { effect: 'history/replace', url: '/s/docs/index.md' }] }
     case 'palette/open':
       return { ok: true, id, effects: [{ effect: 'overlay/open', view: 'command-palette' }] }
@@ -112,14 +112,14 @@ function commandResponse (id, args, context = {}) {
       return { ok: true, id, effects: [{ effect: 'overlay/open', view: 'page-picker' }] }
     case 'overlay/close':
       return { ok: true, id, effects: [{ effect: 'overlay/close' }] }
-    case 'page/open': {
+    case 'navigation/open-page': {
       const next = args?.path ?? 'index.md'
       return { ok: true, id, effects: [
         { effect: 'store/patch', value: { ...pagePatch, currentPath: next, text: `# ${next}\n`, savedText: `# ${next}\n`, overlay: null } },
         { effect: 'history/push', url: `/s/docs/${next}` },
       ] }
     }
-    case 'page/save':
+    case 'editor/save':
       return { ok: true, id, effects: [{
         effect: 'save/applied',
         space: context.space ?? 'docs',
@@ -164,7 +164,7 @@ const checks = [
   ['no captured errors', errors.length === 0],
 ]
 
-const bootstrapRequest = commandRequests.find((request) => request.id === 'space/switch')
+const bootstrapRequest = commandRequests.find((request) => request.id === 'navigation/switch-space')
 checks.push(
   ['bootstrap does not push history', bootstrapRequest?.context?.push === false],
   ['canonical history URL', window.location.pathname === '/s/docs/index.md'],
@@ -180,15 +180,15 @@ const pickerRendered = root?.querySelector('qs-page-picker') !== null
 window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 200))
 const overlayClosed = root?.querySelector('.qs-overlay-panel') === null
-// Shortcut scope: page/save only runs when the editor has focus.
-const saveBefore = commandRequests.filter((request) => request.id === 'page/save').length
+// Shortcut scope: editor/save only runs when the editor has focus.
+const saveBefore = commandRequests.filter((request) => request.id === 'editor/save').length
 const editorContent = root?.querySelector('.cm-content')
 editorContent?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 250))
-const saveAfterEditor = commandRequests.filter((request) => request.id === 'page/save').length
+const saveAfterEditor = commandRequests.filter((request) => request.id === 'editor/save').length
 document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 250))
-const saveAfterBody = commandRequests.filter((request) => request.id === 'page/save').length
+const saveAfterBody = commandRequests.filter((request) => request.id === 'editor/save').length
 checks.push(
   ['editor-scoped save runs in editor', saveAfterEditor === saveBefore + 1],
   ['editor-scoped save is not global', saveAfterBody === saveAfterEditor],
@@ -197,11 +197,11 @@ checks.push(
 // Dirty guard and save race.
 root.store.setText('# dirty')
 globalThis.confirm = () => false
-const blocked = await root.executeCommand('page/open', { path: 'adr.md' })
+const blocked = await root.executeCommand('navigation/open-page', { path: 'adr.md' })
 checks.push(['dirty navigation blocked', blocked?.reason === 'dirty'])
 root.store.setText(text)
 root.store.setText('# typing')
-const pendingSave = root.executeCommand('page/save')
+const pendingSave = root.executeCommand('editor/save')
 root.store.setText('# concurrent edit')
 await pendingSave
 checks.push(

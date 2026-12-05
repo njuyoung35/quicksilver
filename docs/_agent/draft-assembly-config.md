@@ -57,7 +57,7 @@ author: deepseek
   [{:region :titlebar
     :items [{:type :titlebar/page-name}]
     :toolbar [{:type :button :id :save :title "Save"
-               :command [:command :page/save] :when [:dirty?]}]}]}}
+               :command [:command :editor/save] :when [:dirty?]}]}]}}
 ```
 
 ### 예: bhs 탭 플러그인

@@ -14,6 +14,7 @@
     "boot.mjs",
     "render.mjs",
     "server",
+    "plugins",
     "registry",
     "bundle-docs",
     "bin",
@@ -21,7 +22,8 @@
     "templates",
     "locale/*.json",
     "icon.svg",
-    "client"
+    "client",
+    "spaces.edn"
   ],
   "scripts": {
     "dev": "node dev.mjs",

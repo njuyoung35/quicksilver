@@ -5,7 +5,8 @@
   handlers receive `(ctx args)` and return an effect map, e.g.
   `{:effects [{:effect :store/patch :value {...}}]}`. The HTTP layer executes
   them; the client applies the returned effects."
-  (:require [qs.cancellation :as cancellation]))
+  (:require [clojure.string :as str]
+            [qs.cancellation :as cancellation]))
 
 (defonce ^:private registry (atom {}))
 
@@ -18,6 +19,8 @@
   (let [id (:id command)]
     (when-not (and (string? id) (seq id))
       (throw (ex-info "command :id must be a non-empty string" {:command command})))
+    (when-not (str/includes? id "/")
+      (throw (ex-info "command :id must be namespaced (e.g. editor/save)" {:command command})))
     (swap! registry assoc id (assoc command :id id))
     command))
 

@@ -68,7 +68,7 @@ export class QsTitlebarSpaceSwitcher extends QSElement {
   select (name) {
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'space/switch', args: { space: name } },
+      detail: { command: 'navigation/switch-space', args: { space: name } },
     }))
     this._api?.setOpen(false)
   }

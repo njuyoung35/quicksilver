@@ -62,19 +62,20 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 
 ## Commands
 
-- `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `server/qs/commands/ui.cljc`, 페이지/space 명령은 `server/qs/commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
+- `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `plugins/qs-workbench/src/qs/commands/ui.cljc`, navigation/editor 명령은 `.../commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
 - code module은 `modules/<name>.cljc`에서 `qs.contributions/register!`(view/container)와 `qs.commands/register!`를 호출한다. `plugin.edn :modules`에 나열한다.
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
+- command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `picker/open`.
 - 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
-- `:context` 메타데이터로 필요한 client context만 보낸다(팔레트/토글에는 text를 싣지 않는다). `:scope`로 shortcut 범위를 판정한다(예: `page/save`는 editor에서만).
+- `:context` 메타데이터로 필요한 client context만 보낸다(팔레트/토글에는 text를 싣지 않는다). `:scope`로 shortcut 범위를 판정한다(예: `editor/save`는 editor에서만).
 - bootstrap/popstate는 `push:false`로 history를 replace하고, 사용자 이동은 push한다. save는 `save/applied`로 현재 space/path/text와 일치할 때만 반영한다.
 - 명령 목록/단축키는 `/api/workbench`의 `:commands`에서 오고, 팔레트가 이를 표시한다.
 
 ```sh
 curl -X POST -H 'content-type: application/json' \
-  -d '{"id":"page/save","args":{"space":"notes","path":"x.md","text":"# hi"},"requestId":"r1"}' \
+  -d '{"id":"editor/save","args":{"space":"notes","path":"x.md","text":"# hi"},"requestId":"r1"}' \
   http://127.0.0.1:18081/api/commands
 curl -X POST -H 'content-type: application/json' \
   -d '{"requestId":"r1"}' \
@@ -109,7 +110,7 @@ curl -X POST -H 'content-type: application/json' \
 - region 수치는 `plugins/qs-workbench/view-containers/*.edn`의 `:size`가 소유한다(ux.md 레이아웃 표).
 - ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.
 - palette(`Ctrl-/`)/picker(`Mod-K`)는 overlay 컨테이너의 view다. ↑↓/Enter/Esc, 배경 클릭 닫기.
-- 명령은 `qs-command` CustomEvent로 발행된다 (`page/save`, `page/open`, `space/switch`, `dock/toggle`, `theme/toggle`).
+- 명령은 `qs-command` CustomEvent로 발행된다 (`editor/save`, `navigation/open-page`, `navigation/switch-space`, `dock/toggle`, `theme/toggle`).
 
 ## UI 스택 (확정)
 
@@ -154,7 +155,7 @@ just qd check plugins/hello
 3. 새 view는 `:qs/view 1`, `:id`/`:title`/`:type`, `:placements`를 갖는다.
 4. `qd plugin check plugins/<name>`과 `qd module check <file.edn>`으로 검증한다.
 5. 로더는 `/api/workbench`에서 컨테이너/뷰를 조립한다(`:diagnostics`로 문제 보고).
-- `qd new` 템플릿은 아직 이전 레이아웃이므로, 새 모델은 `plugins/qs-workbench/`를 참고한다(템플릿 갱신 예정).
+- `qd new` 템플릿은 views/containers + code module(`modules/module.cljc`) 모델로 갱신되어 `qd check`를 통과한다.
 
 ## 확인
 

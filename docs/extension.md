@@ -23,14 +23,14 @@ VS Code 확장 API의 세 기둥을 참조하되, 선언 형식을 JSON에서 ED
  :source "src/qs_plugin/hello.cljs"
 
  :activation
- {:events [{:type :on-command :command "hello.say"}]}
+ {:events [{:type :on-command :command "hello/say"}]}
 
  :contributes
- {:commands [{:id "hello.say"
+ {:commands [{:id "hello/say"
               :title "Hello: 인사하기"
               :category "hello"}]
-  :keybindings [{:command "hello.say" :key "ctrl+alt+h" :when "space"}]
-  :menus [{:id "page/context" :command "hello.say" :group "hello"}]
+  :keybindings [{:command "hello/say" :key "Ctrl-Alt-H" :when "space"}]
+  :menus [{:id "page/context" :command "hello/say" :group "hello"}]
   :configuration {:properties [{:key "hello.format" :type :string :default "plain"}]}}
 
  :capabilities #{:spaces/read :storage/kv :log/append}}
@@ -135,7 +135,7 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
             [qs.commands :as commands]))
 
 (commands/register!
- {:id "hello.say"
+ {:id "hello/say"
   :title "Hello: 인사하기"
   :category "hello"
   :scope "global"
@@ -147,8 +147,8 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
              {:effects [{:effect "notify" :message "hello"}]})})
 ```
 
-- 등록: `register!` / `unregister!` / `all` / `metadata` / `execute!`. `:palette false`는 내부 명령을 팔레트에서 숨긴다.
-- 코어 명령: `space/switch`, `page/open`, `page/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`.
+- 등록: `register!` / `unregister!` / `all` / `metadata` / `execute!`. ID는 네임스페이스 문법(`editor/save`)을 강제한다. `:palette false`는 내부 명령을 팔레트에서 숨긴다.
+- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`.
 - 클라이언트는 `POST /api/commands`로 실행을 요청하고 effect를 적용한다.
 - effect: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
 - 편집기·워크벤치 동작(저장, 페이지 열기, space 전환, 팔레트/피커, 테마, Dock)은 모두 이 호출을 거친다.
