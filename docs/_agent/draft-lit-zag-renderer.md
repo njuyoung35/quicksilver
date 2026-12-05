@@ -3,7 +3,9 @@ author: deepseek
 ---
 # Drafting: Lit + Zag 렌더러
 
-> 상태: 제안. Preact/React/Radix를 쓰지 않고 **Lit 3 + Zag vanilla + Tailwind 4 + daisyUI 5**로 EDN workbench를 렌더한다. module 저자는 여전히 EDN만 쓴다.
+> 상태: 확정. Preact/React/Radix를 쓰지 않고 **Lit 3 + Zag vanilla + Tailwind 4 + daisyUI 5**로 EDN workbench를 렌더한다. module 저자는 여전히 EDN만 쓴다.
+>
+> **확정 (2026-12-06):** ① 앱 셸은 light DOM ② `client/`를 Lit 렌더러로 교체 ③ React/Radix/Preact 의존성은 첫 슬라이스 동등성 이후 제거.
 
 ## 왜 이 조합인가
 
@@ -97,8 +99,8 @@ const unsubscribe = machine.subscribe((service) => {
 | Web Components 테스트 | happy-dom/jsdom 스모크 + 서버 API 통합 테스트 |
 | Tailwind 4 + Web Components 도구 | esbuild + Tailwind CLI 그대로, CSS는 전역 1장 |
 
-## 결정 요청
+## 결정 (확정)
 
-1. **light DOM**으로 앱 셸을 렌더하는 안(권고) vs shadow DOM + adopted stylesheets.
-2. `client/`를 Lit으로 **교체**(권고) vs `renderer-lit/` 병행 후 전환.
-3. React/Radix/Preact 의존성 제거 시점(첫 슬라이스 동등성 이후).
+1. **light DOM**으로 앱 셸을 렌더한다.
+2. `client/`를 Lit으로 **교체**한다. 이전 React 셸은 `first-picture` 태그로 참조한다.
+3. React/Radix/Preact 의존성은 첫 슬라이스 동등성 이후 제거한다.
