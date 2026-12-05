@@ -1,0 +1,20 @@
+{:qs/module 1
+ :id "texteditor"
+ :title "Text editor"
+ :version "0.1.0"
+ :api 1
+ :description "중앙 영역의 CodeMirror 기반 텍스트 에디터."
+
+ :config
+ {:properties
+  {:wrapping {:type :boolean :default true}
+   :line-numbers {:type :boolean :default true}}}
+
+ :contributes
+ {:view/containers
+  [{:region :main
+    :order 10
+    :items
+    [{:id "editor"
+      :type :view/texteditor
+      :order 10}]}]}}

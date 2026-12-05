@@ -49,6 +49,15 @@ author: deepseek
 - 서버: 정적 자산 서빙(`/assets/*`, `/`·`/s/*` 셸), `PUT /api/spaces/:name/page`, `GET .../overview`.
 - 클라이언트 스택 의존성 설치·기록, `just client`/`just dev` 파이프라인.
 
+## 이번 턴의 변경 (2026-12-06, 5차)
+
+- module/plugin 모델 구현: `plugin.edn` + `modules/*.edn` 로더·검증(`qs.modules`).
+- config resolver + provenance(`qs.workbench`): module → plugin → server.edn → space.edn → users.edn.
+- `/api/workbench?space=`가 workbench EDN 반환. `:diagnostics` 포함.
+- 첫 plugin `plugins/qs-workbench`와 module 5개(titlebar, bhs-overview, bhs-console, statusbar, texteditor) 추가.
+- `plugins/hello`를 plugin/module 모델로 이전.
+- 전송 포맷 EDN 확정.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

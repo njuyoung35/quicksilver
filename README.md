@@ -41,7 +41,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `client/` | Workbench client: React 19, CodeMirror 6, Radix UI, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server core: config, fs, spaces, http, pages, discovery, main |
-| `plugins/<name>/` | Feature plugins, each an independent DSH bundle |
+| `plugins/<name>/` | Plugins (DSH bundles); each composes `modules/*.edn` |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
 | `docs/` | Documentation, hosted as the `docs` space; `docs/_agent/` is agent-authored |
@@ -70,6 +70,7 @@ Pages are plain Markdown written atomically by the server.
 - `GET /api/spaces/:name/page?path=…`
 - `PUT /api/spaces/:name/page?path=…` (raw Markdown body)
 - `GET /api/spaces/:name/overview`
+- `GET /api/workbench?space=…` (assembled workbench EDN)
 - `GET /api/discovery`
 - `GET /spaces/:name` and `GET /spaces/:name/<page>` (HTML)
 

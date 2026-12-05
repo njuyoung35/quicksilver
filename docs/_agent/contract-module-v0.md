@@ -3,7 +3,7 @@ author: deepseek
 ---
 # Contract v0 — module, assembly, config, renderer
 
-> 상태: 계약 초안(승인 대기). 합의된 용어와 확정 사항을 구현 가능한 형태로 고정한다.
+> 상태: 계약 v0 (EDN 전송 확정, 로더·config·`/api/workbench` 구현 시작).
 
 ## 1. 용어
 
@@ -13,6 +13,7 @@ author: deepseek
 | **plugin** | DSH 번들 디렉터리. 설치·활성화 단위. `package.json` + `cordis.patch.yml` + `plugin.edn` + `modules/` |
 | **workbench** | 전체 UI. view container의 집합 |
 | **view container** | `:titlebar`, `:lhs`, `:ilhs`, `:rhs`, `:bhs`, `:statusbar`. `items` + `toolbar`를 갖는다 |
+| **main** | 중앙 편집 영역(`:main`). view container는 아니지만 module이 `:view/texteditor`를 기여하는 자리 |
 | **bhs** | 하단 패널/composite. 문서에서 "bhs(Dock)"로 병기 |
 
 ## 2. 레이아웃
@@ -85,7 +86,7 @@ plugins/qs-workbench/          # plugin
 | rhs | `:rhs/aux` |
 | bhs | `:bhs/tabs`, `:view/overview`, `:view/data`, `:view/console` |
 | statusbar | `:statusbar/space`, `:statusbar/save-state` |
-| editor | `:view/texteditor` |
+| main | `:view/texteditor` |
 | common | `:ui/button`, `:ui/icon-button`, `:ui/menu`, `:ui/dialog`, `:ui/tabs`, `:ui/tooltip`, `:ui/input` |
 | flow | `:palette/command`, `:picker/page`, `:notifications/list`, `:menu/context`, `:webview/embed` |
 
@@ -182,9 +183,18 @@ plugins/qs-workbench/          # plugin
 5. 현재 React workbench와 동등성 확인 → `client/` 교체
 6. React/Radix/Preact 의존성 제거, `first-picture` 태그
 
+## 구현 상태 (2026-12-06)
+
+- module/plugin 로더·검증: `server/qs/modules.cljs`
+- config resolver + provenance: `server/qs/workbench.cljs`
+- `/api/workbench` EDN 응답: 구현됨 (space 없으면 404)
+- 첫 module: `plugins/qs-workbench/modules/*.edn` (titlebar, bhs-overview, bhs-console, statusbar, texteditor)
+- `plugins/hello`도 plugin/module 모델로 이전
+- Lit 렌더러: 다음 단계
+
 ## 열린 질문
 
-1. EDN over wire(`edn-data`) vs JSON transport. (현 초안은 EDN)
+1. ~~EDN over wire vs JSON transport~~ → **EDN 확정**. 클라이언트는 `edn-data`로 파싱한다.
 2. user 레이어의 사용자 식별(현재 단일 사용자 가정).
 3. `:when` 확장 시점과 세션 데이터 노출 범위.
 4. module/plugin `:api` 버전 정책과 호환성 검사 위치.

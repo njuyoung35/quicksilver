@@ -32,6 +32,8 @@ async function dev(argv) {
   if (command === 'new') return newPlugin(rest)
   if (command === 'check') return check(rest)
   if (command === 'list') return listTemplates()
+  if (command === 'module') return moduleDev(rest)
+  if (command === 'plugin') return pluginDev(rest)
   console.error(`qs dev: unknown command "${command}"`)
   devHelp()
   process.exitCode = 1
@@ -42,7 +44,9 @@ function help() {
 
 usage:
   qs dev new <name> [--dir <dir>]   create a plugin from templates/plugin-host
-  qs dev check [dir]                validate a plugin package (default: .)
+  qs dev check [dir|file.edn]       validate a plugin or a module (default: .)
+  qs dev module check <file.edn>    validate one module
+  qs dev plugin check <dir>         validate a plugin directory
   qs dev list                       list plugin templates
 
   qd <command>                      alias for qs dev <command>
@@ -57,7 +61,9 @@ function devHelp() {
   console.log(`qs dev — developer commands
 
   new <name> [--dir <dir>]   create a plugin package from a template
-  check [dir]                validate package.json, cordis.patch.yml, plugin.edn
+  check [dir|file.edn]       validate a plugin directory or one module file
+  module check <file.edn>    validate one module
+  plugin check <dir>         validate one plugin directory
   list                       list available templates
 `)
 }
@@ -131,8 +137,25 @@ async function* walk(dir) {
   }
 }
 
+async function moduleDev(argv) {
+  const [command, ...rest] = argv
+  if (command === 'check') {
+    if (rest[0] === undefined) throw new Error('usage: qs dev module check <file.edn>')
+    return checkModuleFile(resolve(rest[0]))
+  }
+  console.log('qs dev module — module commands\n\n  check <file.edn>   validate one module')
+}
+
+async function pluginDev(argv) {
+  const [command, ...rest] = argv
+  if (command === 'check') return check(rest)
+  console.log('qs dev plugin — plugin commands\n\n  check <dir>   validate one plugin directory')
+}
+
 async function check(argv) {
-  const dir = resolve(argv[0] ?? '.')
+  const target = resolve(argv[0] ?? '.')
+  if (target.endsWith('.edn')) return checkModuleFile(target)
+  const dir = target
   const problems = []
   const notes = []
   const ok = (message) => notes.push(['ok', message])
@@ -175,21 +198,52 @@ async function check(argv) {
   } else {
     try {
       const manifest = await parseEdn(ednFile)
-      if (typeof manifest.id !== 'string' || manifest.id.length === 0) fail('plugin.edn에 :id가 없습니다')
-      if (!Number.isInteger(manifest.api)) warn('plugin.edn에 :api 정수가 없습니다')
-      if (typeof manifest.entry !== 'string') warn('plugin.edn에 :entry가 없습니다')
-      if (typeof manifest.source === 'string') {
-        const sourceFile = join(dir, manifest.source)
-        if (!existsSync(sourceFile)) {
-          fail(`:source 파일이 없습니다: ${manifest.source}`)
-        } else if (typeof manifest.entry === 'string') {
-          const source = await readFile(sourceFile, 'utf8')
-          if (!source.includes(`(ns ${manifest.entry}`)) {
-            warn(`:entry(${manifest.entry})와 소스의 ns 선언이 다릅니다`)
-          } else ok(`plugin.edn: ${manifest.id} → ${manifest.entry}`)
+      if (manifest.plugin) {
+        if (typeof manifest.id !== 'string' || manifest.id.length === 0) fail('plugin.edn에 :id가 없습니다')
+        const modules = Array.isArray(manifest.modules) ? manifest.modules : []
+        if (modules.length === 0) fail('plugin.edn에 :modules가 없습니다')
+        else ok(`plugin.edn: ${manifest.id} (${modules.length} modules)`)
+        for (const rel of modules) {
+          if (typeof rel !== 'string') { fail('module 경로가 문자열이 아닙니다'); continue }
+          const moduleFile = join(dir, rel)
+          if (!existsSync(moduleFile)) { fail(`module 파일이 없습니다: ${rel}`); continue }
+          try {
+            const mod = await parseEdn(moduleFile)
+            if (!mod.module) {
+              fail(`${rel}: :qs/module 1이 없습니다`)
+              continue
+            }
+            const moduleProblems = []
+            if (typeof mod.id !== 'string' || mod.id.length === 0) moduleProblems.push(':id')
+            if (typeof mod.title !== 'string' || mod.title.length === 0) moduleProblems.push(':title')
+            if (typeof mod.version !== 'string' || mod.version.length === 0) moduleProblems.push(':version')
+            if (!Number.isInteger(mod.api)) moduleProblems.push(':api')
+            if (moduleProblems.length > 0) fail(`${rel}: 필수 필드 없음 ${moduleProblems.join(', ')}`)
+            else ok(`${rel}: ${mod.id}`)
+            if (mod.host?.source && !existsSync(join(dir, mod.host.source))) {
+              fail(`${rel}: :host source 파일이 없습니다: ${mod.host.source}`)
+            }
+          } catch (error) {
+            fail(`${rel}: EDN 파싱 실패: ${error.message}`)
+          }
         }
       } else {
-        warn('plugin.edn에 :source가 없습니다')
+        if (typeof manifest.id !== 'string' || manifest.id.length === 0) fail('plugin.edn에 :id가 없습니다')
+        if (!Number.isInteger(manifest.api)) warn('plugin.edn에 :api 정수가 없습니다')
+        if (typeof manifest.entry !== 'string') warn('plugin.edn에 :entry가 없습니다')
+        if (typeof manifest.source === 'string') {
+          const sourceFile = join(dir, manifest.source)
+          if (!existsSync(sourceFile)) {
+            fail(`:source 파일이 없습니다: ${manifest.source}`)
+          } else if (typeof manifest.entry === 'string') {
+            const source = await readFile(sourceFile, 'utf8')
+            if (!source.includes(`(ns ${manifest.entry}`)) {
+              warn(`:entry(${manifest.entry})와 소스의 ns 선언이 다릅니다`)
+            } else ok(`plugin.edn: ${manifest.id} → ${manifest.entry}`)
+          }
+        } else {
+          warn('plugin.edn에 :source가 없습니다')
+        }
       }
       const requires = Array.isArray(manifest.requires) ? manifest.requires : []
       for (const requirement of requires) {
@@ -209,11 +263,52 @@ async function check(argv) {
   return report(problems, notes)
 }
 
+async function checkModuleFile(file) {
+  const problems = []
+  const notes = []
+  const ok = (message) => notes.push(['ok', message])
+  const fail = (message) => problems.push(['error', message])
+  try {
+    const mod = await parseEdn(file)
+    if (mod.plugin) {
+      fail('plugin.edn은 디렉터리 검사로 확인하세요: qs dev check <dir>')
+    } else if (!mod.module) {
+      fail(':qs/module 1이 없습니다 (module 파일이 아닙니다)')
+    } else {
+      const missing = []
+      if (typeof mod.id !== 'string' || mod.id.length === 0) missing.push(':id')
+      if (typeof mod.title !== 'string' || mod.title.length === 0) missing.push(':title')
+      if (typeof mod.version !== 'string' || mod.version.length === 0) missing.push(':version')
+      if (!Number.isInteger(mod.api)) missing.push(':api')
+      if (missing.length > 0) fail(`필수 필드 없음: ${missing.join(', ')}`)
+      else ok(`module: ${mod.id}@${mod.version} (api ${mod.api})`)
+      if (mod.host?.source && !existsSync(resolve(dirname(file), mod.host.source))) {
+        fail(`:host source 파일이 없습니다: ${mod.host.source}`)
+      }
+    }
+  } catch (error) {
+    fail(`EDN 파싱 실패: ${error.message}`)
+  }
+  return report(problems, notes)
+}
+
 async function parseEdn(file) {
   const { loadString } = await import('nbb')
   const text = await readFile(file, 'utf8')
   const json = await loadString(
-    `(js/JSON.stringify (clj->js (select-keys (clojure.edn/read-string ${JSON.stringify(text)}) [:id :title :version :api :entry :source :requires])))`,
+    `(let [m (clojure.edn/read-string ${JSON.stringify(text)})]
+       (js/JSON.stringify
+        (clj->js {:id (:id m)
+                  :title (:title m)
+                  :version (:version m)
+                  :api (:api m)
+                  :entry (:entry m)
+                  :source (:source m)
+                  :requires (:requires m)
+                  :modules (:modules m)
+                  :host (:host m)
+                  :module (contains? m :qs/module)
+                  :plugin (contains? m :qs/plugin)})))`,
   )
   return JSON.parse(json)
 }

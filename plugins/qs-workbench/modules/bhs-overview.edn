@@ -1,0 +1,16 @@
+{:qs/module 1
+ :id "bhs-overview"
+ :title "Overview"
+ :version "0.1.0"
+ :api 1
+ :description "bhs(Dock)의 Overview 탭."
+
+ :contributes
+ {:view/containers
+  [{:region :bhs
+    :order 10
+    :items
+    [{:id "overview"
+      :type :view/overview
+      :title "Overview"
+      :order 10}]}]}}

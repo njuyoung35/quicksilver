@@ -4,9 +4,11 @@
             [qs.discovery :as discovery]
             [qs.fs :as fs]
             [qs.http :as http]
+            [qs.modules :as modules]
             [qs.pages :as pages]
             [qs.spaces :as spaces]
             [qs.static :as static]
+            [qs.workbench :as workbench]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 
@@ -73,6 +75,18 @@
                                (if (spaces/write-page! cfg name rel body)
                                  (http/json {:ok true :space name :path rel})
                                  (http/json-error 400 "cannot write page")))))))))]
+
+   ["GET" "/api/workbench"
+    (fn [req _params]
+      (let [space (or (http/query req "space") "docs")]
+        (if-not (spaces/find-space cfg space)
+          (http/json-error 404 (str "unknown space: " space))
+          (let [plugins (modules/load-all (:plugins-dir cfg))
+                valid (modules/valid-modules plugins)]
+            {:status 200
+             :headers {"content-type" "application/edn; charset=utf-8"}
+             :body (pr-str (assoc (workbench/assemble valid cfg space)
+                                  :diagnostics (vec (modules/diagnostics plugins))))}))))]
 
    ["GET" "/api/spaces/:name/overview"
     (fn [_req {:keys [name]}]

@@ -1,0 +1,9 @@
+{:qs/plugin 1
+ :id "qs-workbench"
+ :title "Quicksilver workbench"
+ :version "0.1.0"
+ :modules ["modules/titlebar.edn"
+           "modules/bhs-overview.edn"
+           "modules/bhs-console.edn"
+           "modules/statusbar.edn"
+           "modules/texteditor.edn"]}

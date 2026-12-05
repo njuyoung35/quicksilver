@@ -1,0 +1,21 @@
+{
+  "name": "@qs/workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Workbench modules: titlebar, bhs tabs, statusbar, text editor.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "plugin.edn",
+    "modules"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

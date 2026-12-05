@@ -70,6 +70,13 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 
 `search/indexes/<space-uuid>/fulltext-v4/` 아래에 세그먼트 파일들을 둔다. SilverBullet의 레이아웃을 참고하되, 계약(파일명·meta/version)은 인덱서를 구현할 때 확정한다.
 
+## module 조립
+
+- `plugins/<name>/plugin.edn`의 `:modules` 목록을 읽어 각 module(`modules/*.edn`)을 로드·검증한다.
+- `GET /api/workbench?space=…`가 module 기여와 config 레이어(module 기본값 → plugin → server.edn → space.edn → users.edn)를 조립해 **workbench EDN**을 반환한다.
+- 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
+- 깨진 module은 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
+
 ## 확장
 
 기능은 독립 DSH 번들(`plugins/<name>/`)이다. qs는 발견·설치·활성화를 중계하고, 확장 선언은 `plugin.edn`에 둔다. VS Code API의 세 기둥을 차용한다([Extension](extension.md)).

@@ -46,6 +46,18 @@ just dev                    # http://127.0.0.1:18081/
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.
 - `monospace/`는 ACE 구조(`+`, `atlas`, `calendar`, `effort`, `x`) 실험 space다.
 
+## Plugins과 modules
+
+- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 modules 목록·기본 config·host를 담는다.
+- **module** = `modules/<name>.edn` 단일 파일. `:view/containers`로 UI를 기여한다.
+- 서버는 `/api/workbench?space=<name>`에서 module을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
+- config 파일: `<root>/server.edn`, `<space>/space.edn`, `<root>/users.edn` (기기/실행 레이어는 클라이언트).
+- 진단은 응답의 `:diagnostics`에 담긴다(깨진 module이 서버를 죽이지 않는다).
+
+```sh
+curl 'http://127.0.0.1:18081/api/workbench?space=docs'
+```
+
 ## Workbench 클라이언트
 
 - `client/` — React 19 + CodeMirror 6 + Radix UI. 스타일은 daisyUI 5 + Tailwind 4.
@@ -106,4 +118,5 @@ just qd check plugins/hello
 - `curl http://127.0.0.1:18081/api/spaces/docs/pages`
 - `curl 'http://127.0.0.1:18081/api/spaces/docs/page?path=adr.md'`
 - `curl 'http://127.0.0.1:18081/api/spaces/docs/overview'`
+- `curl 'http://127.0.0.1:18081/api/workbench?space=docs'`
 - `curl -X PUT --data-binary @page.md 'http://127.0.0.1:18081/api/spaces/notes/page?path=new.md'`
