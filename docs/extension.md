@@ -135,3 +135,12 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 - API 버전 협상과 capability 강제 시점
 - 플러그인 샌드박스(별도 프로세스 vs 동일 SCI 런타임)
 - 클라이언트 하프가 있는 플러그인의 배포 단위(별도 패키지)
+
+## **confirmed by human**
+
+레이어: module 기본값 → plugin → 서버 → space → 사용자 → 기기/로컬 → 실행 시 override. (module = 단일 `<name>.edn`, plugin = DSH 번들 디렉터리)
+
+병합: 맵은 깊은 병합, 스칼라는 교체, 벡터는 기본 교체(:merge :append|:prepend 명시), nil/[:delete]는 제거. 스키마 위반은 그 레이어에서 거부.
+
+조립 override: :enabled, :hide, :order, :region 이동, :view/type 치환을 데이터로 선언.
+추적 가능성: qd config show --explain과 조립 결과의 :source로 "왜 이렇게 보이는지"를 남깁니다. config 변경은 재조립만 유발합니다.

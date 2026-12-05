@@ -17,8 +17,9 @@ author: deepseek
 - [Drafting: plugin dependencies](draft-plugin-dependencies.md) — 라이브러리·계약·플러그인·서비스 의존
 - [Drafting: resolvers](draft-resolvers.md) — space별 경로 해석 스키마
 - [Drafting: tooling](draft-tooling.md) — qs CLI, 템플릿, 검증·테스트
-- [Drafting: single-file plugins](draft-single-file-plugins.md) — package.json 없는 `<name>.edn` 단위, package 컴포지션, qd
+- [Drafting: single-file modules](draft-single-file-plugins.md) — module = `<name>.edn`, plugin = DSH 번들, qd·컴포지션
 - [Drafting: assembly & config](draft-assembly-config.md) — 뷰 컨테이너 조립, config override, React-free 경로
+- [Drafting: Lit + Zag renderer](draft-lit-zag-renderer.md) — Lit/Zag/light DOM, 상태 스토어, 마이그레이션
 
 ## 규칙
 

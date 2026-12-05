@@ -53,3 +53,25 @@ author: deepseek
 
 - 라이트/다크, 시스템 설정 추종.
 - 렌더링은 호스트 테마 토큰을 따르고, 하드코딩 색을 피한다(문서 렌더러는 예외적으로 자체 스타일).
+
+## **confirmed by human**
+
+- workbench: refers to the overall qs UI components (they are view container): title bar, lhs (activity bar), ilhs (inner lhs; primary side bar in vscode), rhs (secondary side bar in vscode), bhs (panel in vscode, consist of 'composite', workbench in SB), status bar
+  - each view container expose it's own programmatic(?)/declarative api
+  - view container's declarative elements: item, toolbar
+- common ui elements
+  - command palette
+  - picker
+  - notifications
+  - webview
+  - context menus
+  
+- programmatic language features (communicates with LSP!)
+  - hover information (`Hover API`)
+
+- [ ] context menu (`-ize`): bold / italic / code / highlight / wiki-link / link / comment
+- [ ] line actions: turn into heading/bullet/numbered/task, upload file, add comment (context-aware)
+
+흐름: 기여 수집 → 스키마/참조 검증 → config 해석 → workbench EDN 조립 → 클라이언트 렌더러가 :type을 내장 컴포넌트에 매핑.
+
+순서/충돌은 :order → :priority → :id로 결정적입니다. 미지의 :type은 placeholder + 경고.
