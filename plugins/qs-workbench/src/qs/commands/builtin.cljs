@@ -64,7 +64,7 @@
 (defn- switch-space [ctx args]
   (check! ctx)
   (let [cfg (:cfg ctx)
-        space (or (:space args) (get-in ctx [:client :space]) "docs")]
+        space (or (:space args) (get-in ctx [:client :space]) (spaces/default-space cfg))]
     (if-not (spaces/find-space cfg space)
       {:ok false :error (str "unknown space: " space)}
       (let [payload (do (check! ctx) (workbench/payload cfg space))

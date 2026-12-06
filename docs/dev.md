@@ -40,7 +40,7 @@ just dev                    # http://127.0.0.1:18081/
 
 ## Space 매니페스트
 
-- `spaces.edn`이 워크스페이스 space를 선언한다. 현재 `docs`와 `monospace`.
+- `spaces.edn`이 워크스페이스 space를 선언한다. 현재 `docs`와 `monospace`, 기본 오픈 space는 `monospace`(`:default`).
 - 경로는 매니페스트 파일 기준 상대 경로이며, 부팅 시 `spaces.json`에 절대 경로로 등록·갱신된다.
 - 브라우저: `/spaces/docs`, `/spaces/monospace`; API: `/api/spaces`, `/api/spaces/:name/pages`.
 - `docs/_agent/`는 에이전트가 작성한 작업 문서를 격리하는 곳이다.

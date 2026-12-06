@@ -53,6 +53,9 @@ try {
   const toggle = await post('view:toggle-left-sidebar')
   check('view toggle command', toggle.ok === true && (toggle.effects ?? []).some((effect) => effect.effect === 'view/toggle' && effect.target === 'left'))
 
+  const catalog = await (await fetch(`${base}/api/spaces`)).json()
+  check('default space', catalog.default === 'monospace')
+
   const mobile = workbench.devices?.mobile
   check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '100%' && mobile?.['hide-containers']?.includes('bhs') === true)
 

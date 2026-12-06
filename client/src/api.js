@@ -14,7 +14,7 @@ async function request (url, options) {
 
 export async function listSpaces () {
   const data = await (await request('/api/spaces')).json()
-  return data.spaces ?? []
+  return { spaces: data.spaces ?? [], default: data.default ?? null }
 }
 
 /** Executes a server-registered command and returns its effects. */

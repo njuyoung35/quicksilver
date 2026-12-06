@@ -66,7 +66,8 @@
 
    ["GET" "/api/spaces"
     (fn [_req _params]
-      (http/json {:spaces (spaces/list-spaces cfg)}))]
+      (http/json {:spaces (spaces/list-spaces cfg)
+                      :default (spaces/default-space cfg)}))]
 
    ["GET" "/api/spaces/:name/pages"
     (fn [_req {:keys [name]}]
@@ -102,7 +103,7 @@
 
    ["GET" "/api/workbench"
     (fn [req _params]
-      (let [space (or (http/query req "space") "docs")]
+      (let [space (or (http/query req "space") (spaces/default-space cfg))]
         (if-not (spaces/find-space cfg space)
           (http/json-error 404 (str "unknown space: " space))
           {:status 200

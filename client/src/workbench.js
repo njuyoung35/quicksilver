@@ -251,11 +251,12 @@ export class QsWorkbench extends LitElement {
 
   async bootstrap () {
     try {
-      const spaces = await api.listSpaces()
+      const catalog = await api.listSpaces()
+      const spaces = catalog.spaces
       this.store.update({ spaces, loading: true })
       const route = parseRoute(window.location.pathname)
       const requested = route?.space && spaces.some((entry) => entry.name === route.space) ? route.space : null
-      const name = requested ?? spaces.find((entry) => entry.name === 'docs')?.name ?? spaces[0]?.name
+      const name = requested ?? catalog.default ?? spaces.find((entry) => entry.name === 'docs')?.name ?? spaces[0]?.name
       if (!name) {
         this.store.update({ loading: false })
         return

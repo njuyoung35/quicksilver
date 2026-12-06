@@ -68,6 +68,18 @@
             (fs/write-json! file {:version 1 :spaces updated})))))
     (load cfg)))
 
+(defn default-space
+  "The manifest default space, falling back to the first registered space."
+  [cfg]
+  (let [manifest (when-let [file (:spaces-file cfg)]
+                   (when (node-fs/existsSync file)
+                     (try (fs/read-edn file) (catch :default _ nil))))
+        spaces (load cfg)
+        configured (:default manifest)]
+    (or (when configured
+          (some (fn [space] (when (= configured (:name space)) (:name space))) spaces))
+        (:name (first spaces)) "docs")))
+
 (defn find-space [cfg name]
   (first (filter (fn [space] (= name (:name space))) (load cfg))))
 
