@@ -8,3 +8,6 @@ client/dist/
 
 # space-local object model / entry log
 .qs/
+
+# personal vault / test space (not version-controlled)
+monospace/
