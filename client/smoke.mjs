@@ -79,6 +79,11 @@ const workbench = {
   provenance: { config: {} },
   views: {},
   commands,
+  'command-namespaces': [
+    { name: 'editor', count: 1 }, { name: 'file', count: 5 }, { name: 'navigation', count: 2 },
+    { name: 'palette', count: 1 }, { name: 'picker', count: 1 }, { name: 'view', count: 4 },
+    { name: 'explorer', count: 0 }, { name: 'developer', count: 2 },
+  ],
   'input-prefixes': [{
     id: 'command-namespaces', prefix: '/', mode: 'namespace', source: 'command-namespaces',
     placeholder: 'Find a command namespace', commit: '{namespace}: ', hint: 'Enter inserts a namespace',
@@ -171,6 +176,15 @@ const pagePatch = {
   pages: ['index.md', 'adr.md', 'Library/Objects.md', 'config.md'],
   folders: ['empty', 'Library'],
   special: { library: 'Library', config: 'config.md', 'object-model': 'Library/Objects.md' },
+  tree: [
+    { type: 'folder', name: 'empty', path: 'empty', children: [], empty: true },
+    { type: 'folder', name: 'Library', path: 'Library', children: [
+      { type: 'page', name: 'Objects.md', path: 'Library/Objects.md' },
+    ], empty: false },
+    { type: 'page', name: 'adr.md', path: 'adr.md' },
+    { type: 'page', name: 'config.md', path: 'config.md' },
+    { type: 'page', name: 'index.md', path: 'index.md' },
+  ],
   overview: { space: 'docs', pages: 2, tasks: { open: 1, done: 0 }, links: 0, tags: [] },
   currentPath: 'index.md',
   pageMeta: { path: 'index.md', frontmatter: { author: 'deepseek' } },

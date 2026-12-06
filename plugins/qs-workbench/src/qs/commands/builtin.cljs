@@ -86,6 +86,7 @@
                               "workbench" payload
                               "pages" pages
                               "folders" (or (:folders tree) [])
+                              "tree" (or (:tree tree) [])
                               "special" (spaces/special-paths)
                               "overview" (spaces/overview cfg space)
                               "error" nil

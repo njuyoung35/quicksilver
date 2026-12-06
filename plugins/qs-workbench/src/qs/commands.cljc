@@ -41,6 +41,19 @@
                   (str (:category command) "/" (:title command) "/" (:id command))))
        vec))
 
+(defn command-namespace [id]
+  (first (str/split (str id) #"[/:]" 2)))
+
+(defn namespaces
+  "Command namespaces and counts for palette prefix completion."
+  []
+  (->> (all)
+       (map (fn [command] (command-namespace (:id command))))
+       frequencies
+       (map (fn [[name count]] {:name name :count count}))
+       (sort-by :name)
+       vec))
+
 (defn metadata
   "Serializable command descriptors (no handlers)."
   []

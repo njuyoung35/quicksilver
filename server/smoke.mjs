@@ -55,6 +55,7 @@ try {
   check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save') && commandIds.includes('view:toggle-left-sidebar') && commandIds.includes('developer:toggle-devtools') && commandIds.includes('developer:open-browser-devtools'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   check('input prefix module', (workbench['input-prefixes'] ?? []).some((prefix) => prefix.prefix === '/' && prefix.mode === 'namespace'))
+  check('command namespaces payload', (workbench['command-namespaces'] ?? []).some((entry) => entry.name === 'file' && entry.count >= 5))
   check('object command catalog', ['objects/open-inbox', 'objects/capture', 'objects/refresh', 'objects/open-model', 'objects/open-config'].every((id) => commandIds.includes(id)))
   check('object inbox view', Boolean(workbench.views?.['objects-inbox']) && (workbench.containers?.overlay?.items ?? []).some((item) => item.id === 'objects-inbox'))
   check('object titlebar button', (workbench.containers?.titlebar?.toolbar ?? []).some((item) => item.id === 'objects-time-button'))

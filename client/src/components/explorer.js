@@ -1,6 +1,5 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
-import { buildTree } from '../util.js'
 import { icon } from '../icons.js'
 
 const PAGE_RE = /\.(md|markdown)$/i
@@ -59,7 +58,7 @@ export class QsExplorer extends QSElement {
   }
 
   nodes () {
-    return buildTree(this.store?.state?.pages ?? [], this.store?.state?.folders ?? [])
+    return this.store?.state?.tree ?? []
   }
 
   allNodes (nodes = this.nodes()) {

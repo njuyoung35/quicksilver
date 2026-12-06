@@ -47,6 +47,7 @@
     {"space" space
      "pages" (or pages [])
      "folders" (or folders [])
+     "tree" (or (:tree (spaces/tree cfg space)) [])
      "special" (spaces/special-paths)
      "overview" (spaces/overview cfg space)}))
 

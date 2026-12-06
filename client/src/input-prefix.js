@@ -36,6 +36,19 @@ export function namespaceSuggestions (commands, fragment = '') {
     })
 }
 
+export function filterNamespaceEntries (entries, fragment = '') {
+  const needle = normalizeFragment(fragment)
+  return (Array.isArray(entries) ? entries : [])
+    .map((entry) => typeof entry === 'string' ? { name: entry, count: 0 } : entry)
+    .map((entry) => ({ name: entry.name, count: entry.count ?? 0 }))
+    .filter((entry) => !needle || normalizeFragment(entry.name).includes(needle))
+    .sort((a, b) => {
+      const startA = normalizeFragment(a.name).startsWith(needle) ? 0 : 1
+      const startB = normalizeFragment(b.name).startsWith(needle) ? 0 : 1
+      return startA - startB || a.name.localeCompare(b.name)
+    })
+}
+
 export function namespaceFilter (value) {
   const text = String(value ?? '').trim()
   const match = /^([A-Za-z0-9_.-]+):\s*(.*)$/.exec(text)

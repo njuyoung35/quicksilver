@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
-import { InputPrefixController, commandNamespace, namespaceFilter, namespaceSuggestions } from '../input-prefix.js'
+import { InputPrefixController, commandNamespace, filterNamespaceEntries, namespaceFilter, namespaceSuggestions } from '../input-prefix.js'
 import { evaluateWhen } from '../when.js'
 
 function emitCommand (element, command) {
@@ -47,10 +47,16 @@ export class QsCommandPalette extends QSElement {
     return this.prefixController.parse(this._query)
   }
 
+  get commandNamespaces () {
+    return this.store?.state?.workbench?.['command-namespaces'] ?? []
+  }
+
   get namespaces () {
     const parsed = this.parsePrefix()
     if (parsed.mode !== 'namespace') return []
-    return namespaceSuggestions(this.commands, parsed.query)
+    return this.commandNamespaces.length > 0
+      ? filterNamespaceEntries(this.commandNamespaces, parsed.query)
+      : namespaceSuggestions(this.commands, parsed.query)
   }
 
   get namespaceQuery () {

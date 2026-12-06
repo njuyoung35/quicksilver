@@ -142,14 +142,51 @@
    :config "config.md"
    :object-model "Library/Objects.md"})
 
+(defn- folder-empty? [page-set prefix]
+  (not-any? (fn [path] (or (= path prefix) (str/starts-with? path (str prefix "/")))) page-set))
+
+(defn- tree-level [page-set pages folders prefix]
+  (let [base (if (seq prefix) (str prefix "/") "")
+        folders-here (->> folders
+                          (keep (fn [path]
+                                  (when (str/starts-with? path base)
+                                    (let [rest (subs path (count base))]
+                                      (when (and (seq rest) (not (str/includes? rest "/")))
+                                        rest)))))
+                          distinct
+                          sort)
+        pages-here (->> pages
+                        (keep (fn [path]
+                                (let [index (str/last-index-of path "/")
+                                      parent (if index (subs path 0 index) "")]
+                                  (when (= parent prefix)
+                                    (subs path (count base))))))
+                        sort)
+        folder-nodes (for [name folders-here
+                           :let [path (str base name)]]
+                       {:type "folder"
+                        :name name
+                        :path path
+                        :children (tree-level page-set pages folders path)
+                        :empty (folder-empty? page-set path)})
+        page-nodes (for [name pages-here]
+                     {:type "page" :name name :path (str base name)})]
+    (vec (concat folder-nodes page-nodes))))
+
 (defn tree
-  "Pages plus all directories (empty ones included), for the explorer."
+  "Pages plus all directories (empty ones included), for the explorer.
+
+  The nested `:tree` is the server-owned representation consumed by clients;
+  `:pages` and `:folders` remain for compatibility/other consumers."
   [cfg name]
   (when-let [page-list (pages cfg name)]
-    {:space name
-     :special (special-paths)
-     :folders (or (folders cfg name) [])
-     :pages page-list}))
+    (let [folder-list (or (folders cfg name) [])]
+      {:space name
+       :special (special-paths)
+       :folders folder-list
+       :pages page-list
+       :tree (tree-level (set page-list) page-list folder-list "")})))
+
 
 (defn pages
   "Relative Markdown page paths in a space, sorted."
