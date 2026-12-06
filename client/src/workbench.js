@@ -6,7 +6,7 @@ import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
 import { evaluateWhen } from './when.js'
 import { icon } from './icons.js'
-import { resolveFields, missingFields, formFields, normalizeArgs } from './command-args.js'
+import { resolveFields, missingFields, formFields, normalizeArgs, parentDir, basename } from './command-args.js'
 
 function px (value, fallback) {
   const number = Number(value)
@@ -280,10 +280,86 @@ export class QsWorkbench extends LitElement {
         this.store.update({ loading: false })
         return
       }
-      await this.executeCommand('navigation/switch-space', { space: name, path: route?.path || undefined }, { push: false })
+      const result = await this.executeCommand('navigation/switch-space', { space: name, path: route?.path || undefined }, { push: false })
+      if (result?.ok === false && route?.path) {
+        const fallback = await this.executeCommand('navigation/switch-space', { space: name }, { push: false })
+        if (fallback?.ok !== false) {
+          this.showPageRecovery({ space: name, path: route.path, message: result.error })
+        }
+      }
     } catch (error) {
       this.fail(error)
     }
+  }
+
+  showPageRecovery ({ space, path, message }) {
+    if (!path) return
+    this.store.update({
+      recovery: {
+        kind: 'page-not-found',
+        space: space ?? this.store.state.space ?? '',
+        path,
+        message: message ?? `page not found: ${space ?? this.store.state.space}/${path}`,
+      },
+      error: null,
+    })
+  }
+
+  clearRecovery () {
+    if (this.store.state.recovery) this.store.update({ recovery: null })
+  }
+
+  async recoveryAction (action) {
+    const recovery = this.store.state.recovery
+    if (!recovery) return
+    if (action === 'space') {
+      const result = await this.executeCommand('navigation/switch-space', { space: recovery.space }, { push: false })
+      if (result?.ok !== false) this.clearRecovery()
+      return
+    }
+    if (action === 'picker') {
+      void this.executeCommand('picker/open')
+      return
+    }
+    if (action === 'retry') {
+      await this.executeCommand('navigation/open-page', { path: recovery.path }, { push: false })
+      return
+    }
+    if (action === 'create') {
+      await this.invokeCommand('file:new-file', {
+        space: recovery.space,
+        parent: parentDir(recovery.path),
+        name: basename(recovery.path),
+      }, { source: 'recovery' })
+      return
+    }
+    if (action === 'dismiss') this.clearRecovery()
+  }
+
+  recoveryView () {
+    const recovery = this.store.state.recovery
+    if (!recovery) return nothing
+    const parent = parentDir(recovery.path)
+    return html`
+      <section class="qs-recovery">
+        <div class="qs-recovery-card">
+          <div class="qs-recovery-icon">${icon('alert-triangle', { size: 24 })}</div>
+          <p class="qs-recovery-kicker">Recovery</p>
+          <h1>Page not found</h1>
+          <p class="qs-recovery-path"><code>${recovery.space}/${recovery.path}</code></p>
+          <p class="qs-recovery-message">${recovery.message}</p>
+          <p class="qs-recovery-hint">The URL points to a page that no longer exists. Choose another page, return to the space, or create the missing file.</p>
+          <div class="qs-recovery-actions">
+            <button type="button" data-command="navigation/switch-space" @click=${() => this.recoveryAction('space')}>${icon('home', { size: 14 })} Go to space</button>
+            <button type="button" data-command="picker/open" @click=${() => this.recoveryAction('picker')}>${icon('search', { size: 14 })} Choose page</button>
+            <button type="button" data-command="navigation/open-page" @click=${() => this.recoveryAction('retry')}>${icon('refresh', { size: 14 })} Retry</button>
+            <button type="button" class="is-primary" data-command="file:new-file" @click=${() => this.recoveryAction('create')}>${icon('file-plus', { size: 14 })} Create page</button>
+            <button type="button" class="is-quiet" @click=${() => this.recoveryAction('dismiss')}>Dismiss</button>
+          </div>
+          ${parent ? html`<p class="qs-recovery-parent">Parent folder: <code>${parent || 'space root'}</code></p>` : nothing}
+        </div>
+      </section>
+    `
   }
 
   fail (error) {
@@ -292,15 +368,19 @@ export class QsWorkbench extends LitElement {
     this.store.log(message, 'error')
   }
 
-  routeFromLocation () {
+  async routeFromLocation () {
     const route = parseRoute(window.location.pathname)
     if (!route) return
     if (route.space !== this.store.state.space) {
-      void this.executeCommand('navigation/switch-space', { space: route.space, path: route.path || undefined }, { push: false })
+      const result = await this.executeCommand('navigation/switch-space', { space: route.space, path: route.path || undefined }, { push: false })
+      if (result?.ok === false && route.path) {
+        const fallback = await this.executeCommand('navigation/switch-space', { space: route.space }, { push: false })
+        if (fallback?.ok !== false) this.showPageRecovery({ space: route.space, path: route.path, message: result.error })
+      }
     } else if (route.path) {
-      void this.executeCommand('navigation/open-page', { path: route.path }, { push: false })
+      await this.executeCommand('navigation/open-page', { path: route.path }, { push: false })
     } else {
-      void this.executeCommand('navigation/switch-space', { space: route.space }, { push: false })
+      await this.executeCommand('navigation/switch-space', { space: route.space }, { push: false })
     }
   }
 
@@ -893,9 +973,14 @@ export class QsWorkbench extends LitElement {
         return result
       }
       if (result?.ok === false) {
-        this.fail(new Error(result.error ?? `command failed: ${id}`))
+        const message = result.error ?? `command failed: ${id}`
+        this.fail(new Error(message))
+        if (id === 'navigation/open-page' && args?.path) {
+          this.showPageRecovery({ space: state.space, path: args.path, message })
+        }
         return result
       }
+      if (id === 'navigation/open-page' || id === 'navigation/switch-space') this.clearRecovery()
       this.applyEffects(result?.effects ?? [])
       return result
     } catch (error) {
@@ -923,6 +1008,7 @@ export class QsWorkbench extends LitElement {
             this.closeDrawers()
           }
           if (patch.workbench) this.buildShortcuts()
+          if (patch.currentPath) this.clearRecovery()
           break
         }
         case 'overlay/open':
@@ -1188,7 +1274,7 @@ export class QsWorkbench extends LitElement {
         </header>
         <div class="qs-body">
           ${drawerEl}
-          <main class="qs-main">${containerEl(main)}</main>
+          <main class="qs-main">${state.recovery ? this.recoveryView() : containerEl(main)}</main>
           ${!mobile && state.rightSidebarOpen && rhs && !hidden.has('rhs')
             ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>`
             : nothing}

@@ -273,3 +273,20 @@ qs-texteditor { display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-wi
 .qs-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--color-base-300); }
 .qs-form-actions button { border: 1px solid var(--color-base-300); border-radius: var(--radius-field, 6px); background: transparent; color: inherit; padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .qs-form-actions .qs-form-submit { background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); }
+
+/* Recovery surface for missing pages and stale URLs. */
+.qs-recovery { flex: 1; width: 100%; height: 100%; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 24px; }
+.qs-recovery-card { width: min(620px, 100%); padding: 26px; border: 1px solid var(--color-base-300); border-radius: var(--radius-box, 12px); background: var(--color-base-100); box-shadow: 0 24px 70px rgb(0 0 0 / 0.16); }
+.qs-recovery-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in oklab, var(--color-warning) 16%, transparent); color: var(--color-warning); margin-bottom: 14px; }
+.qs-recovery-kicker { margin: 0 0 4px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.45; }
+.qs-recovery h1 { margin: 0; font-size: 22px; font-weight: 650; }
+.qs-recovery-path { margin: 12px 0 6px; color: var(--color-primary); }
+.qs-recovery-path code, .qs-recovery-parent code { font-family: var(--font-mono, monospace); font-size: 12px; }
+.qs-recovery-message { margin: 0; font-size: 13px; opacity: 0.75; }
+.qs-recovery-hint { margin: 10px 0 20px; font-size: 12px; line-height: 1.6; opacity: 0.55; }
+.qs-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.qs-recovery-actions button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--color-base-300); border-radius: var(--radius-field, 6px); background: transparent; color: inherit; padding: 7px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.qs-recovery-actions button:hover { background: var(--color-base-200); }
+.qs-recovery-actions button.is-primary { background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); }
+.qs-recovery-actions button.is-quiet { border-color: transparent; opacity: 0.6; }
+.qs-recovery-parent { margin: 16px 0 0; font-size: 11px; opacity: 0.5; }

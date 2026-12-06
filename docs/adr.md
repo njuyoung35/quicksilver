@@ -135,6 +135,12 @@ author: deepseek
 
 **근거.** 파일 동작은 explorer 없이도 command palette/다른 surface에서 실행할 수 있어야 하며, UI별로 form/inline을 다르게 제공하되 command contract는 하나로 유지해야 한다.
 
+## ADR-0019 — page recovery surface
+
+**결정.** URL이 없는 페이지를 가리키면 space shell을 fallback load한 뒤 main editor 대신 recovery surface를 표시한다. recovery는 `space`, `path`, `message`를 보존하고 Go to space / Choose page / Retry / Create page / Dismiss command actions를 제공한다. `file:new-file`로 missing path를 직접 생성할 수 있다.
+
+**근거.** explorer와 topbar를 유지한 채 복구 선택지를 제공해야 하며, 단순 error banner만으로는 stale URL에서 빠져나오기 어렵다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

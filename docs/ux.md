@@ -64,6 +64,13 @@ author: deepseek
 - `Esc`: namespace mode에서는 prefix를 지우고, 일반 mode에서는 palette를 닫는다.
 - prefix 정의는 module이 소유하므로 이후 `@`, `^` 같은 prefix를 추가할 수 있다.
 
+## Recovery
+
+- URL이 존재하지 않는 페이지를 가리키면 공간 shell을 먼저 복구 로드하고 main 영역에 recovery 화면을 띄운다.
+- 표시: missing path, error message, parent folder.
+- 액션: Go to space, Choose page, Retry, Create page, Dismiss.
+- explorer/topbar/statusbar는 유지되므로 다른 페이지로 이동하거나 space를 바꿀 수 있다.
+
 ## Command forms
 
 - `file:new-file`, `file:new-folder`, `file:rename`, `file:delete`, `file:move`는 필요한 인자를 가진다.

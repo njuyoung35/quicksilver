@@ -49,6 +49,7 @@ export class QsStore extends EventTarget {
       contextMenu: null,
       commandForm: null,
       devtools: null,
+      recovery: null,
       layoutOverrides: readLayoutOverrides(),
       environment: detectEnvironment(),
       loading: false,

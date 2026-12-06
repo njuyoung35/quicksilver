@@ -206,6 +206,7 @@ function commandResponse (id, args, context = {}) {
     case 'developer:open-browser-devtools':
       return { ok: true, id, effects: [{ effect: 'developer/open-browser-devtools' }] }
     case 'navigation/open-page': {
+      if (args?.path === 'missing.md') return { ok: false, id, error: 'page not found: docs/missing.md' }
       const next = args?.path ?? 'index.md'
       return { ok: true, id, effects: [
         { effect: 'store/patch', value: { ...pagePatch, currentPath: next, text: `# ${next}\n`, savedText: `# ${next}\n`, overlay: null } },
@@ -351,6 +352,16 @@ const editorCommands = [...root?.querySelectorAll('.qs-overlay-item') ?? []].map
 paletteInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
 await new Promise((resolve) => setTimeout(resolve, 200))
 
+// Missing page recovery surface.
+root.store.setText(root.store.state.savedText)
+await root.executeCommand('navigation/open-page', { path: 'missing.md' })
+await new Promise((resolve) => setTimeout(resolve, 250))
+const recovery = root?.querySelector('.qs-recovery')
+const recoveryPath = recovery?.querySelector('.qs-recovery-path')?.textContent?.trim()
+recovery?.querySelector('.is-quiet')?.click()
+await new Promise((resolve) => setTimeout(resolve, 200))
+const recoveryClosed = root?.querySelector('.qs-recovery') === null
+
 // Command palette opens a schema form for required args.
 await root.executeCommand('palette/open')
 await new Promise((resolve) => setTimeout(resolve, 250))
@@ -415,6 +426,8 @@ const newPageAfterFilter = commandRequests.filter((request) => request.id === 'f
 checks.push(
   ['palette namespace prefix mode', namespaceMode && namespaceSuggestion],
   ['namespace completion inserts editor:', committed && editorCommands.some((text) => text.includes('Save page'))],
+  ['missing page shows recovery', recovery !== null && recoveryPath?.includes('docs/missing.md')],
+  ['recovery dismiss', recoveryClosed],
   ['palette command form opens and submits', commandForm !== null && formClosed && formRequest?.args?.name === 'new-note'],
   ['explorer icons rendered', treeIcons > 0],
   ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r') && pageMenuText.includes('Inspect Q') && pageMenuText.includes('Inspect Quicksilver Shift-Q')],
