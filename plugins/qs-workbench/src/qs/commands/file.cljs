@@ -1,6 +1,6 @@
-(ns qs.commands.explorer
-  "Explorer file operations. Mutations run on the server and return generic
-  effects; the explorer view supplies names through inline editing."
+(ns qs.commands.file
+  "File mutations. These commands own filesystem semantics only; the explorer,
+  palette and forms are consumers that supply explicit arguments."
   (:require [clojure.string :as str]
             [qs.commands :as commands]
             [qs.spaces :as spaces]))
@@ -69,7 +69,8 @@
 
 (defn- tree-effects [cfg space extra]
   (let [value (merge (tree-state cfg space) (dissoc extra :history :notify-message))]
-    {:effects (cond-> [{:effect "store/patch" :value value}]
+    {:effects (cond-> [{:effect "store/patch" :value value}
+                       {:effect "overlay/close"}]
                 (:history extra) (conj (:history extra))
                 (:notify-message extra) (conj (notify (:notify-message extra))))}))
 
@@ -85,13 +86,6 @@
     (or (when (some #{"index.md"} candidates) "index.md")
         (first candidates))))
 
-(defn- edit-effect [mode space data]
-  {:effects [(merge {:effect "explorer/edit"
-                     :mode mode
-                     :view "explorer"
-                     :space space}
-                    data)]})
-
 (defn- create-page [ctx args]
   (let [cfg (:cfg ctx)
         space (arg-or-client ctx args :space)
@@ -99,7 +93,7 @@
         name (:name args)]
     (cond
       (not (spaces/find-space cfg space)) (fail (str "unknown space: " space))
-      (not (and (string? name) (seq name))) (edit-effect "create-page" space {:parent parent})
+      (not (and (string? name) (seq name))) (fail "file name is required")
       :else
       (let [created (spaces/create-page! cfg space parent name)]
         (if-not (:ok created)
@@ -122,7 +116,7 @@
         name (:name args)]
     (cond
       (not (spaces/find-space cfg space)) (fail (str "unknown space: " space))
-      (not (and (string? name) (seq name))) (edit-effect "create-folder" space {:parent parent})
+      (not (and (string? name) (seq name))) (fail "folder name is required")
       :else
       (let [created (spaces/create-folder! cfg space parent name)]
         (if-not (:ok created)
@@ -136,12 +130,11 @@
   (let [cfg (:cfg ctx)
         space (arg-or-client ctx args :space)
         path (:path args)
-        name (:name args)
-        kind (:kind args)]
+        name (:name args)]
     (cond
       (not (spaces/find-space cfg space)) (fail (str "unknown space: " space))
       (not (and (string? path) (seq path))) (fail "rename target missing")
-      (not (and (string? name) (seq name))) (edit-effect "rename" space {:path path :kind kind})
+      (not (and (string? name) (seq name))) (fail "new name is required")
       :else
       (let [renamed (spaces/rename! cfg space path name)]
         (if-not (:ok renamed)
@@ -168,10 +161,12 @@
   (let [cfg (:cfg ctx)
         space (arg-or-client ctx args :space)
         path (:path args)
+        confirm (:confirm args)
         current (current-path ctx)]
     (cond
       (not (spaces/find-space cfg space)) (fail (str "unknown space: " space))
       (not (and (string? path) (seq path))) (fail "delete target missing")
+      (not (true? confirm)) (fail "delete confirmation required")
       :else
       (let [trashed (spaces/trash! cfg space path)]
         (if-not (:ok trashed)
@@ -197,8 +192,7 @@
     (cond
       (not (spaces/find-space cfg space)) (fail (str "unknown space: " space))
       (not (and (string? path) (seq path))) (fail "move target missing")
-      (nil? target-dir)
-      {:effects [{:effect "explorer/move-mode" :view "explorer" :space space :path path}]}
+      (nil? target-dir) (fail "target folder is required")
       :else
       (let [moved (spaces/move-page! cfg space path target-dir)]
         (if-not (:ok moved)
@@ -214,57 +208,81 @@
                                   :notify-message (str "moved to " new-path)}))))))))
 
 (commands/register!
- {:id "explorer:new-page"
-  :title "New page"
+ {:id "file:new-file"
+  :title "New file"
   :icon "file-plus"
-  :category "Explorer"
+  :category "File"
   :scope "global"
   :palette true
   :context ["space" "path"]
-  :args {:space :string :parent :string :name :string}
+  :args {:space {:type :string :source :context :hidden true :required true}
+         :parent {:type :folder :label "Folder" :source :context
+                  :default :current-dir :required true :allow-empty true}
+         :name {:type :string :label "Name" :widget :text
+                :required true :non-empty true :placeholder "untitled"}}
+  :form {:title "New file" :submit "Create"}
   :handler create-page})
 
 (commands/register!
- {:id "explorer:new-folder"
+ {:id "file:new-folder"
   :title "New folder"
   :icon "folder-plus"
-  :category "Explorer"
+  :category "File"
   :scope "global"
   :palette true
   :context ["space" "path"]
-  :args {:space :string :parent :string :name :string}
+  :args {:space {:type :string :source :context :hidden true :required true}
+         :parent {:type :folder :label "Folder" :source :context
+                  :default :current-dir :required true :allow-empty true}
+         :name {:type :string :label "Name" :widget :text
+                :required true :non-empty true :placeholder "untitled"}}
+  :form {:title "New folder" :submit "Create"}
   :handler create-folder})
 
 (commands/register!
- {:id "explorer:rename"
+ {:id "file:rename"
   :title "Rename"
   :icon "pencil"
-  :category "Explorer"
+  :category "File"
   :scope "global"
-  :palette false
+  :palette true
   :context ["space" "path"]
-  :args {:space :string :path :string :name :string}
+  :args {:space {:type :string :source :context :hidden true :required true}
+         :path {:type :path :label "Item" :source :current-page
+                :required true :widget :file-picker}
+         :name {:type :string :label "New name" :widget :text
+                :required true :non-empty true :initial :current-name}}
+  :form {:title "Rename" :submit "Rename"}
   :handler rename-item})
 
 (commands/register!
- {:id "explorer:delete"
+ {:id "file:delete"
   :title "Move to trash"
   :icon "trash-2"
-  :category "Explorer"
+  :category "File"
   :scope "global"
-  :palette false
-  :confirm "Move this item to .trash?"
+  :palette true
   :context ["space" "path"]
-  :args {:space :string :path :string}
+  :args {:space {:type :string :source :context :hidden true :required true}
+         :path {:type :path :label "Item" :source :current-page
+                :required true :widget :file-picker}
+         :confirm {:type :boolean :label "Move to trash?" :widget :confirm
+                   :required true}}
+  :form {:title "Move to trash" :submit "Move to trash"}
   :handler delete-item})
 
 (commands/register!
- {:id "explorer:move-page"
+ {:id "file:move"
   :title "Move to…"
   :icon "folder-input"
-  :category "Explorer"
+  :category "File"
   :scope "global"
-  :palette false
+  :palette true
   :context ["space" "path"]
-  :args {:space :string :path :string :targetDir :string}
+  :args {:space {:type :string :source :context :hidden true :required true}
+         :path {:type :path :label "Page" :source :current-page
+                :required true :widget :file-picker}
+         :targetDir {:type :folder :label "Destination" :widget :folder-picker
+                     :required true :allow-empty true}}
+  :form {:title "Move page" :submit "Move"}
   :handler move-page})

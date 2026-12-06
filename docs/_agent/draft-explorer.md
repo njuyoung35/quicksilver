@@ -2,7 +2,7 @@
 title: Explorer v2 — file-explorer interactions, menus and context shortcuts
 author: deepseek
 date: 2026-12-06
-status: implemented; pending review
+status: implemented; command ownership superseded by draft-command-forms.md
 ---
 
 # Explorer v2 draft
@@ -219,37 +219,37 @@ explorer state.
  [{:id "explorer/folder"
    :when [:target/kind :folder]
    :items
-   [{:command "explorer:new-page"    :group "new"}
-    {:command "explorer:new-folder"  :group "new"}
+   [{:command "file:new-file"    :group "new"}
+    {:command "file:new-folder"  :group "new"}
     {:separator true}
-    {:command "explorer:rename"}
-    {:command "explorer:delete" :danger true}]}
+    {:command "file:rename"}
+    {:command "file:delete" :danger true}]}
 
   {:id "explorer/page"
    :when [:target/kind :page]
    :items
    [{:command "navigation/open-page" :title "Open"}
     {:separator true}
-    {:command "explorer:rename"}
-    {:command "explorer:move-page" :title "Move to…"}
-    {:command "explorer:delete" :danger true}]}
+    {:command "file:rename"}
+    {:command "file:move" :title "Move to…"}
+    {:command "file:delete" :danger true}]}
 
   {:id "explorer/root"
    :when [:target/kind :root]
    :items
-   [{:command "explorer:new-page"}
-    {:command "explorer:new-folder"}]}]
+   [{:command "file:new-file"}
+    {:command "file:new-folder"}]}]
 
  :keybindings
- [{:key "N"       :command "explorer:new-page"   :when [:target/kind :folder]}
-  {:key "N"       :command "explorer:new-page"   :when [:target/kind :root]}
-  {:key "Shift-N" :command "explorer:new-folder" :when [:target/kind :folder]}
-  {:key "Shift-N" :command "explorer:new-folder" :when [:target/kind :root]}
-  {:key "r"       :command "explorer:rename"     :when [:target/kind :page]}
-  {:key "r"       :command "explorer:rename"     :when [:target/kind :folder]}
-  {:key "Delete"  :command "explorer:delete"     :when [:target/kind :page]}
-  {:key "Delete"  :command "explorer:delete"     :when [:target/kind :folder]}
-  {:key "M"       :command "explorer:move-page"  :when [:target/kind :page]}]}
+ [{:key "N"       :command "file:new-file"   :when [:target/kind :folder]}
+  {:key "N"       :command "file:new-file"   :when [:target/kind :root]}
+  {:key "Shift-N" :command "file:new-folder" :when [:target/kind :folder]}
+  {:key "Shift-N" :command "file:new-folder" :when [:target/kind :root]}
+  {:key "r"       :command "file:rename"     :when [:target/kind :page]}
+  {:key "r"       :command "file:rename"     :when [:target/kind :folder]}
+  {:key "Delete"  :command "file:delete"     :when [:target/kind :page]}
+  {:key "Delete"  :command "file:delete"     :when [:target/kind :folder]}
+  {:key "M"       :command "file:move"  :when [:target/kind :page]}]}
 ```
 
 ### Condition forms
@@ -283,15 +283,15 @@ render extension-contributed menus.
 
 ## 5. Command list (approval target)
 
-New namespace: `explorer:`. All file mutations run on the server.
+Namespace: `file:` (moved from `explorer:`; explorer is a consumer). All file mutations run on the server.
 
 | id | UI label | target | behavior | context shortcut |
 | --- | --- | --- | --- | --- |
-| `explorer:new-page` | New page | folder/root | create untitled `.md`, inline name, open | `N` |
-| `explorer:new-folder` | New folder | folder/root | create directory, inline name | `Shift+N` |
-| `explorer:rename` | Rename | page/folder | inline rename, preserve extension | `r` |
-| `explorer:delete` | Move to trash | page/folder | move to hidden `.trash`, confirm | `Delete` |
-| `explorer:move-page` | Move to… | page | folder picker; drag is the fast path | `M` |
+| `file:new-file` | New page | folder/root | create untitled `.md`, inline name, open | `N` |
+| `file:new-folder` | New folder | folder/root | create directory, inline name | `Shift+N` |
+| `file:rename` | Rename | page/folder | inline rename, preserve extension | `r` |
+| `file:delete` | Move to trash | page/folder | move to hidden `.trash`, confirm | `Delete` |
+| `file:move` | Move to… | page | folder picker; drag is the fast path | `M` |
 | `navigation/open-page` | Open | page | existing command | `Enter` (view binding) |
 
 Routing rules:
@@ -364,7 +364,7 @@ Examples:
 - page rows draggable; folder/root rows are drop targets
 - drop indicator on target
 - drop into same folder is a no-op
-- command `explorer:move-page` handles validation/collision
+- command `file:move` handles validation/collision
 - folder drag is out of scope for this iteration
 
 ### Keyboard menu
@@ -383,7 +383,7 @@ Add core file operations to `qs.spaces` (behind safe path resolution):
 - hide dot directories (especially `.trash`) from `pages`/`folders`
 - page operations preserve bytes exactly; rename only changes the path
 
-Add `qs.commands.explorer` under the workbench core. Handlers return:
+Add `qs.commands.file` under the workbench core. Handlers return:
 
 - refreshed `store/patch` with `pages`, `folders`, and affected current page
 - `history/replace` for current page rename/move; `history/push` for new page
@@ -392,7 +392,7 @@ Add `qs.commands.explorer` under the workbench core. Handlers return:
 
 Delete policy draft: move to `<space>/.trash/<timestamp>-<name>`; not shown in
 the explorer. Permanent delete is a separate future command
-(`explorer:delete-permanent`, likely `Shift+Delete`).
+(`file:delete-permanent`, likely `Shift+Delete`).
 
 ## 9. Generic UI work
 
@@ -410,7 +410,7 @@ the explorer. Permanent delete is a separate future command
 - `client/src/components/menu.js` (new) — generic context menu
 - `client/src/workbench.js` — context resolution and wrapper display
 - `client/styles/input.css` — focus/menu/shortcut/drop styles
-- `plugins/qs-workbench/src/qs/commands/explorer.cljs` (new)
+- `plugins/qs-workbench/src/qs/commands/file.cljs` (new)
 - `plugins/qs-workbench/src/qs/spaces.cljs` — file operations
 - server/client smoke + docs
 
@@ -434,6 +434,6 @@ Confirmed and implemented:
 - `r` (not `F2`) for rename
 
 Added: `client/src/when.js`, `client/src/components/context-menu.js`,
-`plugins/qs-workbench/src/qs/commands/explorer.cljs`; explorer view EDN now
+`plugins/qs-workbench/src/qs/commands/file.cljs`; explorer view EDN now
 declares `:menus` and `:keybindings`. Smoke covers the context stack, inline
 editing, file operations and menu shortcuts.

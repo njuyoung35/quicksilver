@@ -35,6 +35,7 @@ plugins/qs-workbench/
     qs-command-palette.mod.cljc     ; code module: view + command + shortcut
     qs-input-prefixes.mod.cljc      ; / namespace prefix
     qs-page-picker.mod.cljc         ; picker view + picker/open
+    qs-form.mod.cljc                ; command-form view
   index.js
 ```
 
@@ -235,7 +236,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `qd module check <file>`: view/container/module 단일 파일 검증.
 - 구현: 로더(`qs.modules`), 조립(`qs.workbench`), `/api/workbench`, Lit 렌더러, explorer, resize, palette/picker.
 - command registry: `plugins/qs-workbench/src/qs/commands.cljc`, UI 명령 `.../commands/ui.cljc`(CLJC), navigation/editor 명령 `.../commands/builtin.cljs`, `POST /api/commands`, client effect applier.
-- code module: `plugins/qs-workbench/modules/qs-command-palette.mod.cljc` (view/placement + `palette/open` 자체 등록), `qs.contributions`.
+- code module: `plugins/qs-workbench/modules/qs-command-palette.mod.cljc` (view/placement + `palette/open` 자체 등록), `plugins/qs-workbench/modules/qs-form.mod.cljc` (command form view), `qs.contributions`.
 - cancellation: `qs.cancellation` + `POST /api/commands/cancel` + client abort. `just smoke`가 overlay flow를 검증.
 - `plugins/hello`는 legacy `:modules` 예제로 유지.
 - `qd new` 템플릿은 아직 이전 레이아웃(후속).

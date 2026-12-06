@@ -67,7 +67,9 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다. **module 파일은 `.mod.cljc` 규칙**을 쓰고, core source는 일반 `.cljc`/`.cljs`다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
-- explorer는 `:menus`/`:keybindings`를 view EDN에 선언하고, 클라이언트가 **focus scope stack**으로 해석한다. 메뉴는 `explorer:new-page`, `explorer:rename`, `explorer:delete`, `explorer:move-page`를 호출한다.
+- `file:*`는 파일 mutation만 소유한다. explorer는 target/selection/current dir를 채우는 consumer이며, `file:new-file`/`file:new-folder`/`file:rename`/`file:delete`/`file:move`를 호출한다.
+- explorer는 `:menus`/`:keybindings`를 view EDN에 선언하고, 클라이언트가 **focus scope stack**으로 해석한다. 메뉴는 `file:*`를 호출한다.
+- `file:*` command는 `:args`와 `:form`을 가진다. palette/explorer는 argument gateway를 통해 context/default를 채우고, 필수 인자가 없으면 `qs-form.mod` form 또는 explorer inline collector를 연다. handler는 완성된 인자만 받는다.
 - `N`/`Shift-N`/`r`/`Delete`/`M`은 explorer 컨텍스트에서만 동작한다. 메뉴가 열려 있으면 메뉴 scope가 anchor target으로 view bindings를 위임하고, filter input에 포커스가 있으면 단일 키 binding은 꺼진다.
 - `editor/save`는 `:key "Mod-S"`, `:scope "editor"`다. root keydown capture가 브라우저 저장을 막고 현재 editor text를 command context로 보낸다. editor 밖에서는 실행되지 않는다.
 - command palette는 `/`로 시작하면 command namespace를 찾고, `Enter`/`Tab`으로 `editor: ` 같은 namespace prefix를 삽입한다. `:`와 `/` 모두 namespace 구분자로 검색한다. prefix 정의는 `modules/qs-input-prefixes.mod.cljc`의 `:input-prefixes`에 있고, 공통 해석은 `client/src/input-prefix.js`가 맡는다.

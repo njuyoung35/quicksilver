@@ -285,22 +285,30 @@ export class QsExplorer extends QSElement {
     }
   }
 
-  beginEdit (effect) {
-    const mode = effect.mode
-    if (!['create-page', 'create-folder', 'rename'].includes(mode)) return
-    const node = effect.path ? this.findNode(effect.path) : null
-    this.select(node)
+  beginArgForm ({ commandId, command, fields, args, missing }) {
+    const nameField = (fields ?? []).find((field) => field.name === 'name')
+    if (!nameField) return false
+    const mode = commandId === 'file:rename'
+      ? 'rename'
+      : commandId === 'file:new-folder' ? 'create-folder' : 'create-page'
+    if (!['rename', 'create-folder', 'create-page'].includes(mode)) return false
+    const path = args?.path ?? ''
+    const node = path ? this.findNode(path) : null
+    const initial = mode === 'rename'
+      ? (node?.name ?? path.split('/').pop() ?? '')
+      : mode === 'create-page' ? 'untitled.md' : 'untitled'
     this._edit = {
+      commandId,
+      baseArgs: { ...(args ?? {}) },
       mode,
-      path: effect.path ?? '',
-      parent: effect.parent ?? '',
-      kind: effect.kind ?? (node?.type === 'folder' ? 'folder' : 'page'),
-      value: mode === 'rename'
-        ? (node?.name ?? '')
-        : mode === 'create-page' ? 'untitled.md' : 'untitled',
+      path,
+      parent: args?.parent ?? '',
+      kind: args?.kind ?? (node?.type === 'folder' ? 'folder' : 'page'),
+      value: initial,
     }
     this._focusInput = true
     this.requestUpdate()
+    return true
   }
 
   cancelEdit () {
@@ -318,19 +326,16 @@ export class QsExplorer extends QSElement {
       this.cancelEdit()
       return
     }
-    const space = this.store?.state?.space
+    const args = { ...(edit.baseArgs ?? {}), name }
     this._edit = null
     this._focusInput = false
     this.store?.update({ explorerSelection: null })
-    const command = edit.mode === 'rename'
-      ? 'explorer:rename'
-      : edit.mode === 'create-folder' ? 'explorer:new-folder' : 'explorer:new-page'
-    const args = edit.mode === 'rename'
-      ? { space, path: edit.path, kind: edit.kind, name }
-      : { space, parent: edit.parent, name }
     this.requestUpdate()
     this.updateComplete.then(() => this.querySelector('.qs-tree-body')?.focus?.())
-    this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command, args } }))
+    this.dispatchEvent(new CustomEvent('qs-command', {
+      bubbles: true,
+      detail: { command: edit.commandId, args, source: 'explorer' },
+    }))
   }
 
   onEditKeyDown (event) {
@@ -366,7 +371,7 @@ export class QsExplorer extends QSElement {
     this.requestUpdate()
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'explorer:move-page', args: { space: this.store?.state?.space, path, targetDir } },
+      detail: { command: 'file:move', args: { space: this.store?.state?.space, path, targetDir } },
     }))
   }
 
@@ -396,7 +401,7 @@ export class QsExplorer extends QSElement {
     this.requestUpdate()
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'explorer:move-page', args: { space: this.store?.state?.space, path, targetDir: node.path } },
+      detail: { command: 'file:move', args: { space: this.store?.state?.space, path, targetDir: node.path } },
     }))
   }
 
@@ -416,7 +421,7 @@ export class QsExplorer extends QSElement {
     this.requestUpdate()
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: 'explorer:move-page', args: { space: this.store?.state?.space, path, targetDir: '' } },
+      detail: { command: 'file:move', args: { space: this.store?.state?.space, path, targetDir: '' } },
     }))
   }
 

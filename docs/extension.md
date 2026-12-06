@@ -89,9 +89,9 @@ A view may declare menus and context-only keybindings:
           :when "explorer.target.kind == 'page'"
           :items [{:command "navigation/open-page"}
                   {:separator true}
-                  {:command "explorer:rename"}
-                  {:command "explorer:delete" :danger true}]}]
- :keybindings [{:key "r" :command "explorer:rename"
+                  {:command "file:rename"}
+                  {:command "file:delete" :danger true}]}]
+ :keybindings [{:key "r" :command "file:rename"
                 :when "explorer.target.kind == 'page' || explorer.target.kind == 'folder'"}]}
 ```
 
@@ -100,8 +100,19 @@ context keys such as `view.explorer.visible`, `focusedView`,
 `explorer.target.kind`, `menu.open`. A view's bindings are active only while
 that view (or its owned menu) is in the focus scope stack.
 
-Commands may declare `:icon "file-plus"` (Lucide name or kebab alias). Menus,
-toolbar buttons and explorer rows render through the same Lucide helper.
+Commands may declare `:icon "file-plus"` (Lucide name or kebab alias), `:args`
+field descriptors and `:form`. Menus, toolbar buttons and explorer rows render
+through the same Lucide helper.
+
+```clojure
+:args {:space {:type :string :source :context :hidden true :required true}
+       :name  {:type :string :label "Name" :widget :text :required true}}
+:form {:title "New file" :submit "Create"}
+```
+
+Required args are collected by the invocation gateway. Explorer supplies
+context and inline name; palette uses the `qs-form.mod` schema form. File
+mutations live in the `file:` namespace; explorer is a consumer.
 Every context menu automatically gets `Inspect (Q)` →
 `developer:open-browser-devtools` and `Inspect Quicksilver (Shift+Q)` →
 `developer:toggle-devtools`. The browser DevTools attempt may fail; the

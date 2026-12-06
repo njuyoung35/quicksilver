@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
 import { InputPrefixController, commandNamespace, namespaceFilter, namespaceSuggestions } from '../input-prefix.js'
+import { evaluateWhen } from '../when.js'
 
 function emitCommand (element, command) {
   element.dispatchEvent(new CustomEvent('qs-command', {
@@ -22,8 +23,16 @@ export class QsCommandPalette extends QSElement {
   }
 
   get commands () {
+    const state = this.store?.state ?? {}
+    const context = {
+      space: state.space ?? '',
+      currentPath: state.currentPath ?? '',
+      selectionPath: state.explorerSelection?.path ?? '',
+      'view.explorer.visible': Boolean(this.store?.state?.workbench),
+    }
     return (this.store?.state?.workbench?.commands ?? [])
       .filter((command) => command.palette !== false)
+      .filter((command) => !command.when || evaluateWhen(command.when, context))
   }
 
   get prefixes () {
@@ -99,7 +108,7 @@ export class QsCommandPalette extends QSElement {
     if (!command?.id) return
     this.dispatchEvent(new CustomEvent('qs-command', {
       bubbles: true,
-      detail: { command: command.id, args: command.args ?? {} },
+      detail: { command: command.id, args: {}, source: 'palette' },
     }))
   }
 

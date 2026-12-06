@@ -23,6 +23,7 @@ plugins/qs-workbench/
     qs-command-palette.mod.cljc  # view + palette/open command/shortcut
     qs-page-picker.mod.cljc      # picker view + picker/open
     qs-input-prefixes.mod.cljc   # / namespace prefix
+    qs-form.mod.cljc             # schema-driven command form
   index.js
 ```
 

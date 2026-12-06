@@ -129,6 +129,12 @@ author: deepseek
 
 **근거.** core에는 실행에 항상 필요한 기능만 남기고, module은 자기 contribution과 manifest를 함께 가지므로 활성화/비활성화와 확장이 명확해진다. 용어 구분은 `docs/terminology.md`에 둔다.
 
+## ADR-0018 — file commands and schema-driven argument forms
+
+**결정.** 파일 mutation은 `file:new-file`, `file:new-folder`, `file:rename`, `file:delete`, `file:move`가 소유하고 explorer는 target context를 공급하는 consumer로 둔다. command는 `:args` field descriptor와 `:form`을 선언하며, invocation gateway가 context/default를 해석하고 부족한 필수 인자를 `qs-form.mod`의 schema form 또는 explorer inline collector로 수집한 뒤 실행한다. server handler는 완성된 인자만 검증·실행한다.
+
+**근거.** 파일 동작은 explorer 없이도 command palette/다른 surface에서 실행할 수 있어야 하며, UI별로 form/inline을 다르게 제공하되 command contract는 하나로 유지해야 한다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

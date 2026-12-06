@@ -83,6 +83,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - UI icon은 `client/src/icons.js`의 Lucide renderer 하나를 사용한다. view container는 `flex:1`/100%로 aside·main을 채운다.
 - 모든 context menu는 `Inspect (Q)` → browser DevTools 시도와 `Inspect Quicksilver (Shift+Q)` → app inspector를 자동 포함한다. app inspector는 선택 element의 outerHTML/selector/rect를 보여준다.
 - main container는 wrapper를 유지하되 stretch로 채우고, `qs-texteditor`가 flex:1로 남는 공간을 모두 차지한다.
+- `file:*` command는 `:args`/`:form` 계약을 가지며, palette/explorer invocation gateway가 context/default를 채우고 부족한 인자는 `qs-form.mod` form 또는 explorer inline collector로 수집한다. explorer는 mutation owner가 아니다.
 - shortcut은 focus scope stack(menu → view → container → app)을 위에서 아래로 평가한다. context menu는 owner view bindings를 anchor target으로 위임한다. 컨테이너 `:slots`가 item 배치와 toolbar 상대 위치(`start/end/top/bottom`)를 정의한다.
 - 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
 - 깨진 정의는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.

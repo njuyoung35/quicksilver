@@ -4,6 +4,7 @@ import './components/explorer.js'
 import './components/editor.js'
 import './components/overlay.js'
 import './components/context-menu.js'
+import './components/form.js'
 import './components/aux.js'
 import './components/panels.js'
 import './workbench.js'
@@ -22,6 +23,7 @@ registerType('ui/button', 'qs-ui-button')
 registerType('ui/icon-button', 'qs-ui-icon-button')
 registerType('palette/command', 'qs-command-palette')
 registerType('picker/page', 'qs-page-picker')
+registerType('form/command', 'qs-command-form')
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

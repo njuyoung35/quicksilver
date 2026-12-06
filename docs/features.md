@@ -36,6 +36,8 @@ author: deepseek
 - [x] explorer v2 (inline create/rename, trash, drag move, EDN context menus)
 - [x] Lucide icon system
 - [x] developer inspector (Inspect Q browser attempt / Shift+Q Quicksilver inspector)
+- [x] file commands (`file:*`) with explorer as consumer
+- [x] schema-driven command forms (`qs-form.mod`)
 - [x] command palette namespace prefix (`/`, `:`), shortcut persistence
 - [x] editor `Ctrl/Cmd+S` scoped save
 - [x] command registry (`qs.commands/register!`, `/api/commands`)

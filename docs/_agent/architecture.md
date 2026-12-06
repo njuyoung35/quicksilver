@@ -162,6 +162,14 @@ author: deepseek
 - `modules/qs-input-prefixes.mod.cljc` + `client/src/input-prefix.js` 공통 prefix 처리.
 - `Ctrl/Cmd+S` editor-scoped save 문서/스모크 강화.
 
+## 이번 턴의 변경 (2026-12-06, 19차)
+
+- explorer mutation을 `file:*`로 이동; explorer는 context consumer, inline collector.
+- command `:args` field descriptor + `:form`; invocation gateway가 missing args를 form/inline으로 수집.
+- `qs-form.mod` view + `qs-command-form` client renderer; file command forms.
+- palette에서 file command 실행 시 schema form; explorer는 inline.
+- `file:delete` confirmation을 form field로 이동.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

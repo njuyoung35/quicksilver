@@ -6,6 +6,7 @@ import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
 import { evaluateWhen } from './when.js'
 import { icon } from './icons.js'
+import { resolveFields, missingFields, formFields, normalizeArgs } from './command-args.js'
 
 function px (value, fallback) {
   const number = Number(value)
@@ -219,6 +220,8 @@ export class QsWorkbench extends LitElement {
     this._onContextMenu = (event) => this.openContextMenu(event.detail)
     this._onMenuCommand = (event) => this.runMenuCommand(event.detail)
     this._onMenuClose = () => this.closeContextMenu()
+    this._onFormSubmit = (event) => this.submitCommandForm(event.detail)
+    this._onFormCancel = () => this.cancelCommandForm()
     this._menuAnchor = null
   }
 
@@ -234,6 +237,8 @@ export class QsWorkbench extends LitElement {
     this.addEventListener('qs-context-menu', this._onContextMenu)
     this.addEventListener('qs-menu-command', this._onMenuCommand)
     this.addEventListener('qs-menu-close', this._onMenuClose)
+    this.addEventListener('qs-form-submit', this._onFormSubmit)
+    this.addEventListener('qs-form-cancel', this._onFormCancel)
     window.addEventListener('popstate', this._onPopState)
     window.addEventListener('keydown', this._onKeyDown, true)
     window.addEventListener('beforeunload', this._onBeforeUnload)
@@ -251,6 +256,8 @@ export class QsWorkbench extends LitElement {
     this.removeEventListener('qs-context-menu', this._onContextMenu)
     this.removeEventListener('qs-menu-command', this._onMenuCommand)
     this.removeEventListener('qs-menu-close', this._onMenuClose)
+    this.removeEventListener('qs-form-submit', this._onFormSubmit)
+    this.removeEventListener('qs-form-cancel', this._onFormCancel)
     window.removeEventListener('popstate', this._onPopState)
     window.removeEventListener('keydown', this._onKeyDown, true)
     window.removeEventListener('beforeunload', this._onBeforeUnload)
@@ -385,6 +392,9 @@ export class QsWorkbench extends LitElement {
       'editor.textFocus': Boolean(active?.closest?.('.cm-content')),
       'menu.open': Boolean(state.contextMenu),
       'menu.owner': state.contextMenu?.owner ?? '',
+      space: state.space ?? '',
+      currentPath: state.currentPath ?? '',
+      selectionPath: state.explorerSelection?.path ?? '',
       'explorer.target.kind': target?.kind ?? '',
       'explorer.target.path': target?.path ?? '',
       'explorer.selection.kind': state.explorerSelection?.kind ?? '',
@@ -434,7 +444,7 @@ export class QsWorkbench extends LitElement {
         if (!matchShortcut(event, binding.key)) continue
         const target = menu.target
         if (!evaluateWhen(binding.when, this.contextValues(target))) continue
-        return { binding, target, args: this.targetArgs(target) }
+        return { binding, target, args: this.targetArgs(target), source: menu.owner }
       }
     }
     for (const scope of this.focusStack()) {
@@ -445,7 +455,7 @@ export class QsWorkbench extends LitElement {
       for (const binding of this.viewBindings(view)) {
         if (!matchShortcut(event, binding.key)) continue
         if (!evaluateWhen(binding.when, this.contextValues(target))) continue
-        return { binding, target, args: this.targetArgs(target) }
+        return { binding, target, args: this.targetArgs(target), source: 'explorer' }
       }
     }
     return null
@@ -505,18 +515,19 @@ export class QsWorkbench extends LitElement {
     })
   }
 
-  closeContextMenu () {
+  closeContextMenu (restoreFocus = true) {
     if (!this.store.state.contextMenu) return
     const anchor = this._menuAnchor
     this._menuAnchor = null
     this.store.update({ contextMenu: null })
-    if (anchor?.isConnected) requestAnimationFrame(() => anchor.focus?.())
+    if (restoreFocus && anchor?.isConnected) requestAnimationFrame(() => anchor.focus?.())
   }
 
   runMenuCommand (detail) {
     if (!detail?.command) return
-    this.closeContextMenu()
-    void this.executeCommand(detail.command, detail.args ?? {})
+    const source = this.store.state.contextMenu?.owner ?? 'ui'
+    this.closeContextMenu(false)
+    void this.invokeCommand(detail.command, detail.args ?? {}, { source })
   }
 
   clearExplorerMenu () {
@@ -574,6 +585,98 @@ export class QsWorkbench extends LitElement {
     const message = 'Browser DevTools cannot be opened from a web page; use F12 or Cmd+Opt+I.'
     this.store.log(message, 'error')
     this.fail(new Error(message))
+  }
+
+  commandMetadata (id) {
+    return (this.store.state.workbench?.commands ?? []).find((command) => command.id === id) ?? null
+  }
+
+  currentTarget () {
+    return this.store.state.explorerSelection ?? (this.store.state.currentPath
+      ? { kind: 'page', path: this.store.state.currentPath, name: this.store.state.currentPath.split('/').pop() }
+      : { kind: 'root', path: '', name: '' })
+  }
+
+  initialFieldValue (field, args, state) {
+    if (field.initial === 'current-name') {
+      const path = args.path || state.currentPath || ''
+      return path.split('/').pop() ?? ''
+    }
+    if (args[field.name] !== undefined) return args[field.name]
+    if (field.value !== undefined) return field.value
+    if (field.type === 'boolean') return false
+    if (field.type === 'folder') return field.allowEmpty && field.value === '' ? '' : ''
+    return ''
+  }
+
+  openCommandForm ({ command, fields, args, missing, source }) {
+    const state = this.store.state
+    const target = this.currentTarget()
+    const visible = formFields(fields, this.contextValues(target))
+    const values = { ...args }
+    for (const field of visible) {
+      if (values[field.name] === undefined || values[field.name] === '') {
+        values[field.name] = this.initialFieldValue(field, args, state)
+      }
+      if (field.type === 'boolean' && values[field.name] === undefined) values[field.name] = false
+    }
+    this.store.update({
+      commandForm: {
+        commandId: command.id,
+        title: command.form?.title ?? command.title ?? command.id,
+        submit: command.form?.submit ?? 'Run',
+        fields: visible,
+        values,
+        baseArgs: args,
+        source,
+      },
+    })
+  }
+
+  submitCommandForm (detail) {
+    const form = this.store.state.commandForm
+    if (!form) return
+    this.store.update({ commandForm: null })
+    const args = { ...form.baseArgs, ...(detail?.args ?? {}) }
+    void this.invokeCommand(form.commandId, args, { source: form.source })
+  }
+
+  cancelCommandForm () {
+    if (this.store.state.commandForm) this.store.update({ commandForm: null })
+  }
+
+  invokeCommand (id, supplied = {}, options = {}) {
+    const command = this.commandMetadata(id)
+    if (!command) return this.executeCommand(id, supplied, options)
+    const state = this.store.state
+    const target = options.target ?? this.currentTarget()
+    if (command.when && !evaluateWhen(command.when, this.contextValues(target))) {
+      this.store.log(`command unavailable: ${id}`, 'info')
+      return Promise.resolve({ ok: false, id, unavailable: true })
+    }
+    if (!command.form) return this.executeCommand(id, supplied, options)
+    const fields = resolveFields(command, state, supplied)
+    const missing = missingFields(fields)
+    const args = {}
+    for (const field of fields) {
+      if (field.value !== undefined) args[field.name] = field.value
+    }
+    if (missing.length === 0) return this.executeCommand(id, args, options)
+
+    if (options.source === 'explorer') {
+      const explorer = this.viewElement('explorer')
+      if (command.id === 'file:move' && missing.some((field) => field.name === 'targetDir') && explorer?.beginMove) {
+        explorer.beginMove({ path: args.path })
+        return Promise.resolve({ ok: true, id, pending: true })
+      }
+      if (['file:new-file', 'file:new-folder', 'file:rename'].includes(command.id) && explorer?.beginArgForm) {
+        if (explorer.beginArgForm({ commandId: command.id, command, fields, args, missing, source: 'explorer' })) {
+          return Promise.resolve({ ok: true, id, pending: true })
+        }
+      }
+    }
+    this.openCommandForm({ command, fields, args, missing, source: options.source ?? 'ui' })
+    return Promise.resolve({ ok: true, id, pending: true })
   }
 
   buildShortcuts () {
@@ -669,6 +772,12 @@ export class QsWorkbench extends LitElement {
   }
 
   handleShortcut (event) {
+    if (this.store.state.commandForm && event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      this.cancelCommandForm()
+      return
+    }
     const menu = this.store.state.contextMenu
     if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' ', 'Tab'].includes(event.key)) {
       return
@@ -708,7 +817,8 @@ export class QsWorkbench extends LitElement {
     if (binding) {
       event.preventDefault()
       event.stopPropagation()
-      void this.executeCommand(binding.binding.command, binding.args)
+      if (this.store.state.contextMenu) this.closeContextMenu(false)
+      void this.invokeCommand(binding.binding.command, binding.args, { source: binding.source, target: binding.target })
       return
     }
     for (const command of this._shortcuts) {
@@ -716,7 +826,7 @@ export class QsWorkbench extends LitElement {
       if (!this.scopeAllows(command.scope, event)) continue
       event.preventDefault()
       event.stopPropagation()
-      void this.executeCommand(command.id)
+      void this.invokeCommand(command.id, {}, { source: 'app' })
       return
     }
   }
@@ -724,7 +834,7 @@ export class QsWorkbench extends LitElement {
   runCommand (detail) {
     const id = detail?.command
     if (!id) return
-    void this.executeCommand(id, detail.args ?? {})
+    void this.invokeCommand(id, detail.args ?? {}, { source: detail.source ?? (this.store.state.overlay ? 'palette' : 'ui') })
   }
 
   cancelActive () {
@@ -821,16 +931,6 @@ export class QsWorkbench extends LitElement {
         case 'overlay/close':
           this.closeOverlay()
           break
-        case 'explorer/edit': {
-          const view = this.viewElement(effect.view ?? 'explorer')
-          view?.beginEdit?.(effect)
-          break
-        }
-        case 'explorer/move-mode': {
-          const view = this.viewElement(effect.view ?? 'explorer')
-          view?.beginMove?.(effect)
-          break
-        }
         case 'developer/toggle-devtools':
           this.toggleDeveloperTools()
           break
@@ -1106,6 +1206,9 @@ export class QsWorkbench extends LitElement {
                   <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
                 </div>
               </div>`
+          : nothing}
+        ${state.commandForm
+          ? html`<qs-command-form .state=${state.commandForm} .store=${this.store}></qs-command-form>`
           : nothing}
         ${state.devtools
           ? html`<aside class="qs-devtools" role="dialog" aria-label="Developer tools">

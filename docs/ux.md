@@ -64,6 +64,14 @@ author: deepseek
 - `Esc`: namespace mode에서는 prefix를 지우고, 일반 mode에서는 palette를 닫는다.
 - prefix 정의는 module이 소유하므로 이후 `@`, `^` 같은 prefix를 추가할 수 있다.
 
+## Command forms
+
+- `file:new-file`, `file:new-folder`, `file:rename`, `file:delete`, `file:move`는 필요한 인자를 가진다.
+- explorer는 target context를 채우고, 이름은 inline으로 수집한다.
+- command palette는 현재 space/page를 기본값으로 채우고, 부족한 필드는 schema-driven form으로 연다.
+- form은 folder/file picker, text, confirm을 지원하고, submit 전까지 mutation하지 않는다. `Esc` 또는 backdrop으로 취소한다.
+- file command는 `file:` namespace가 소유하며 explorer는 consumer다.
+
 ## Explorer 상호작용
 
 - 트리는 파일 탐색기처럼 동작한다. `↑/↓/Home/End`로 포커스 이동, `→/←`로 폴더 확장/축소, `Enter`로 페이지 열기/폴더 토글.
