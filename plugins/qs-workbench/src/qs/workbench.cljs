@@ -136,7 +136,7 @@
         container-index (into {}
                               (map (fn [container]
                                      [(:id container)
-                                      (assoc (select-keys container [:id :region :layout :size :rules])
+                                      (assoc (select-keys container [:id :region :layout :size :rules :slots])
                                              :items []
                                              :toolbar [])]))
                               containers)

@@ -19,8 +19,8 @@
   (let [id (:id command)]
     (when-not (and (string? id) (seq id))
       (throw (ex-info "command :id must be a non-empty string" {:command command})))
-    (when-not (str/includes? id "/")
-      (throw (ex-info "command :id must be namespaced (e.g. editor/save)" {:command command})))
+    (when-not (re-matches #"[A-Za-z0-9_.-]+[:/][A-Za-z0-9_.:-]+" id)
+      (throw (ex-info "command :id must be namespaced (e.g. editor/save or view:toggle-panel)" {:command command})))
     (swap! registry assoc id (assoc command :id id))
     command))
 

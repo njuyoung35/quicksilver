@@ -71,7 +71,7 @@ lazy activation이 기본이다. `:on-startup`은 최소한만 쓴다.
 | `:commands` | 명령 정의(제목, 카테고리, 인자 스키마) | `contributes.commands` |
 | `:keybindings` | 키 → 명령 | `contributes.keybindings` |
 | `:menus` | 컨텍스트 메뉴 항목 | `contributes.menus` |
-| `:views` | 워크벤치 패널/트리 | `contributes.views` |
+| `:views` | 워크벤치 패널/트리. `:slots`로 items/toolbar 배치 | `contributes.views` |
 | `:devices` | 기기별 레이아웃 override (drawer/hide) | `contributes.views` 유사 |
 | `:surfaces` | 4개 평면(아래 [UX](ux.md))에 붙는 화면 | `contributes.views` |
 | `:pages` | 특수 페이지 뷰(예: workbench overview) | custom editor |
@@ -148,9 +148,9 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
 ```
 
 - 등록: `register!` / `unregister!` / `all` / `metadata` / `execute!`. ID는 네임스페이스 문법(`editor/save`)을 강제한다. `:palette false`는 내부 명령을 팔레트에서 숨긴다.
-- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`.
+- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme`.
 - 클라이언트는 `POST /api/commands`로 실행을 요청하고 effect를 적용한다.
-- effect: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
+- effect: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `view/toggle`, `theme/toggle`, `notify`.
 - 편집기·워크벤치 동작(저장, 페이지 열기, space 전환, 팔레트/피커, 테마, Dock)은 모두 이 호출을 거친다.
 - host plugin activation(CLJC 로드 후 `activate`)은 후속. 등록 API는 이미 공개되어 있다.
 

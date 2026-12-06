@@ -45,9 +45,15 @@ plugins/qs-workbench/
  :region :ilhs                 ; titlebar/lhs/ilhs/rhs/main/bhs/statusbar/overlay
  :layout :column               ; row/column/fill/tabs/overlay
  :size {:width 280 :min-width 200 :max-width 420}
- :rules {:resizable true :scroll true}}
+ :rules {:resizable true :scroll true}
+ :slots {:items {:layout :column :align :stretch}
+         :toolbar {:position :top :gap 4}}}
 ```
 
+- `:slots`는 아이템/툴바의 **공통 컨테이닝 규칙**이다.
+  - `:items {:layout :row|:column|:fill|:tabs|:overlay, :gap, :align}` — 컨테이너별 아이템 배치.
+  - `:toolbar {:position :start|:end|:top|:bottom, :gap}` — 툴바의 상대 위치는 각 컨테이너가 정의한다.
+  - titlebar/statusbar는 `:end`, 사이드바는 `:top`/`:bottom`, bhs는 탭 바 `:end`.
 - `:size`는 height/width와 min/max를 담는다. **레이아웃 수치는 테마가 아니라 컨테이너 EDN이 소유**한다.
 - resizable 컨테이너는 클라이언트가 `size`의 min/max로 클램프한다. 조정값은 device/local 레이어(`localStorage: qs-layout`)에 저장.
 - `:rules`: `:resizable`, `:scroll`, `:collapsed`, `:toolbar`, `:modal`, `:backdrop`, `:align`.
@@ -204,9 +210,10 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `POST /api/commands/cancel {requestId}`로 진행 중 command를 cooperative cancel한다.
 - history: `context.push`가 false면 `history/replace`, true면 `history/push`. bootstrap/popstate는 replace.
 - save: `save/applied` effect에 `space`/`path`/`text`/`savedAt`을 실어 현재 상태와 일치할 때만 적용한다. 현재 페이지가 없으면 no-op.
-- effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `dock/toggle`, `theme/toggle`, `notify`.
+- effect 종류: `store/patch`, `overlay/open`, `overlay/close`, `history/push`, `view/toggle`, `theme/toggle`, `notify`.
 - **취소**: `qs.cancellation`의 `CancellationToken`/`CancellationTokenSource`. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. 클라이언트는 새 command·Esc 시 이전 요청을 abort + cancel하고, 취소된 결과의 effect는 적용하지 않는다.
-- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `dock/toggle`, `theme/toggle`. `:palette false`는 팔레트에서 숨긴다.
+- 코어 명령: `navigation/switch-space`, `navigation/open-page`, `editor/save`, `palette/open`, `picker/open`, `overlay/close`, `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme`. `:palette false`는 팔레트에서 숨긴다.
+- `view:toggle-*`는 `view/toggle` effect(`target: left|right|panel`)를 낸다. 데스크톱에서는 sidebar/panel 상태, 모바일에서는 drawer를 토글한다.
 - 클라이언트는 명령별 분기 없이 effect만 적용한다. 편집기/워크벤치 동작은 command 호출로 통일.
 
 ## 10. :when (v0)

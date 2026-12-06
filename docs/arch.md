@@ -78,7 +78,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - `plugins/qs-workbench/src/qs/`가 core(command/contributions/spaces/pages/workbench)이며 부팅 시 classpath에 먼저 추가된다. `server/qs/`에는 HTTP/config/fs/modules/static만 남는다.
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
-- 클라이언트는 `:containers`(해석됨)와 `:commands`(registry)를 받아 레이아웃 모드만 렌더한다.
+- 클라이언트는 `:containers`(해석됨)와 `:commands`(registry)를 받아 레이아웃 모드만 렌더한다. 컨테이너 `:slots`가 item 배치와 toolbar 상대 위치(`start/end/top/bottom`)를 정의한다.
 - 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
 - 깨진 정의는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.
 

@@ -111,6 +111,12 @@ author: deepseek
 
 **근거.** workbench는 spaces/pages/commands/contributions에 의존하므로 별도 core 묶음이 자연스럽다. "특별한 이름"의 서버 내부 디렉터리보다, 하나의 core plugin이 자기 의존성을 함께 소유하는 편이 경계가 명확하다.
 
+## ADR-0015 — view container slots, toolbar positions and `view:` commands
+
+**결정.** view container는 `:slots {:items ..., :toolbar ...}`로 아이템 배치와 toolbar 상대 위치를 정의한다. toolbar는 컨테이너별 `:position :start/:end/:top/:bottom`을 갖는다. sidebar/panel 토글은 `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme` command로 구동하고 `view/toggle` effect를 낸다. 데스크톱 toolbar는 아이콘 버튼으로 노출하고 모바일에서는 숨긴다.
+
+**근거.** VS Code처럼 컨테이너가 자기 chrome의 배치를 소유하고, 공통 item/toolbar 렌더러가 이를 해석한다. command namespace는 `view:`로 고정해 UI 동작이 어디에 속하는지 드러낸다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

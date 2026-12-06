@@ -1,6 +1,8 @@
 {:qs/view 1
  :id "theme-button"
  :title "Theme"
- :type :ui/button
- :props {:title "Theme" :command [:command :theme/toggle]}
- :placements [{:container "titlebar" :slot :toolbar :order 30}]}
+ :type :ui/icon-button
+ :props {:title "Theme"
+         :icon "theme"
+         :command [:command :view:toggle-theme]}
+ :placements [{:container "titlebar" :slot :toolbar :order 50}]}

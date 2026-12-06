@@ -36,8 +36,10 @@ const commands = [
   { id: 'palette/open', title: 'Command palette', category: 'View', key: 'Ctrl-/', context: [] },
   { id: 'picker/open', title: 'Go to page', category: 'View', key: 'Mod-K', context: [] },
   { id: 'overlay/close', palette: false, title: 'Close overlay', category: 'View', key: 'Escape', context: [] },
-  { id: 'dock/toggle', title: 'Toggle dock', category: 'View', context: [] },
-  { id: 'theme/toggle', title: 'Toggle theme', category: 'View', context: [] },
+  { id: 'view:toggle-left-sidebar', title: 'Toggle left sidebar', category: 'View', context: [] },
+  { id: 'view:toggle-right-sidebar', title: 'Toggle right sidebar', category: 'View', context: [] },
+  { id: 'view:toggle-panel', title: 'Toggle panel', category: 'View', context: [] },
+  { id: 'view:toggle-theme', title: 'Toggle theme', category: 'View', context: [] },
 ]
 
 const workbench = {
@@ -50,12 +52,25 @@ const workbench = {
   containers: {
     titlebar: {
       id: 'titlebar', region: 'titlebar', layout: 'row', size: { height: 48 }, rules: { toolbar: true },
+      slots: { items: { layout: 'row', gap: 8, align: 'center' }, toolbar: { position: 'end', gap: 4 } },
       items: [{ id: 'page-name', type: 'titlebar/page-name', title: 'Page name', source: 'page-name', order: 10 }],
-      toolbar: [],
+      toolbar: [
+        { id: 'toggle-left-button', type: 'ui/icon-button', title: 'Toggle left sidebar', icon: 'sidebar-left', command: ['command', 'view:toggle-left-sidebar'], source: 'toggle-left-button', order: 10 },
+        { id: 'toggle-right-button', type: 'ui/icon-button', title: 'Toggle right sidebar', icon: 'sidebar-right', command: ['command', 'view:toggle-right-sidebar'], source: 'toggle-right-button', order: 20 },
+        { id: 'toggle-panel-button', type: 'ui/icon-button', title: 'Toggle panel', icon: 'panel-bottom', command: ['command', 'view:toggle-panel'], source: 'toggle-panel-button', order: 30 },
+        { id: 'save-button', type: 'ui/icon-button', title: 'Save', icon: 'save', command: ['command', 'editor/save'], source: 'save-button', order: 40 },
+        { id: 'theme-button', type: 'ui/icon-button', title: 'Theme', icon: 'theme', command: ['command', 'view:toggle-theme'], source: 'theme-button', order: 50 },
+      ],
     },
     ilhs: {
       id: 'ilhs', region: 'ilhs', layout: 'column', size: { width: 280, 'min-width': 200, 'max-width': 420 }, rules: { resizable: true },
       items: [{ id: 'explorer', type: 'explorer/tree', title: 'Explorer', source: 'explorer', order: 10 }],
+      toolbar: [],
+    },
+    rhs: {
+      id: 'rhs', region: 'rhs', layout: 'column', size: { width: 320, 'min-width': 240, 'max-width': 480 }, rules: { resizable: true },
+      slots: { items: { layout: 'column', align: 'stretch' }, toolbar: { position: 'top', gap: 4 } },
+      items: [{ id: 'rhs-aux', type: 'rhs/aux', title: 'Inspector', order: 10 }],
       toolbar: [],
     },
     main: {
@@ -112,6 +127,14 @@ function commandResponse (id, args, context = {}) {
       return { ok: true, id, effects: [{ effect: 'overlay/open', view: 'page-picker' }] }
     case 'overlay/close':
       return { ok: true, id, effects: [{ effect: 'overlay/close' }] }
+    case 'view:toggle-left-sidebar':
+      return { ok: true, id, effects: [{ effect: 'view/toggle', target: 'left' }] }
+    case 'view:toggle-right-sidebar':
+      return { ok: true, id, effects: [{ effect: 'view/toggle', target: 'right' }] }
+    case 'view:toggle-panel':
+      return { ok: true, id, effects: [{ effect: 'view/toggle', target: 'panel' }] }
+    case 'view:toggle-theme':
+      return { ok: true, id, effects: [{ effect: 'theme/toggle' }] }
     case 'navigation/open-page': {
       const next = args?.path ?? 'index.md'
       return { ok: true, id, effects: [
@@ -169,10 +192,13 @@ checks.push(
   ['bootstrap does not push history', bootstrapRequest?.context?.push === false],
   ['canonical history URL', window.location.pathname === '/s/docs/index.md'],
 )
-window.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true }))
+const cm = root?.querySelector('.cm-content')
+const cmBeforePalette = cm?.textContent ?? ''
+cm?.dispatchEvent(new window.KeyboardEvent('keydown', { key: '/', ctrlKey: true, bubbles: true, cancelable: true }))
 await new Promise((resolve) => setTimeout(resolve, 300))
 const paletteRequest = commandRequests.find((request) => request.id === 'palette/open')
 const paletteRendered = root?.querySelector('qs-command-palette') !== null
+const cmUnchanged = (root?.querySelector('.cm-content')?.textContent ?? '') === cmBeforePalette
 const pickerCommand = [...(root?.querySelectorAll('.qs-overlay-item') ?? [])].find((button) => button.textContent.includes('Go to page'))
 pickerCommand?.click()
 await new Promise((resolve) => setTimeout(resolve, 300))
@@ -194,6 +220,27 @@ checks.push(
   ['editor-scoped save is not global', saveAfterBody === saveAfterEditor],
 )
 
+// Toolbar slots and view toggles (desktop).
+const toolbar = root?.querySelector('.qs-titlebar .qs-slot-toolbar')
+const toolbarCount = toolbar?.querySelectorAll('.qs-icon').length ?? 0
+await root.executeCommand('view:toggle-left-sidebar')
+const leftHidden = root?.querySelector('.qs-body .qs-lhs') === null
+await root.executeCommand('view:toggle-left-sidebar')
+const leftRestored = root?.querySelector('.qs-body .qs-lhs') !== null
+await root.executeCommand('view:toggle-right-sidebar')
+const rightShown = root?.querySelector('.qs-body > .qs-rhs') !== null
+await root.executeCommand('view:toggle-right-sidebar')
+await root.executeCommand('view:toggle-panel')
+const panelHidden = root?.querySelector('.qs-bhs') === null
+await root.executeCommand('view:toggle-panel')
+const panelRestored = root?.querySelector('.qs-bhs') !== null
+checks.push(
+  ['toolbar slot renders icons', toolbarCount === 5],
+  ['left sidebar toggle hides lhs/ilhs', leftHidden && leftRestored],
+  ['right sidebar toggle shows rhs', rightShown],
+  ['panel toggle hides bhs', panelHidden && panelRestored],
+)
+
 // Dirty guard and save race.
 root.store.setText('# dirty')
 globalThis.confirm = () => false
@@ -210,6 +257,7 @@ checks.push(
 
 checks.push(
   ['palette request omits page text', paletteRequest?.context?.text === undefined],
+  ['palette shortcut bypasses CM comment', cmUnchanged],
   ['command palette opens', paletteRendered],
   ['palette switches to picker', pickerRendered],
   ['overlay closes on Escape', overlayClosed],

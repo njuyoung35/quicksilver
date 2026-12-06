@@ -43,6 +43,16 @@ A container owns its size/layout:
  :rules {:resizable true :scroll true}}
 ```
 
+A container also defines its item/toolbar slots:
+
+```clojure
+:slots {:items {:layout :row :gap 8 :align :center}
+        :toolbar {:position :end :gap 4}}
+```
+
+Toolbar items are views placed in `:slot :toolbar`; each container owns the
+relative toolbar position (`start/end/top/bottom`).
+
 A view declares what it is and where it goes:
 
 ```clojure

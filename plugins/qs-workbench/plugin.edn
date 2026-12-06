@@ -13,8 +13,10 @@
                    "view-containers/overlay.edn"]
  :views ["views/page-name.edn"
          "views/space-switcher.edn"
+         "views/toggle-left-button.edn"
+         "views/toggle-right-button.edn"
+         "views/toggle-panel-button.edn"
          "views/save-button.edn"
-         "views/dock-button.edn"
          "views/theme-button.edn"
          "views/explorer.edn"
          "views/overview.edn"

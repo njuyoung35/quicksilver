@@ -1,0 +1,8 @@
+{:qs/view 1
+ :id "toggle-panel-button"
+ :title "Toggle panel"
+ :type :ui/icon-button
+ :props {:title "Toggle panel"
+         :icon "panel-bottom"
+         :command [:command :view:toggle-panel]}
+ :placements [{:container "titlebar" :slot :toolbar :order 30}]}

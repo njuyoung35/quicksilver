@@ -47,8 +47,12 @@ try {
   check('workbench is EDN', workbenchResponse.headers.get('content-type')?.startsWith('application/edn'))
   check('no diagnostics', Array.isArray(workbench.diagnostics) && workbench.diagnostics.length === 0)
   const commandIds = (workbench.commands ?? []).map((command) => command.id)
-  check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save'))
+  check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save') && commandIds.includes('view:toggle-left-sidebar'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
+  check('container toolbar slot', workbench.containers?.titlebar?.slots?.toolbar?.position === 'end')
+  const toggle = await post('view:toggle-left-sidebar')
+  check('view toggle command', toggle.ok === true && (toggle.effects ?? []).some((effect) => effect.effect === 'view/toggle' && effect.target === 'left'))
+
   const mobile = workbench.devices?.mobile
   check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '100%' && mobile?.['hide-containers']?.includes('bhs') === true)
 

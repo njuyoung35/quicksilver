@@ -3,4 +3,6 @@
  :title "Status bar"
  :region :statusbar
  :layout :row
- :size {:height 24}}
+ :size {:height 24}
+ :slots {:items {:layout :row :gap 8 :align :center}
+ :toolbar {:position :end :gap 4}}}

@@ -4,4 +4,6 @@
  :region :titlebar
  :layout :row
  :size {:height 48}
- :rules {:toolbar true}}
+ :rules {:toolbar true}
+ :slots {:items {:layout :row :gap 8 :align :center}
+ :toolbar {:position :end :gap 4}}}

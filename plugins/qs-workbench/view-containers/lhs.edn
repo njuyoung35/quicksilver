@@ -3,4 +3,6 @@
  :title "Activity bar"
  :region :lhs
  :layout :column
- :size {:width 48}}
+ :size {:width 48}
+ :slots {:items {:layout :column :gap 4 :align :center}
+ :toolbar {:position :bottom :gap 4}}}

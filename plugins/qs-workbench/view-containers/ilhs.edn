@@ -4,4 +4,6 @@
  :region :ilhs
  :layout :column
  :size {:width 280 :min-width 200 :max-width 420}
- :rules {:resizable true :scroll true}}
+ :rules {:resizable true :scroll true}
+ :slots {:items {:layout :column :align :stretch}
+ :toolbar {:position :top :gap 4}}}

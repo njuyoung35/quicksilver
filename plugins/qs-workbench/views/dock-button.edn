@@ -1,6 +1,0 @@
-{:qs/view 1
- :id "dock-button"
- :title "Dock"
- :type :ui/button
- :props {:title "Dock" :command [:command :dock/toggle]}
- :placements [{:container "titlebar" :slot :toolbar :order 20}]}

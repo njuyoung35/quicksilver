@@ -31,6 +31,8 @@ author: deepseek
 - [ ] wiki link `[[…]]`
 - [ ] linked mention
 - [x] explorer (파일 트리: 빈 폴더 옵션 `show-empty-folders`, 기본 표시)
+- [x] view container slots (items/toolbar positions)
+- [x] view toggles (left/right sidebar, panel, theme)
 - [x] command registry (`qs.commands/register!`, `/api/commands`)
 - [x] code modules (`.cljc`/`.cljs`가 view/command를 programmatic 등록)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)

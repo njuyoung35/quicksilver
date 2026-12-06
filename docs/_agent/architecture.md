@@ -127,6 +127,15 @@ author: deepseek
 - command ID를 도메인 네임스페이스로 정리: `editor/save`, `navigation/open-page`, `navigation/switch-space`; `register!`가 `/` 없는 id를 거부.
 - command palette에 category 라벨 표시.
 
+## 이번 턴의 변경 (2026-12-06, 15차)
+
+- view container `:slots` 도입: items layout/gap/align + toolbar position(start/end/top/bottom).
+- 공통 `qs-container` 렌더러가 slot을 해석; titlebar/statusbar/bhs/sidebar가 각자 위치를 정의.
+- 데스크톱 titlebar toolbar에 left/right sidebar, panel, save, theme 아이콘 추가.
+- `view:toggle-*` command와 `view/toggle` effect: 데스크톱 상태(leftSidebarOpen/rightSidebarOpen/panelOpen), 모바일 drawer 토글.
+- command ID namespace는 `/`와 `:` 모두 허용.
+- sidebar/panel 닫기·열기 상태 및 smoke 테스트 추가.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

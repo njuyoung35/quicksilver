@@ -3,4 +3,5 @@
  :title "Main area"
  :region :main
  :layout :fill
- :size {}}
+ :size {}
+ :slots {:items {:layout :fill}}}

@@ -49,6 +49,13 @@ author: deepseek
 - 상태바: 루트, space, 인덱스 상태, 동기화 상태.
 - 커맨드 팔레트가 모든 동작의 단일 발견 지점.
 
+## toolbar와 view 토글
+
+- 각 view container는 `:items`와 `:toolbar` 슬롯을 갖는다. 아이템 배치(`:layout`, `:gap`, `:align`)와 툴바 상대 위치(`:position :start/:end/:top/:bottom`)는 컨테이너 EDN이 정의한다.
+- 데스크톱 titlebar 우측 toolbar에는 **왼쪽 사이드바 / 오른쪽 사이드바 / panel / save / theme** 아이콘이 있다.
+- 왼쪽 토글은 `lhs`+`ilhs`, 오른쪽 토글은 `rhs` Inspector, panel 토글은 `bhs`를 접고 편다. 명령 이름은 `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme`.
+- 모바일에서는 이 toolbar 토글을 숨기고 edge swipe drawer를 쓴다. toolbar 버튼은 40px 터치 타깃과 동일한 아이콘 체계를 따른다.
+
 ## view와 view container
 
 - **view container**는 영역(layout)과 규칙(size, min/max, resizable, scroll, modal)을 정의한다. `view-containers/*.edn`.

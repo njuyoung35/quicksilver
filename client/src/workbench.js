@@ -70,7 +70,7 @@ function matchShortcut (event, shortcut) {
     event.shiftKey === shift && event.altKey === alt
 }
 
-/** A view container: renders its layout mode and the views placed in it. */
+/** A view container: renders its item/toolbar slots from the container EDN. */
 export class QsContainer extends LitElement {
   static properties = {
     container: { attribute: false },
@@ -100,6 +100,68 @@ export class QsContainer extends LitElement {
     return this.container?.toolbar ?? []
   }
 
+  slots () {
+    return this.container?.slots ?? {}
+  }
+
+  itemsLayout () {
+    return this.slots().items?.layout ?? this.container?.layout ?? 'column'
+  }
+
+  toolbarPosition () {
+    const configured = this.slots().toolbar?.position
+    if (configured) return configured
+    return this.itemsLayout() === 'column' ? 'top' : 'end'
+  }
+
+  slotStyle (config) {
+    const styles = []
+    if (config?.gap !== undefined) styles.push(`--qs-slot-gap:${config.gap}px`)
+    if (config?.align) styles.push(`align-items:${config.align}`)
+    return styles.join(';')
+  }
+
+  toolbarView (position) {
+    const toolbar = this.toolbar()
+    if (toolbar.length === 0) return nothing
+    return html`<div class="qs-slot-toolbar" data-position=${position} style=${this.slotStyle(this.slots().toolbar)}>${toolbar.map((item) => this.itemView(item))}</div>`
+  }
+
+  itemsView (layout) {
+    const items = this.items()
+    if (items.length === 0) return nothing
+    const direction = layout === 'row' || layout === 'fill' ? 'row' : 'column'
+    return html`<div class="qs-slot-items ${direction}" style=${this.slotStyle(this.slots().items)}>${items.map((item) => this.itemView(item))}</div>`
+  }
+
+  renderTabs () {
+    const items = this.items()
+    const toolbar = this.toolbar()
+    if (items.length === 0 && toolbar.length === 0) return nothing
+    const active = items.find((item) => item.id === this._activeTab) ?? items[0]
+    const position = this.toolbarPosition()
+    return html`
+      <div class="qs-bhs-tabs">
+        ${position === 'start' ? this.toolbarView(position) : nothing}
+        ${items.map((item) => html`
+          <button
+            type="button"
+            class="qs-tab ${active && item.id === active.id ? 'is-active' : ''}"
+            @click=${() => { this._activeTab = item.id; this.requestUpdate() }}
+          >${item.title ?? item.id ?? item.type}</button>
+        `)}
+        ${position === 'end' ? this.toolbarView(position) : nothing}
+        <button
+          type="button"
+          class="qs-tab-close"
+          title="Close panel"
+          @click=${() => this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command: 'view:toggle-panel', args: {} } }))}
+        >×</button>
+      </div>
+      <div class="qs-bhs-body">${active ? this.itemView(active) : nothing}</div>
+    `
+  }
+
   render () {
     const container = this.container
     if (!container) return nothing
@@ -113,36 +175,20 @@ export class QsContainer extends LitElement {
       return html`<div class="qs-overlay-content">${this.itemView(active)}</div>`
     }
 
-    if (container.layout === 'tabs') {
-      if (items.length === 0 && toolbar.length === 0) return nothing
-      const active = items.find((item) => item.id === this._activeTab) ?? items[0]
-      return html`
-        <div class="qs-bhs-tabs">
-          ${items.map((item) => html`
-            <button
-              type="button"
-              class="qs-tab ${active && item.id === active.id ? 'is-active' : ''}"
-              @click=${() => { this._activeTab = item.id; this.requestUpdate() }}
-            >${item.title ?? item.id ?? item.type}</button>
-          `)}
-          <button
-            type="button"
-            class="qs-tab-close"
-            title="Close dock"
-            @click=${() => this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command: 'dock/toggle', args: {} } }))}
-          >×</button>
-        </div>
-        <div class="qs-bhs-body">${active ? this.itemView(active) : nothing}</div>
-      `
-    }
-
+    if (container.layout === 'tabs') return this.renderTabs()
     if (items.length === 0 && toolbar.length === 0) return nothing
-    const wrapper = container.layout === 'row'
-      ? 'qs-row'
-      : container.layout === 'fill'
-        ? 'qs-fill'
-        : 'qs-col'
-    return html`<div class=${wrapper}>${items.map((item) => this.itemView(item))}${toolbar.map((item) => this.itemView(item))}</div>`
+
+    const layout = this.itemsLayout()
+    const position = this.toolbarPosition()
+    const before = position === 'start' || position === 'top'
+    const outer = position === 'top' || position === 'bottom' ? 'column' : 'row'
+    return html`
+      <div class="qs-slot-stack ${outer}">
+        ${before ? this.toolbarView(position) : nothing}
+        ${this.itemsView(layout)}
+        ${before ? nothing : this.toolbarView(position)}
+      </div>
+    `
   }
 }
 customElements.define('qs-container', QsContainer)
@@ -180,7 +226,7 @@ export class QsWorkbench extends LitElement {
     this.store.addEventListener('change', this._onStore)
     this.addEventListener('qs-command', this._onCommand)
     window.addEventListener('popstate', this._onPopState)
-    window.addEventListener('keydown', this._onKeyDown)
+    window.addEventListener('keydown', this._onKeyDown, true)
     window.addEventListener('beforeunload', this._onBeforeUnload)
     window.addEventListener('resize', this._onResize)
     window.addEventListener('pointerdown', this._onPointerDown, true)
@@ -194,7 +240,7 @@ export class QsWorkbench extends LitElement {
     this.store.removeEventListener('change', this._onStore)
     this.removeEventListener('qs-command', this._onCommand)
     window.removeEventListener('popstate', this._onPopState)
-    window.removeEventListener('keydown', this._onKeyDown)
+    window.removeEventListener('keydown', this._onKeyDown, true)
     window.removeEventListener('beforeunload', this._onBeforeUnload)
     window.removeEventListener('resize', this._onResize)
     window.removeEventListener('pointerdown', this._onPointerDown, true)
@@ -334,11 +380,13 @@ export class QsWorkbench extends LitElement {
     if (event.key === 'Escape') {
       if (this.store.state.overlay) {
         event.preventDefault()
+        event.stopPropagation()
         void this.executeCommand('overlay/close')
         return
       }
       if (this._activeCommand) {
         event.preventDefault()
+        event.stopPropagation()
         this.cancelActive()
         return
       }
@@ -347,6 +395,7 @@ export class QsWorkbench extends LitElement {
       if (!matchShortcut(event, command.key)) continue
       if (!this.scopeAllows(command.scope, event)) continue
       event.preventDefault()
+      event.stopPropagation()
       void this.executeCommand(command.id)
       return
     }
@@ -443,9 +492,21 @@ export class QsWorkbench extends LitElement {
         case 'history/replace':
           if (effect.url && effect.url !== window.location.pathname) window.history.replaceState({}, '', effect.url)
           break
-        case 'dock/toggle':
-          this.store.update({ dockOpen: !this.store.state.dockOpen })
+        case 'view/toggle': {
+          const target = effect.target
+          if (this.isMobileLayout()) {
+            if (target === 'left') this.setDrawer(!this.store.state.drawerOpen)
+            else if (target === 'right') this.setRightDrawer(!this.store.state.rightDrawerOpen)
+            else if (target === 'panel') this.store.update({ panelOpen: !this.store.state.panelOpen })
+          } else if (target === 'left') {
+            this.store.update({ leftSidebarOpen: !this.store.state.leftSidebarOpen })
+          } else if (target === 'right') {
+            this.store.update({ rightSidebarOpen: !this.store.state.rightSidebarOpen })
+          } else if (target === 'panel') {
+            this.store.update({ panelOpen: !this.store.state.panelOpen })
+          }
           break
+        }
         case 'theme/toggle': {
           const theme = this.store.state.theme === 'dark' ? 'light' : 'dark'
           document.documentElement.dataset.theme = theme
@@ -610,7 +671,6 @@ export class QsWorkbench extends LitElement {
     const edgeWidth = Number(drawer['edge-width'] ?? 28)
     const anyDrawer = state.drawerOpen || state.rightDrawerOpen
     const menuButton = mobile && drawer.toggle !== false
-    const rhsVisible = Boolean(rhs) && rhs.rules?.collapsed === false && px(rhs.size?.width, 0) > 0
 
     const containerEl = (container) => container
       ? html`<qs-container .container=${container} .store=${this.store}></qs-container>`
@@ -650,13 +710,15 @@ export class QsWorkbench extends LitElement {
             : nothing}
           ${anyDrawer ? html`<div class="qs-drawer-backdrop" @click=${() => this.closeDrawers()}></div>` : nothing}
         `
-      : html`
-          <div class="qs-drawer">
-            <aside class="qs-lhs">${containerEl(lhs)}</aside>
-            <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
-          </div>
-          ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
-        `
+      : state.leftSidebarOpen
+        ? html`
+            <div class="qs-drawer">
+              <aside class="qs-lhs">${containerEl(lhs)}</aside>
+              <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
+            </div>
+            ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
+          `
+        : nothing
 
     return html`
       <div class="qs-shell ${mobile ? 'qs-mobile' : ''}" style=${layoutStyle(containers, state.layoutOverrides)}>
@@ -676,9 +738,11 @@ export class QsWorkbench extends LitElement {
         <div class="qs-body">
           ${drawerEl}
           <main class="qs-main">${containerEl(main)}</main>
-          ${rhsVisible && !hidden.has('rhs') ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
+          ${!mobile && state.rightSidebarOpen && rhs && !hidden.has('rhs')
+            ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>`
+            : nothing}
         </div>
-        ${bhs && !hidden.has('bhs') && state.dockOpen
+        ${bhs && !hidden.has('bhs') && state.panelOpen
           ? html`
               ${bhs.rules?.resizable !== false && !mobile ? this.resizer('bhs', 'h') : nothing}
               <footer class="qs-bhs">${containerEl(bhs)}</footer>`

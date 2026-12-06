@@ -1,8 +1,8 @@
 (ns qs.commands.ui
-  "Workbench UI commands registered programmatically in CLJC.
+  "View commands registered programmatically in CLJC.
 
-  These are pure effect commands: the server returns an effect, and the
-  client applies it. No JS interop is needed, so this file is CLJC."
+  Command IDs use the VS Code-like `view:` namespace. Handlers return effects;
+  the client applies them to the view container state."
   (:require [qs.commands :as commands]))
 
 (commands/register!
@@ -27,21 +27,37 @@
              {:effects [{:effect "overlay/close"}]})})
 
 (commands/register!
- {:id "dock/toggle"
-  :title "Toggle dock"
+ {:id "view:toggle-left-sidebar"
+  :title "Toggle left sidebar"
   :category "View"
   :scope "global"
   :context []
   :handler (fn [_ _]
-             {:effects [{:effect "dock/toggle"}
-                        {:effect "overlay/close"}]})})
+             {:effects [{:effect "view/toggle" :target "left"}]})})
 
 (commands/register!
- {:id "theme/toggle"
+ {:id "view:toggle-right-sidebar"
+  :title "Toggle right sidebar"
+  :category "View"
+  :scope "global"
+  :context []
+  :handler (fn [_ _]
+             {:effects [{:effect "view/toggle" :target "right"}]})})
+
+(commands/register!
+ {:id "view:toggle-panel"
+  :title "Toggle panel"
+  :category "View"
+  :scope "global"
+  :context []
+  :handler (fn [_ _]
+             {:effects [{:effect "view/toggle" :target "panel"}]})})
+
+(commands/register!
+ {:id "view:toggle-theme"
   :title "Toggle theme"
   :category "View"
   :scope "global"
   :context []
   :handler (fn [_ _]
-             {:effects [{:effect "theme/toggle"}
-                        {:effect "overlay/close"}]})})
+             {:effects [{:effect "theme/toggle"}]})})

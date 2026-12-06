@@ -1,0 +1,8 @@
+{:qs/view 1
+ :id "toggle-left-button"
+ :title "Toggle left sidebar"
+ :type :ui/icon-button
+ :props {:title "Toggle left sidebar"
+         :icon "sidebar-left"
+         :command [:command :view:toggle-left-sidebar]}
+ :placements [{:container "titlebar" :slot :toolbar :order 10}]}

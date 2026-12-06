@@ -1,6 +1,8 @@
 {:qs/view 1
  :id "save-button"
  :title "Save"
- :type :ui/button
- :props {:title "Save" :command [:command :editor/save]}
- :placements [{:container "titlebar" :slot :toolbar :order 10}]}
+ :type :ui/icon-button
+ :props {:title "Save"
+         :icon "save"
+         :command [:command :editor/save]}
+ :placements [{:container "titlebar" :slot :toolbar :order 40}]}

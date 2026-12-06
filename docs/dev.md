@@ -67,7 +67,9 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
-- command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `picker/open`.
+- command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 또는 `:` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `view:toggle-panel`.
+- view container `:slots`가 아이템 배치와 toolbar 상대 위치를 소유한다. 예: titlebar `:toolbar {:position :end}`, ilhs `{:position :top}`, lhs `{:position :bottom}`.
+- toolbar 버튼은 `:ui/icon-button` view로 정의되고 `:icon`(sidebar-left/right, panel-bottom, save, theme)을 쓴다. 데스크톱 전용 토글은 모바일 CSS에서 숨긴다.
 - 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
 - `:context` 메타데이터로 필요한 client context만 보낸다(팔레트/토글에는 text를 싣지 않는다). `:scope`로 shortcut 범위를 판정한다(예: `editor/save`는 editor에서만).
 - bootstrap/popstate는 `push:false`로 history를 replace하고, 사용자 이동은 push한다. save는 `save/applied`로 현재 space/path/text와 일치할 때만 반영한다.
@@ -110,7 +112,7 @@ curl -X POST -H 'content-type: application/json' \
 - region 수치는 `plugins/qs-workbench/view-containers/*.edn`의 `:size`가 소유한다(ux.md 레이아웃 표).
 - ilhs/bhs는 드래그·키보드로 리사이즈되고, device/local 레이어로 `localStorage`(`qs-layout`)에 저장된다. 더블클릭 초기화.
 - palette(`Ctrl-/`)/picker(`Mod-K`)는 overlay 컨테이너의 view다. ↑↓/Enter/Esc, 배경 클릭 닫기.
-- 명령은 `qs-command` CustomEvent로 발행된다 (`editor/save`, `navigation/open-page`, `navigation/switch-space`, `dock/toggle`, `theme/toggle`).
+- 명령은 `qs-command` CustomEvent로 발행된다 (`editor/save`, `navigation/open-page`, `navigation/switch-space`, `view:toggle-left-sidebar`, `view:toggle-panel`, `view:toggle-theme`).
 
 ## UI 스택 (확정)
 
