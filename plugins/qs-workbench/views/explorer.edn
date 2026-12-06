@@ -3,4 +3,39 @@
  :title "Explorer"
  :type :explorer/tree
  :config {:properties {:show-empty-folders {:type :boolean :default true}}}
- :placements [{:container "ilhs" :slot :items :order 10}]}
+ :placements [{:container "ilhs" :slot :items :order 10}]
+ :menus
+ [{:id "explorer/folder"
+   :when "explorer.target.kind == 'folder'"
+   :items
+   [{:command "explorer:new-page" :group "new"}
+    {:command "explorer:new-folder" :group "new"}
+    {:separator true}
+    {:command "explorer:rename"}
+    {:command "explorer:delete" :danger true}]}
+  {:id "explorer/page"
+   :when "explorer.target.kind == 'page'"
+   :items
+   [{:command "navigation/open-page" :title "Open"}
+    {:separator true}
+    {:command "explorer:rename"}
+    {:command "explorer:move-page" :title "Move to…"}
+    {:command "explorer:delete" :danger true}]}
+  {:id "explorer/root"
+   :when "explorer.target.kind == 'root'"
+   :items
+   [{:command "explorer:new-page"}
+    {:command "explorer:new-folder"}]}]
+ :keybindings
+ [{:key "N" :command "explorer:new-page"
+   :when "explorer.target.kind == 'folder' || explorer.target.kind == 'root'"}
+  {:key "Shift-N" :command "explorer:new-folder"
+   :when "explorer.target.kind == 'folder' || explorer.target.kind == 'root'"}
+  {:key "r" :command "explorer:rename"
+   :when "explorer.target.kind == 'page' || explorer.target.kind == 'folder'"}
+  {:key "Delete" :command "explorer:delete"
+   :when "explorer.target.kind == 'page' || explorer.target.kind == 'folder'"}
+  {:key "M" :command "explorer:move-page"
+   :when "explorer.target.kind == 'page'"}
+  {:key "Enter" :command "navigation/open-page"
+   :when "explorer.target.kind == 'page'"}]}

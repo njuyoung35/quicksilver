@@ -4,6 +4,7 @@
             [qs.discovery :as discovery]
             [qs.commands :as commands]
             [qs.commands.builtin]
+            [qs.commands.explorer]
             [qs.commands.ui]
             [qs.fs :as fs]
             [qs.http :as http]

@@ -219,3 +219,170 @@
       (when (and (node-fs/existsSync file) (.isFile (node-fs/statSync file)))
         (let [text (node-fs/readFileSync file "utf8")]
           (merge {:path rel} (parse-frontmatter text)))))))
+
+;; --- Explorer file operations -------------------------------------------------
+
+(defn- safe-rel-path
+  "Resolves a relative path (empty means the space root) inside `root`."
+  [root rel]
+  (when (string? rel)
+    (let [root (path/resolve root)
+          target (path/resolve root rel)]
+      (when (or (= target root) (str/starts-with? target (str root path/sep)))
+        target))))
+
+(defn- valid-name?
+  "Rejects path separators, traversal names and hidden dot names."
+  [name]
+  (and (string? name)
+       (not (str/blank? name))
+       (not (contains? #{"." ".."} name))
+       (not (re-find #"[/\\\u0000]" name))
+       (not (str/starts-with? name "."))))
+
+(defn- page-filename [name]
+  (cond
+    (markdown? name) name
+    (str/includes? name ".") nil
+    :else (str name ".md")))
+
+(defn- result-error [message]
+  {:ok false :error message})
+
+(defn- unique-target
+  "Appends a numeric suffix until `target` does not exist."
+  [target]
+  (if-not (node-fs/existsSync target)
+    target
+    (let [dir (path/dirname target)
+          ext (path/extname target)
+          base (path/basename target ext)]
+      (loop [n 2]
+        (let [candidate (path/join dir (str base "-" n ext))]
+          (if (node-fs/existsSync candidate)
+            (recur (inc n))
+            candidate))))))
+
+(defn create-page!
+  "Creates an empty Markdown page under `parent`; returns {:ok path}."
+  [cfg space parent name]
+  (if-let [root (space-root cfg space)]
+    (let [parent (or parent "")
+          parent-dir (safe-rel-path root parent)
+          filename (page-filename (or name "untitled"))]
+      (cond
+        (not parent-dir) (result-error "invalid parent path")
+        (not (and (node-fs/existsSync parent-dir)
+                  (.isDirectory (node-fs/statSync parent-dir))))
+        (result-error "parent folder not found")
+        (not filename) (result-error "page name must end in .md or .markdown")
+        (not (valid-name? filename)) (result-error "invalid page name")
+        :else
+        (let [target (path/join parent-dir filename)]
+          (if (node-fs/existsSync target)
+            (result-error (str "already exists: " (path/relative root target)))
+            (try
+              (node-fs/writeFileSync target "")
+              {:ok true :path (path/relative root target)}
+              (catch :default error
+                (result-error (.-message error))))))))
+    (result-error "unknown space")))
+
+(defn create-folder!
+  "Creates a directory under `parent`; returns {:ok path}."
+  [cfg space parent name]
+  (if-let [root (space-root cfg space)]
+    (let [parent (or parent "")
+          parent-dir (safe-rel-path root parent)]
+      (cond
+        (not parent-dir) (result-error "invalid parent path")
+        (not (and (node-fs/existsSync parent-dir)
+                  (.isDirectory (node-fs/statSync parent-dir))))
+        (result-error "parent folder not found")
+        (not (valid-name? name)) (result-error "invalid folder name")
+        :else
+        (let [target (path/join parent-dir name)]
+          (if (node-fs/existsSync target)
+            (result-error (str "already exists: " (path/relative root target)))
+            (try
+              (node-fs/mkdirSync target)
+              {:ok true :path (path/relative root target)}
+              (catch :default error
+                (result-error (.-message error))))))))
+    (result-error "unknown space")))
+
+(defn rename!
+  "Renames a page/folder in place; returns {:ok path}. Pages keep their extension."
+  [cfg space rel name]
+  (if-let [root (space-root cfg space)]
+    (let [source (safe-rel-path root rel)]
+      (cond
+        (or (not source) (= source (path/resolve root))) (result-error "invalid source path")
+        (not (node-fs/existsSync source)) (result-error "path not found")
+        (not (valid-name? name)) (result-error "invalid name")
+        :else
+        (let [file? (.isFile (node-fs/statSync source))
+              target-name (if file?
+                            (if (str/includes? name ".")
+                              name
+                              (str name (path/extname source)))
+                            name)
+              _ (when (and file? (not (markdown? target-name)))
+                  (throw (ex-info "page name must end in .md or .markdown" {})))
+              target (path/join (path/dirname source) target-name)]
+          (cond
+            (node-fs/existsSync target) (result-error (str "already exists: " (path/relative root target)))
+            :else
+            (try
+              (node-fs/renameSync source target)
+              {:ok true :path (path/relative root target)}
+              (catch :default error
+                (result-error (.-message error))))))))
+    (result-error "unknown space")))
+
+(defn move-page!
+  "Moves a page into another directory; returns {:ok path}."
+  [cfg space rel target-dir]
+  (if-let [root (space-root cfg space)]
+    (let [source (safe-rel-path root rel)
+          target-dir (safe-rel-path root (or target-dir ""))]
+      (cond
+        (or (not source) (= source (path/resolve root))) (result-error "invalid source path")
+        (not (node-fs/existsSync source)) (result-error "page not found")
+        (not (and target-dir (node-fs/existsSync target-dir)
+                  (.isDirectory (node-fs/statSync target-dir))))
+        (result-error "target folder not found")
+        :else
+        (let [target (path/join target-dir (path/basename source))]
+          (cond
+            (not (.isFile (node-fs/statSync source))) (result-error "only pages can be moved")
+            (= source target) (result-error "page is already in that folder")
+            (node-fs/existsSync target) (result-error (str "already exists: " (path/relative root target)))
+            :else
+            (try
+              (node-fs/renameSync source target)
+              {:ok true :path (path/relative root target)}
+              (catch :default error
+                (result-error (.-message error))))))))
+    (result-error "unknown space")))
+
+(defn trash!
+  "Moves a page/folder into the hidden .trash directory; returns {:ok path}."
+  [cfg space rel]
+  (if-let [root (space-root cfg space)]
+    (let [source (safe-rel-path root rel)]
+      (cond
+        (or (not source) (= source (path/resolve root))) (result-error "invalid source path")
+        (not (node-fs/existsSync source)) (result-error "path not found")
+        :else
+        (try
+          (let [trash (path/join root ".trash")
+                _ (node-fs/mkdirSync trash #js {:recursive true})
+                stamp (.toISOString (js/Date.))
+                safe-stamp (str/replace stamp #"[:.]" "-")
+                target (unique-target (path/join trash (str safe-stamp "-" (path/basename source))))]
+            (node-fs/renameSync source target)
+            {:ok true :path (path/relative root target)})
+          (catch :default error
+            (result-error (.-message error))))))
+    (result-error "unknown space")))

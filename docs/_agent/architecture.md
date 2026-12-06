@@ -136,6 +136,14 @@ author: deepseek
 - command ID namespace는 `/`와 `:` 모두 허용.
 - sidebar/panel 닫기·열기 상태 및 smoke 테스트 추가.
 
+## 이번 턴의 변경 (2026-12-06, 16차)
+
+- explorer v2: inline create/rename, `.trash` 삭제, drag/move 모드, keyboard tree, EDN context menus.
+- stored state는 `explorerSelection` + `contextMenu`; focus/input/visible/hover는 DOM/이벤트에서 derive.
+- shortcut은 focus scope stack(menu → view → container → app)으로 해석; 메뉴는 owner view bindings를 anchor target으로 위임.
+- `when` 문자열 subset parser, context menu shortcut badges, `N`/`Shift+N`/`r`/`Delete`/`M` context bindings.
+- server file ops: create/rename/trash/move, current page path/URL 보정.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

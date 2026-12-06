@@ -54,6 +54,8 @@ plugins/qs-workbench/
   - `:items {:layout :row|:column|:fill|:tabs|:overlay, :gap, :align}` — 컨테이너별 아이템 배치.
   - `:toolbar {:position :start|:end|:top|:bottom, :gap}` — 툴바의 상대 위치는 각 컨테이너가 정의한다.
   - titlebar/statusbar는 `:end`, 사이드바는 `:top`/`:bottom`, bhs는 탭 바 `:end`.
+- view는 `:menus`와 `:keybindings`를 가질 수 있다. 메뉴는 command wrapper 목록이고, keybinding은 focus scope 안에서만 활성화된다. `:when`은 `!`, `&&`, `||`, `==`, `!=`, parentheses와 context key를 지원하는 문자열 subset이다.
+- shortcut 해석은 `menu → view → container → app` focus scope stack을 따른다. context menu는 owner view bindings를 anchor target으로 위임한다.
 - `:size`는 height/width와 min/max를 담는다. **레이아웃 수치는 테마가 아니라 컨테이너 EDN이 소유**한다.
 - resizable 컨테이너는 클라이언트가 `size`의 min/max로 클램프한다. 조정값은 device/local 레이어(`localStorage: qs-layout`)에 저장.
 - `:rules`: `:resizable`, `:scroll`, `:collapsed`, `:toolbar`, `:modal`, `:backdrop`, `:align`.

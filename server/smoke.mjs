@@ -77,6 +77,32 @@ try {
   check('save without page is a no-op', noop.ok === true && noop.noop === true)
   check('save no-op closes overlay', (noop.effects ?? []).some((effect) => effect.effect === 'overlay/close'))
 
+  check('explorer view declares menus and bindings',
+    (workbench.views?.explorer?.menus?.length ?? 0) === 3 && (workbench.views?.explorer?.keybindings?.length ?? 0) >= 5)
+
+  const editDraft = await post('explorer:new-page', { space: 'notes', parent: '' }, { space: 'notes' })
+  check('new page opens inline edit', editDraft.effects?.some((effect) => effect.effect === 'explorer/edit' && effect.mode === 'create-page'))
+  const created = await post('explorer:new-page', { space: 'notes', parent: '', name: 'smoke-page' }, { space: 'notes' })
+  check('new page creates and opens', created.ok === true && created.effects?.some((effect) => effect.effect === 'store/patch' && effect.value?.currentPath === 'smoke-page.md'))
+  const renamed = await post('explorer:rename', { space: 'notes', path: 'smoke-page.md', name: 'renamed' }, { space: 'notes', path: 'smoke-page.md' })
+  check('rename updates current path', renamed.ok === true && renamed.effects?.some((effect) => effect.effect === 'store/patch' && effect.value?.currentPath === 'renamed.md'))
+  const folder = await post('explorer:new-folder', { space: 'notes', parent: '', name: 'box' }, { space: 'notes' })
+  check('new folder created', folder.ok === true)
+  const moved = await post('explorer:move-page', { space: 'notes', path: 'renamed.md', targetDir: 'box' }, { space: 'notes', path: 'renamed.md' })
+  check('page move updates current path', moved.ok === true && moved.effects?.some((effect) => effect.effect === 'store/patch' && effect.value?.currentPath === 'box/renamed.md'))
+  const removed = await post('explorer:delete', { space: 'notes', path: 'box/renamed.md' }, { space: 'notes', path: 'box/renamed.md' })
+  check('delete current page clears it', removed.ok === true && removed.effects?.some((effect) => effect.effect === 'store/patch' && effect.value?.currentPath === null))
+  const deep = await post('explorer:new-folder', { space: 'notes', parent: '', name: 'deep' }, { space: 'notes' })
+  const note = await post('explorer:new-page', { space: 'notes', parent: 'deep', name: 'note' }, { space: 'notes' })
+  check('page can be created inside folder', note.ok === true && note.effects?.some((effect) => effect.value?.currentPath === 'deep/note.md'))
+  const folderRenamed = await post('explorer:rename', { space: 'notes', path: 'deep', name: 'archive' }, { space: 'notes', path: 'deep/note.md' })
+  check('folder rename moves current page path', folderRenamed.ok === true && folderRenamed.effects?.some((effect) => effect.value?.currentPath === 'archive/note.md'))
+  const folderDeleted = await post('explorer:delete', { space: 'notes', path: 'archive' }, { space: 'notes', path: 'archive/note.md' })
+  check('folder delete clears current page', folderDeleted.ok === true && folderDeleted.effects?.some((effect) => effect.value?.currentPath === null))
+
+  const notesTree = await (await fetch(`${base}/api/spaces/notes/tree`)).json()
+  check('trash stays hidden', !(notesTree.folders ?? []).some((path) => path.startsWith('.trash')))
+
   const unknown = await post('does/not-exist')
   check('unknown command fails', unknown.ok === false)
 

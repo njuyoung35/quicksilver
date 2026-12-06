@@ -80,6 +80,26 @@ lazy activation이 기본이다. `:on-startup`은 최소한만 쓴다.
 | `:configuration` | space/플러그인 설정 스키마 | `contributes.configuration` |
 | `:triggers` | 인라인 트리거 문자 확장 | — |
 
+## View menus and context keybindings
+
+A view may declare menus and context-only keybindings:
+
+```clojure
+{:menus [{:id "explorer/page"
+          :when "explorer.target.kind == 'page'"
+          :items [{:command "navigation/open-page"}
+                  {:separator true}
+                  {:command "explorer:rename"}
+                  {:command "explorer:delete" :danger true}]}]
+ :keybindings [{:key "r" :command "explorer:rename"
+                :when "explorer.target.kind == 'page' || explorer.target.kind == 'folder'"}]}
+```
+
+`when` supports `!`, `&&`, `||`, `==`, `!=`, parentheses, strings, booleans and
+context keys such as `view.explorer.visible`, `focusedView`,
+`explorer.target.kind`, `menu.open`. A view's bindings are active only while
+that view (or its owned menu) is in the focus scope stack.
+
 ## API 네임스페이스 (목표)
 
 Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 EDN 또는 `Promise`/`future`.

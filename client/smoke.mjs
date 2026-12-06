@@ -40,6 +40,11 @@ const commands = [
   { id: 'view:toggle-right-sidebar', title: 'Toggle right sidebar', category: 'View', context: [] },
   { id: 'view:toggle-panel', title: 'Toggle panel', category: 'View', context: [] },
   { id: 'view:toggle-theme', title: 'Toggle theme', category: 'View', context: [] },
+  { id: 'explorer:new-page', title: 'New page', category: 'Explorer', context: ['space', 'path'] },
+  { id: 'explorer:new-folder', title: 'New folder', category: 'Explorer', context: ['space', 'path'] },
+  { id: 'explorer:rename', title: 'Rename', category: 'Explorer', context: ['space', 'path'] },
+  { id: 'explorer:delete', title: 'Move to trash', category: 'Explorer', confirm: 'Move this item to .trash?', context: ['space', 'path'] },
+  { id: 'explorer:move-page', title: 'Move to…', category: 'Explorer', context: ['space', 'path'] },
 ]
 
 const workbench = {
@@ -64,7 +69,36 @@ const workbench = {
     },
     ilhs: {
       id: 'ilhs', region: 'ilhs', layout: 'column', size: { width: 280, 'min-width': 200, 'max-width': 420 }, rules: { resizable: true },
-      items: [{ id: 'explorer', type: 'explorer/tree', title: 'Explorer', source: 'explorer', order: 10 }],
+      items: [{
+        id: 'explorer', type: 'explorer/tree', title: 'Explorer', source: 'explorer', order: 10,
+        menus: [
+          { id: 'explorer/folder', when: "explorer.target.kind == 'folder'", items: [
+            { command: 'explorer:new-page' },
+            { command: 'explorer:new-folder' },
+            { separator: true },
+            { command: 'explorer:rename' },
+            { command: 'explorer:delete', danger: true },
+          ] },
+          { id: 'explorer/page', when: "explorer.target.kind == 'page'", items: [
+            { command: 'navigation/open-page', title: 'Open' },
+            { separator: true },
+            { command: 'explorer:rename' },
+            { command: 'explorer:move-page', title: 'Move to…' },
+            { command: 'explorer:delete', danger: true },
+          ] },
+          { id: 'explorer/root', when: "explorer.target.kind == 'root'", items: [
+            { command: 'explorer:new-page' },
+            { command: 'explorer:new-folder' },
+          ] },
+        ],
+        keybindings: [
+          { key: 'N', command: 'explorer:new-page', when: "explorer.target.kind == 'folder' || explorer.target.kind == 'root'" },
+          { key: 'Shift-N', command: 'explorer:new-folder', when: "explorer.target.kind == 'folder' || explorer.target.kind == 'root'" },
+          { key: 'r', command: 'explorer:rename', when: "explorer.target.kind == 'page' || explorer.target.kind == 'folder'" },
+          { key: 'Delete', command: 'explorer:delete', when: "explorer.target.kind == 'page' || explorer.target.kind == 'folder'" },
+          { key: 'M', command: 'explorer:move-page', when: "explorer.target.kind == 'page'" },
+        ],
+      }],
       toolbar: [],
     },
     rhs: {
@@ -135,6 +169,16 @@ function commandResponse (id, args, context = {}) {
       return { ok: true, id, effects: [{ effect: 'view/toggle', target: 'panel' }] }
     case 'view:toggle-theme':
       return { ok: true, id, effects: [{ effect: 'theme/toggle' }] }
+    case 'explorer:new-page':
+      return { ok: true, id, effects: [{ effect: 'explorer/edit', mode: 'create-page', view: 'explorer', space: context.space ?? 'docs', parent: args?.parent ?? '' }] }
+    case 'explorer:new-folder':
+      return { ok: true, id, effects: [{ effect: 'explorer/edit', mode: 'create-folder', view: 'explorer', space: context.space ?? 'docs', parent: args?.parent ?? '' }] }
+    case 'explorer:rename':
+      return { ok: true, id, effects: [{ effect: 'explorer/edit', mode: 'rename', view: 'explorer', space: context.space ?? 'docs', path: args?.path ?? 'index.md' }] }
+    case 'explorer:delete':
+      return { ok: true, id, effects: [] }
+    case 'explorer:move-page':
+      return { ok: true, id, effects: [{ effect: 'explorer/move-mode', view: 'explorer', path: args?.path ?? 'index.md' }] }
     case 'navigation/open-page': {
       const next = args?.path ?? 'index.md'
       return { ok: true, id, effects: [
@@ -261,6 +305,47 @@ checks.push(
   ['command palette opens', paletteRendered],
   ['palette switches to picker', pickerRendered],
   ['overlay closes on Escape', overlayClosed],
+)
+
+// Explorer context menu and focus-stack shortcut resolution.
+const pageRow = root?.querySelector('[data-qs-kind="page"][data-qs-path="adr.md"]')
+pageRow?.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 300 }))
+await new Promise((resolve) => setTimeout(resolve, 350))
+const pageMenu = root?.querySelector('.qs-context-menu')
+const pageMenuText = pageMenu?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 450))
+const renameInput = root?.querySelector('.qs-tree-input')
+const renameVisible = renameInput?.value === 'adr.md'
+renameInput?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+const renameClosed = root?.querySelector('.qs-tree-input') === null
+
+const folderRow = root?.querySelector('[data-qs-kind="folder"][data-qs-path="empty"]')
+folderRow?.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 260 }))
+await new Promise((resolve) => setTimeout(resolve, 350))
+const folderMenuText = root?.querySelector('.qs-context-menu')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 450))
+const createInput = root?.querySelector('.qs-tree-input')
+const createVisible = createInput?.value === 'untitled.md'
+createInput?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+
+const filter = root?.querySelector('.qs-tree-filter input')
+const newPageBeforeFilter = commandRequests.filter((request) => request.id === 'explorer:new-page').length
+filter?.focus()
+filter?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'n', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 150))
+const newPageAfterFilter = commandRequests.filter((request) => request.id === 'explorer:new-page').length
+
+checks.push(
+  ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r')],
+  ['context menu hides after command', root?.querySelector('.qs-context-menu') === null],
+  ['r opens inline rename', renameVisible && renameClosed],
+  ['explorer folder menu', folderMenuText.includes('New page N') && folderMenuText.includes('New folder')],
+  ['N opens inline create', createVisible],
+  ['filter input suppresses context shortcuts', newPageAfterFilter === newPageBeforeFilter],
 )
 
 // Mobile layout: drawer closed by default, swipe open/close.

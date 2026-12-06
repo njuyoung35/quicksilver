@@ -212,3 +212,23 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 .qs-menu { z-index: 1; }
 .qs-titlebar, .qs-titlebar qs-container, .qs-titlebar .qs-slot-stack, .qs-titlebar .qs-slot-items, .qs-titlebar .qs-menu-positioner { overflow: visible; }
 .qs-titlebar, .qs-statusbar { flex: 0 0 auto; }
+
+/* Explorer focus, inline editing, drag targets and generic command menu. */
+.qs-tree-body { outline: none; }
+.qs-tree-row.is-selected { background: var(--color-base-200); }
+.qs-tree-row.is-focused { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.qs-tree-row.is-active { font-weight: 500; }
+.qs-tree-row.is-move-target { cursor: copy; }
+.qs-tree-row.is-drop-target { background: color-mix(in oklab, var(--color-primary) 18%, transparent); outline: 1px dashed var(--color-primary); outline-offset: -1px; }
+.qs-tree-body.is-drop-target { background: color-mix(in oklab, var(--color-primary) 8%, transparent); }
+.qs-tree-edit { gap: 6px; }
+.qs-tree-input { flex: 1; min-width: 0; background: var(--color-base-100); border: 1px solid var(--color-primary); border-radius: 4px; padding: 1px 5px; font: inherit; color: inherit; outline: none; }
+.qs-tree-hint { margin: 0 8px 6px; padding: 5px 7px; border-radius: 5px; background: var(--color-base-200); font-size: 11px; opacity: 0.85; }
+.qs-context-menu { position: fixed; z-index: 90; min-width: 200px; max-width: 280px; padding: 4px; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); border-radius: var(--radius-box, 8px); box-shadow: 0 18px 44px rgb(0 0 0 / 0.3); }
+.qs-context-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; border: 0; border-radius: var(--radius-field, 6px); background: none; color: inherit; padding: 6px 9px; text-align: left; font-size: 13px; cursor: pointer; }
+.qs-context-item:hover, .qs-context-item:focus-visible { background: var(--color-base-200); outline: none; }
+.qs-context-item.is-danger { color: var(--color-error); }
+.qs-context-item:disabled { opacity: 0.4; cursor: default; }
+.qs-context-shortcut { font-family: var(--font-mono, monospace); font-size: 10px; opacity: 0.45; white-space: nowrap; }
+.qs-context-separator { height: 1px; margin: 4px 6px; background: var(--color-base-300); }
+.qs-context-empty { margin: 0; padding: 8px 9px; font-size: 12px; opacity: 0.55; }

@@ -117,6 +117,12 @@ author: deepseek
 
 **근거.** VS Code처럼 컨테이너가 자기 chrome의 배치를 소유하고, 공통 item/toolbar 렌더러가 이를 해석한다. command namespace는 `view:`로 고정해 UI 동작이 어디에 속하는지 드러낸다.
 
+## ADR-0016 — focus scope stack and view-declared context shortcuts
+
+**결정.** focus/selection/hover/menu/input 개념은 유지하되, store에는 `explorerSelection`과 `contextMenu`만 둔다. focus는 `document.activeElement`와 `data-qs-scope` 조상으로, input/visible은 이벤트 시점에 파생한다. shortcut은 메뉴 → view → container → app 순서의 **focus scope stack**으로 해석하며, context menu는 owner view의 bindings를 anchor target으로 위임한다. view의 `:keybindings`가 command의 global shortcut을 context 안에서 가로챈다.
+
+**근거.** 전역 focus/input/hover 상태 동기화 버그를 피하고, 메뉴가 닫히면 자연스럽게 하위 scope로 우선순위가 돌아간다. 사용자는 VS Code식 `view.explorer.visible`/`focusedView`/when 문자열과 같은 멘탈 모델을 유지한다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

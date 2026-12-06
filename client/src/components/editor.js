@@ -57,6 +57,12 @@ export class QsTextEditor extends QSElement {
     this._lastPath = null
   }
 
+  connectedCallback () {
+    super.connectedCallback()
+    this.setAttribute('data-qs-scope', 'view')
+    this.setAttribute('data-qs-id', this.item?.id ?? 'texteditor')
+  }
+
   firstUpdated () {
     this._createEditor()
   }

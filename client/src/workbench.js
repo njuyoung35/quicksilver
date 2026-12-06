@@ -4,6 +4,7 @@ import { QsStore } from './store.js'
 import * as api from './api.js'
 import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
+import { evaluateWhen } from './when.js'
 
 function px (value, fallback) {
   const number = Number(value)
@@ -214,6 +215,10 @@ export class QsWorkbench extends LitElement {
     this._onPointerDown = (event) => this.startSwipe(event)
     this._onPointerUp = (event) => this.endSwipe(event)
     this._onPointerCancel = () => { this._swipe = null }
+    this._onContextMenu = (event) => this.openContextMenu(event.detail)
+    this._onMenuCommand = (event) => this.runMenuCommand(event.detail)
+    this._onMenuClose = () => this.closeContextMenu()
+    this._menuAnchor = null
   }
 
   createRenderRoot () {
@@ -225,6 +230,9 @@ export class QsWorkbench extends LitElement {
     document.documentElement.dataset.theme = this.store.state.theme
     this.store.addEventListener('change', this._onStore)
     this.addEventListener('qs-command', this._onCommand)
+    this.addEventListener('qs-context-menu', this._onContextMenu)
+    this.addEventListener('qs-menu-command', this._onMenuCommand)
+    this.addEventListener('qs-menu-close', this._onMenuClose)
     window.addEventListener('popstate', this._onPopState)
     window.addEventListener('keydown', this._onKeyDown, true)
     window.addEventListener('beforeunload', this._onBeforeUnload)
@@ -239,6 +247,9 @@ export class QsWorkbench extends LitElement {
     this.cancelActive()
     this.store.removeEventListener('change', this._onStore)
     this.removeEventListener('qs-command', this._onCommand)
+    this.removeEventListener('qs-context-menu', this._onContextMenu)
+    this.removeEventListener('qs-menu-command', this._onMenuCommand)
+    this.removeEventListener('qs-menu-close', this._onMenuClose)
     window.removeEventListener('popstate', this._onPopState)
     window.removeEventListener('keydown', this._onKeyDown, true)
     window.removeEventListener('beforeunload', this._onBeforeUnload)
@@ -283,6 +294,227 @@ export class QsWorkbench extends LitElement {
     } else {
       void this.executeCommand('navigation/switch-space', { space: route.space }, { push: false })
     }
+  }
+
+  isEditableTarget (element) {
+    return Boolean(element?.closest?.('input, textarea, select, [contenteditable="true"], .cm-content, .cm-editor'))
+  }
+
+  viewElement (id) {
+    return this.querySelector(`[data-qs-scope="view"][data-qs-id="${String(id).replace(/"/g, '\\"')}"]`)
+  }
+
+  viewVisible (id) {
+    const element = this.viewElement(id)
+    if (!element) return false
+    if (this.isMobileLayout()) {
+      const drawer = element.closest('.qs-drawer')
+      if (drawer && !drawer.classList.contains('is-open')) return false
+    }
+    return true
+  }
+
+  targetFromElement (element) {
+    const row = element?.closest?.('[data-qs-kind]')
+    if (!row) return null
+    return {
+      kind: row.getAttribute('data-qs-kind'),
+      path: row.getAttribute('data-qs-path') ?? '',
+      name: row.getAttribute('data-qs-name') ?? '',
+    }
+  }
+
+  focusStack () {
+    const menu = this.store.state.contextMenu
+    const stack = []
+    if (menu) stack.push({ kind: 'menu', id: 'context-menu', owner: menu.owner, target: menu.target })
+    let element = document.activeElement
+    while (element && element !== document.documentElement) {
+      const kind = element.getAttribute?.('data-qs-scope')
+      const id = element.getAttribute?.('data-qs-id')
+      if (kind === 'view' || kind === 'container') stack.push({ kind, id, element })
+      element = element.parentElement
+    }
+    if (menu && !stack.some((scope) => scope.kind === 'view' && scope.id === menu.owner)) {
+      const owner = this.viewElement(menu.owner)
+      if (owner) stack.push({ kind: 'view', id: menu.owner, element: owner })
+    }
+    stack.push({ kind: 'app', id: 'app' })
+    const seen = new Set()
+    return stack.filter((scope) => {
+      const key = `${scope.kind}:${scope.id}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+
+  scopeTarget (scope) {
+    const state = this.store.state
+    if (scope.kind === 'menu') return scope.target ?? null
+    if (scope.kind === 'view') {
+      if (state.contextMenu?.owner === scope.id) return state.contextMenu.target
+      const active = document.activeElement
+      const item = scope.element?.contains?.(active) ? this.targetFromElement(active) : null
+      if (item) return item
+      if (scope.id === 'explorer') return state.explorerSelection ?? { kind: 'root', path: '', name: '' }
+    }
+    if (scope.kind === 'container' && scope.id === 'ilhs') {
+      return state.explorerSelection ?? { kind: 'root', path: '', name: '' }
+    }
+    return null
+  }
+
+  focusedViewId () {
+    const stack = this.focusStack()
+    return stack.find((scope) => scope.kind === 'view')?.id ?? (this.store.state.contextMenu?.owner ?? null)
+  }
+
+  contextValues (target = null, extra = {}) {
+    const state = this.store.state
+    const active = document.activeElement
+    const explorer = this.viewElement('explorer')
+    const ilhs = this.querySelector('.qs-ilhs')
+    const values = {
+      'view.explorer.visible': this.viewVisible('explorer'),
+      'view.explorer.focused': Boolean(explorer?.contains?.(active)),
+      focusedView: this.focusedViewId(),
+      'container.ilhs.focused': Boolean(ilhs?.contains?.(active)),
+      inputFocus: this.isEditableTarget(active),
+      'editor.textFocus': Boolean(active?.closest?.('.cm-content')),
+      'menu.open': Boolean(state.contextMenu),
+      'menu.owner': state.contextMenu?.owner ?? '',
+      'explorer.target.kind': target?.kind ?? '',
+      'explorer.target.path': target?.path ?? '',
+      'explorer.selection.kind': state.explorerSelection?.kind ?? '',
+      'explorer.selection.path': state.explorerSelection?.path ?? '',
+      'explorer.hover.kind': '',
+      ...extra,
+    }
+    for (const id of Object.keys(state.workbench?.views ?? {})) {
+      const element = this.viewElement(id)
+      values[`view.${id}.visible`] = this.viewVisible(id)
+      values[`view.${id}.focused`] = Boolean(element?.contains?.(active))
+    }
+    return values
+  }
+
+  viewBindings (view) {
+    return view?.item?.keybindings ?? []
+  }
+
+  targetArgs (target) {
+    const kind = target?.kind ?? 'root'
+    const path = target?.path ?? ''
+    return {
+      space: this.store.state.space,
+      path,
+      kind,
+      parent: kind === 'folder' ? path : '',
+    }
+  }
+
+  effectiveShortcut (commandId, view, target) {
+    const context = this.contextValues(target)
+    for (const binding of this.viewBindings(view)) {
+      if (binding.command !== commandId) continue
+      if (!evaluateWhen(binding.when, context)) continue
+      return binding.key
+    }
+    return (this.store.state.workbench?.commands ?? []).find((command) => command.id === commandId)?.key ?? null
+  }
+
+  contextBinding (event) {
+    if (this.isEditableTarget(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) return null
+    const menu = this.store.state.contextMenu
+    if (menu) {
+      const owner = this.viewElement(menu.owner)
+      for (const binding of this.viewBindings(owner)) {
+        if (!matchShortcut(event, binding.key)) continue
+        const target = menu.target
+        if (!evaluateWhen(binding.when, this.contextValues(target))) continue
+        return { binding, target, args: this.targetArgs(target) }
+      }
+    }
+    for (const scope of this.focusStack()) {
+      if (!['view', 'container'].includes(scope.kind)) continue
+      const view = scope.kind === 'view' ? scope.element : null
+      const target = this.scopeTarget(scope)
+      if (!target) continue
+      for (const binding of this.viewBindings(view)) {
+        if (!matchShortcut(event, binding.key)) continue
+        if (!evaluateWhen(binding.when, this.contextValues(target))) continue
+        return { binding, target, args: this.targetArgs(target) }
+      }
+    }
+    return null
+  }
+
+  buildMenuItems (view, target) {
+    const context = this.contextValues(target)
+    const commands = this.store.state.workbench?.commands ?? []
+    const items = []
+    for (const menu of view?.item?.menus ?? []) {
+      if (!evaluateWhen(menu.when, context)) continue
+      for (const entry of menu.items ?? []) {
+        if (entry.separator) {
+          if (items.length > 0 && !items[items.length - 1].separator) items.push({ separator: true })
+          continue
+        }
+        if (!evaluateWhen(entry.when, context)) continue
+        const command = commands.find((candidate) => candidate.id === entry.command)
+        if (!command) continue
+        items.push({
+          command: command.id,
+          title: entry.title ?? command.title ?? command.id,
+          key: this.effectiveShortcut(command.id, view, target),
+          danger: Boolean(entry.danger),
+          disabled: Boolean(entry.disabled),
+          args: this.targetArgs(target),
+        })
+      }
+    }
+    while (items.length > 0 && items[items.length - 1].separator) items.pop()
+    return items
+  }
+
+  openContextMenu (detail) {
+    const view = detail?.view ? this.viewElement(detail.view) : this.viewElement('explorer')
+    if (!view) return
+    const target = detail?.target
+    if (!target) return
+    const items = this.buildMenuItems(view, target)
+    if (items.length === 0) return
+    this._menuAnchor = detail.anchor ?? document.activeElement
+    this.store.update({
+      explorerSelection: target,
+      contextMenu: {
+        owner: view.getAttribute('data-qs-id') ?? 'explorer',
+        view: view.getAttribute('data-qs-id') ?? 'explorer',
+        target,
+        items,
+        x: Math.max(4, Math.min(detail.x ?? 8, window.innerWidth - 220)),
+        y: Math.max(4, Math.min(detail.y ?? 8, window.innerHeight - Math.min(360, items.length * 34 + 16))),
+      },
+    })
+  }
+
+  closeContextMenu () {
+    if (!this.store.state.contextMenu) return
+    const anchor = this._menuAnchor
+    this._menuAnchor = null
+    this.store.update({ contextMenu: null })
+    if (anchor?.isConnected) requestAnimationFrame(() => anchor.focus?.())
+  }
+
+  runMenuCommand (detail) {
+    if (!detail?.command) return
+    this.closeContextMenu()
+    void this.executeCommand(detail.command, detail.args ?? {})
+  }
+
+  clearExplorerMenu () {
+    if (this.store.state.contextMenu) this.closeContextMenu()
   }
 
   buildShortcuts () {
@@ -378,11 +610,21 @@ export class QsWorkbench extends LitElement {
   }
 
   handleShortcut (event) {
+    const menu = this.store.state.contextMenu
+    if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' ', 'Tab'].includes(event.key)) {
+      return
+    }
     if (event.key === 'Escape') {
       if (this.store.state.overlay) {
         event.preventDefault()
         event.stopPropagation()
         void this.executeCommand('overlay/close')
+        return
+      }
+      if (menu) {
+        event.preventDefault()
+        event.stopPropagation()
+        this.closeContextMenu()
         return
       }
       if (this._activeCommand) {
@@ -391,6 +633,17 @@ export class QsWorkbench extends LitElement {
         this.cancelActive()
         return
       }
+    }
+    if (this.isEditableTarget(event.target) &&
+        !event.ctrlKey && !event.metaKey && !event.altKey) {
+      return
+    }
+    const binding = this.contextBinding(event)
+    if (binding) {
+      event.preventDefault()
+      event.stopPropagation()
+      void this.executeCommand(binding.binding.command, binding.args)
+      return
     }
     for (const command of this._shortcuts) {
       if (!matchShortcut(event, command.key)) continue
@@ -428,13 +681,23 @@ export class QsWorkbench extends LitElement {
   }
 
   async executeCommand (id, args = {}, options = {}) {
+    const stateBefore = this.store.state
+    const metadata = (stateBefore.workbench?.commands ?? []).find((command) => command.id === id)
+    if (metadata?.confirm && !args.__confirmed) {
+      const message = typeof metadata.confirm === 'string' ? metadata.confirm : (metadata.confirm.message ?? 'Are you sure?')
+      if (typeof globalThis.confirm === 'function' && !globalThis.confirm(message)) {
+        this.store.log(`cancelled ${id}`, 'info')
+        return { ok: false, id, cancelled: true, reason: 'confirm' }
+      }
+      args = { ...args, __confirmed: true }
+    }
+    if (this.store.state.contextMenu) this.closeContextMenu()
     if (this.shouldGuardNavigation(id, args)) {
       this.store.log('navigation cancelled: unsaved changes')
       return { ok: false, id, cancelled: true, reason: 'dirty' }
     }
     this.cancelActive()
     const state = this.store.state
-    const metadata = (state.workbench?.commands ?? []).find((command) => command.id === id)
     const context = {}
     for (const key of metadata?.context ?? []) {
       if (key === 'space') context.space = state.space
@@ -474,6 +737,11 @@ export class QsWorkbench extends LitElement {
         case 'store/patch': {
           const patch = effect.value ?? {}
           this.store.update(patch)
+          const selection = this.store.state.explorerSelection
+          if (selection?.path && Array.isArray(patch.pages) && Array.isArray(patch.folders)) {
+            const known = new Set([...patch.pages, ...patch.folders])
+            if (!known.has(selection.path)) this.store.update({ explorerSelection: null })
+          }
           if (Object.prototype.hasOwnProperty.call(patch, 'space') ||
               Object.prototype.hasOwnProperty.call(patch, 'currentPath')) {
             this.closeDrawers()
@@ -487,6 +755,16 @@ export class QsWorkbench extends LitElement {
         case 'overlay/close':
           this.closeOverlay()
           break
+        case 'explorer/edit': {
+          const view = this.viewElement(effect.view ?? 'explorer')
+          view?.beginEdit?.(effect)
+          break
+        }
+        case 'explorer/move-mode': {
+          const view = this.viewElement(effect.view ?? 'explorer')
+          view?.beginMove?.(effect)
+          break
+        }
         case 'history/push':
           if (effect.url && effect.url !== window.location.pathname) window.history.pushState({}, '', effect.url)
           break
@@ -693,7 +971,7 @@ export class QsWorkbench extends LitElement {
             ?inert=${!state.drawerOpen}
           >
             ${drawerContainers.includes('lhs') ? html`<aside class="qs-lhs">${containerEl(lhs)}</aside>` : nothing}
-            ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs">${containerEl(ilhs)}</aside>` : nothing}
+            ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs)}</aside>` : nothing}
           </div>
           ${rightDrawerContainers.length > 0
             ? html`
@@ -715,7 +993,7 @@ export class QsWorkbench extends LitElement {
         ? html`
             <div class="qs-drawer">
               <aside class="qs-lhs">${containerEl(lhs)}</aside>
-              <aside class="qs-ilhs">${containerEl(ilhs)}</aside>
+              <aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs)}</aside>
             </div>
             ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
           `
@@ -756,6 +1034,9 @@ export class QsWorkbench extends LitElement {
                   <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
                 </div>
               </div>`
+          : nothing}
+        ${state.contextMenu
+          ? html`<qs-context-menu .state=${state.contextMenu} .store=${this.store}></qs-context-menu>`
           : nothing}
         ${state.error ? html`<div class="qs-error"><span>${state.error}</span><button type="button" @click=${() => this.store.update({ error: null })}>dismiss</button></div>` : nothing}
         ${state.loading ? html`<div class="qs-loading"></div>` : nothing}

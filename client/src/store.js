@@ -45,6 +45,8 @@ export class QsStore extends EventTarget {
       panelOpen: true,
       drawerOpen: false,
       rightDrawerOpen: false,
+      explorerSelection: null,
+      contextMenu: null,
       layoutOverrides: readLayoutOverrides(),
       environment: detectEnvironment(),
       loading: false,

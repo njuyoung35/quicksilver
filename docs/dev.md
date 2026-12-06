@@ -67,6 +67,8 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
+- explorer는 `:menus`/`:keybindings`를 view EDN에 선언하고, 클라이언트가 **focus scope stack**으로 해석한다. 메뉴는 `explorer:new-page`, `explorer:rename`, `explorer:delete`, `explorer:move-page`를 호출한다.
+- `N`/`Shift-N`/`r`/`Delete`/`M`은 explorer 컨텍스트에서만 동작한다. 메뉴가 열려 있으면 메뉴 scope가 anchor target으로 view bindings를 위임하고, filter input에 포커스가 있으면 단일 키 binding은 꺼진다.
 - command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 또는 `:` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `view:toggle-panel`.
 - view container `:slots`가 아이템 배치와 toolbar 상대 위치를 소유한다. 예: titlebar `:toolbar {:position :end}`, ilhs `{:position :top}`, lhs `{:position :bottom}`.
 - toolbar 버튼은 `:ui/icon-button` view로 정의되고 `:icon`(sidebar-left/right, panel-bottom, save, theme)을 쓴다. 데스크톱 전용 토글은 모바일 CSS에서 숨긴다.

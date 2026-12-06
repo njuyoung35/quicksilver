@@ -152,14 +152,14 @@
       (when (and (not= false (:enabled view-config))
                  (when-true? (:when view) context))
         (swap! state assoc-in [:views view-id]
-               (select-keys view [:id :title :type]))
+               (select-keys view [:id :title :type :menus :keybindings]))
         (doseq [placement (:placements view)
                 :let [container-id (:container placement)
                       slot (:slot placement)]]
           (if-not (contains? (:containers @state) container-id)
             (swap! state update :diagnostics conj
                    (str "view " view-id ": unknown container " container-id))
-            (let [item (merge (select-keys view [:id :title :type :when])
+            (let [item (merge (select-keys view [:id :title :type :when :menus :keybindings])
                               (:props view)
                               (:props placement)
                               {:source view-id
