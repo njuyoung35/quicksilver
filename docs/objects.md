@@ -1,7 +1,11 @@
 ---
 author: deepseek
 ---
-# Objects (MVP)
+# Objects
+
+The monospace space now lives at `/var/lib/qs/spaces/monospace`. Its visible PIM
+vocabulary is `Library/PIM.md`; the stateful object model is
+`Library/Objects.md`. (MVP)
 
 The first object-index slice is implemented by the official **`qs-objects`** plugin. It is deliberately small and space-local.
 

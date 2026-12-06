@@ -20,22 +20,17 @@
             ["node:path" :as path]))
 
 (def default-taxa
-  "A deliberately small starter taxonomy. Space models own the live copy."
-  {:capture {:handle "@capture" :label "Capture" :kind :category}
-   :note {:handle "@note" :label "Note" :kind :category}
-   :concept {:handle "@concept" :label "Concept" :kind :category}
-   :person {:handle "@person" :label "Person" :kind :category}
-   :project {:handle "@project" :label "Project" :kind :category}
-   :task {:handle "@task" :label "Task" :kind :category}
-   :area {:handle "@area" :label "Area" :kind :category}
-   :event {:handle "@event" :label "Event" :kind :category}})
-
+{:statement {:handle "@statement", :label "진술", :kind :category, :pim/id "PIM-016", :facets #{:content :tagged :cited :occurred}, :required #{:body :stance}}, :bookmark {:handle "@bookmark", :label "저장 링크", :kind :category, :pim/id "PIM-037", :facets #{:named :content :tagged :cited :source-backed :occurred}, :required #{:target-uri}}, :group {:handle "@group", :label "그룹", :kind :category, :pim/id "PIM-005", :facets #{:named :content :cited :tagged}, :required #{:title}}, :person {:handle "@person", :label "사람", :kind :category, :pim/id "PIM-004", :facets #{:named :content :cited :tagged}, :required #{:title}}, :place {:handle "@place", :label "장소", :kind :category, :pim/id "PIM-006", :facets #{:named :content :cited :tagged}, :required #{:title}}, :task {:handle "@task", :label "할 일", :kind :category, :pim/id "PIM-012", :facets #{:content :tagged :cited :tracked}, :required #{:title}, :defaults #:pim{:status :open}}, :tab-group {:handle "@tab-group", :label "저장 탭 묶음", :kind :category, :pim/id "PIM-038", :facets #{:named :content :tagged :cited :source-backed :occurred}, :required #{:source-ref :tabs}}, :publication {:handle "@publication", :label "인용 자료·판본", :kind :category, :pim/id "PIM-040", :facets #{:named :content :tagged :cited :source-backed}, :required #{:title}}, :archive-bundle {:handle "@archive-bundle", :label "보관 묶음", :kind :category, :pim/id "PIM-033", :facets #{:named :content :tagged :cited :materialized :source-backed}, :required #{:title :bundle-purpose :materials}, :defaults #:pim{:coverage {:state :unknown}}}, :observation {:handle "@observation", :label "자동 관측", :kind :category, :pim/id "PIM-039", :facets #{:content :tagged :cited :source-backed :occurred}, :required #{:source-ref :signal :occurred}}, :membership {:handle "@membership", :label "소속", :kind :category, :pim/id "PIM-015", :facets #{:content :cited :tagged}, :required #{:member :group-ref}, :defaults #:pim{:status :unknown}}, :note {:handle "@note", :label "노트", :kind :category, :pim/id "PIM-002", :facets #{:content :tagged :cited}, :required #{:body}}, :journal-entry {:handle "@journal-entry", :label "일지", :kind :category, :pim/id "PIM-034", :facets #{:content :tagged :cited :periodized :source-backed}, :required #{:period :body}}, :event {:handle "@event", :label "사건·일정", :kind :category, :pim/id "PIM-007", :facets #{:content :tagged :cited :scheduled :occurred}, :required #{:title}}, :timebox {:handle "@timebox", :label "시간 블록", :kind :category, :pim/id "PIM-008", :facets #{:content :cited :scheduled :occurred :tagged}, :required #{:title :scheduled}}, :review {:handle "@review", :label "회고", :kind :category, :pim/id "PIM-009", :facets #{:content :tagged :cited}, :required #{:body :review-period}}, :project {:handle "@project", :label "프로젝트", :kind :category, :pim/id "PIM-011", :facets #{:content :tagged :cited :tracked}, :required #{:title}, :defaults #:pim{:status :planned}}, :course {:handle "@course", :label "학기에 열린 과목", :kind :category, :pim/id "PIM-041", :facets #{:named :content :tagged :cited :periodized :source-backed}, :required #{:title}}, :conversation {:handle "@conversation", :label "대화", :kind :category, :pim/id "PIM-035", :facets #{:named :content :tagged :cited :source-backed}, :required #{:source-ref}}, :concept {:handle "@concept", :label "개념·주제", :kind :category, :pim/id "PIM-003", :facets #{:named :content :tagged :cited}, :required #{:title}}, :area {:handle "@area", :label "영역", :kind :category, :pim/id "PIM-010", :facets #{:named :content :tagged :cited}, :required #{:title}}, :artifact {:handle "@artifact", :label "자료", :kind :category, :pim/id "PIM-032", :facets #{:named :content :tagged :cited :materialized :source-backed :occurred}, :required #{:materials}}, :capture {:handle "@capture", :label "포착", :kind :category, :pim/id "PIM-001", :facets #{:content :tagged :cited :triageable :occurred}, :required #{:body}, :defaults #:pim{:triage :inbox}}, :collection {:handle "@collection", :label "컬렉션", :kind :category, :pim/id "PIM-014", :facets #{:content :tagged :cited}, :required #{:title}}, :decision {:handle "@decision", :label "결정", :kind :category, :pim/id "PIM-013", :facets #{:content :tagged :cited :occurred}, :required #{:body}}, :message {:handle "@message", :label "메시지", :kind :category, :pim/id "PIM-036", :facets #{:content :tagged :cited :source-backed :occurred}, :required #{:source-ref :conversation-ref}}}
+)
 (def default-frames
-  {:inbox {:handle "@inbox" :label "Inbox" :axis :recorded-at :order :desc}
-   :atlas {:handle "@atlas" :label "Atlas" :axis :taxonomy}
-   :calendar {:handle "@calendar" :label "Calendar" :axis :refers-to}
-   :effort {:handle "@effort" :label "Effort" :axis :taxonomy}
-   :archive {:handle "@archive" :label "Archive" :axis :lifecycle}})
+{:inbox {:handle "@inbox", :label "Inbox", :axis :recorded-at, :order :desc, :view :inbox}, :atlas {:handle "@atlas", :label "Atlas", :axis :taxonomy, :view :atlas}, :calendar {:handle "@calendar", :label "Calendar", :axis :time, :view :calendar}, :today {:handle "@today", :label "Today", :axis :time, :period :today, :view :today}, :efforts {:handle "@effort", :label "Efforts", :axis :taxonomy, :view :efforts}, :archive {:handle "@archive", :label "Archive", :axis :source, :view :archive}}
+)
+(def default-relations
+{:represents {:label "내용을 담은 자료", :from #{:artifact}, :to :any, :pim/id "PIM-044", :description "PDF와 서지 판본, 캡처 화면과 저장 링크처럼 확인된 표현에서 피표현 대상으로 향한다. 변환 이력은 derived-from과 표현의 출처에서 조회한다."}, :derived-from {:label "파생됨", :from :any, :to :any, :pim/id "PIM-018", :acyclic true, :description "새로 작성한 기록에서 그 자료가 된 기존 기록으로 향한다."}, :participated-in {:label "참여함", :from #{:person :group}, :to #{:event}, :pim/id "PIM-023", :description "관측하거나 확인한 사건 참여를 기록한다."}, :attaches-to {:label "첨부됨", :from #{:artifact}, :to :any, :pim/id "PIM-043", :description "자료가 메시지·과제·일지 등에 첨부된 맥락을 연결한다. 같은 자료를 여러 맥락에 붙일 수 있다."}, :in-area {:label "영역에 속함", :from #{:project :task :note :artifact :journal-entry :event :course :bookmark}, :to #{:area}, :pim/id "PIM-020", :description "기록과 작업이 닿는 지속적인 책임이나 관심 범위를 연결한다."}, :related-to {:label "관련됨", :from :any, :to :any, :pim/id "PIM-019", :description "사용자가 지정한 연관. 역방향 탐색은 들어오는 간선을 읽는다."}, :part-of {:label "구성 부분", :from #{:tab-group :artifact :publication}, :to #{:tab-group :artifact :publication}, :pim/id "PIM-047", :acyclic true, :pairs #{[:tab-group :tab-group] [:artifact :artifact] [:publication :publication]}, :description "서브 탭 그룹, 자료 구성품, 책의 장처럼 자체 Ref를 가진 구성 부분에서 전체로 향한다."}, :in-collection {:label "컬렉션에 속함", :from :any, :to #{:collection}, :pim/id "PIM-025", :description "기록을 선택한 묶음에 포함한다."}, :for-course {:label "과목 관련", :from :any, :to #{:course}, :pim/id "PIM-045", :description "자료·할 일·행사·노트 등을 확인한 개설 과목에 연결한다."}, :supersedes {:label "새 결정으로 대체함", :from #{:decision}, :to #{:decision}, :pim/id "PIM-026", :acyclic true, :description "새 결정에서 이전 결정으로 향한다. 두 기록을 각각 다시 열 수 있다."}, :time-for {:label "시간을 배정함", :from #{:timebox}, :to #{:task :project :area}, :pim/id "PIM-022", :description "시간 블록을 집중할 대상에 연결한다."}, :for-group {:label "그룹 관련", :from :any, :to #{:group}, :pim/id "PIM-048", :description "자료나 작업을 관련 그룹과 연결한다. 행위자의 정식 소속은 Membership으로 보존한다."}, :in-bundle {:label "보관 묶음에서 발견됨", :from :any, :to #{:archive-bundle}, :pim/id "PIM-042", :acyclic true, :description "출처에서 확인한 구성 또는 별도 표시된 수집 근거를 연결한다. 사본이나 같은 경로 후보는 원래 출처를 각각 유지한다."}, :offered-by {:label "개설 기관", :from #{:course}, :to #{:group}, :pim/id "PIM-046", :description "과목의 개설 기관을 가리킨다."}, :for-project {:label "프로젝트 관련", :from #{:task :observation :note :journal-entry :event :review :conversation :artifact :capture :decision}, :to #{:project}, :pim/id "PIM-021", :description "관련 기록과 다음 행동을 프로젝트에서 이어 찾게 한다."}, :at-place {:label "일어난 장소", :from #{:event}, :to #{:place}, :pim/id "PIM-024", :description "사건의 장소를 연결한다."}, :about {:label "관하여", :from #{:statement :bookmark :publication :observation :note :journal-entry :review :course :artifact :capture :decision :message}, :to :any, :pim/id "PIM-017", :description "내용이 다루는 대상이나 주제를 연결한다."}}
+)
+(def default-facets
+{:periodized #{:period}, :tracked #{:status :due}, :occurred #{:occurred}, :content #{:title :body}, :source-backed #{:source-ref :source-key :source-time :observed-at}, :cited #{:evidence}, :tagged #{:tags}, :triageable #{:triage}, :scheduled #{:scheduled}, :named #{:title :aliases}, :materialized #{:materials}}
+)
 
 (defn- now-iso []
   (.toISOString (js/Date.)))
@@ -71,6 +66,8 @@
    :space/name space
    :taxa default-taxa
    :frames default-frames
+   :relations default-relations
+   :pim/facets default-facets
    :handles {}
    :views {}
    :policies {:promotion/min-uses 3}})
@@ -79,6 +76,8 @@
   (cond-> model
     (nil? (:taxa model)) (assoc :taxa default-taxa)
     (nil? (:frames model)) (assoc :frames default-frames)
+    (nil? (:relations model)) (assoc :relations default-relations)
+    (nil? (:pim/facets model)) (assoc :pim/facets default-facets)
     (nil? (:space/id model)) (assoc :space/id (str "space:" space))
     (nil? (:handles model)) (assoc :handles {})
     (nil? (:views model)) (assoc :views {})
@@ -90,7 +89,7 @@
 (defn- model-page-text [model]
   (str "---\nqs/model: objects\n---\n\n"
        "# Object model\n\n"
-       "This is the visible, stateful model for the space. Edit the EDN block to change taxa and frames.\n\n"
+       "This is the visible, stateful model for the space. It uses the PIM vocabulary; edit the EDN block deliberately.\n\n"
        "```edn\n"
        (pr-str model)
        "\n```\n"))
@@ -98,8 +97,8 @@
 (defn- config-page-text []
   (str "---\nqs/config: space\n---\n\n"
        "# Space config\n\n"
-       "Reserved space configuration page. The object MVP does not interpret these values yet.\n\n"
-       "```edn\n{:space/config 1}\n```\n"))
+       "Reserved space configuration page. PIM import uses `.qs/imports` once the upload contract is adopted.\n\n"
+       "```edn\n{:space/config 1\n :pim {:pack-version 2\n       :import {:staging \".qs/imports\"\n                :manifest \"manifest.edn\"}}}\n```\n"))
 
 (defn- model-block
   "Extracts the first fenced EDN block from the model page."

@@ -4,5 +4,5 @@
            :path "docs"
            :kind "docs"}
           {:name "monospace"
-           :path "monospace"
+           :path "/var/lib/qs/spaces/monospace"
            :kind "space"}]}

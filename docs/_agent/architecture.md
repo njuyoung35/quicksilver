@@ -186,6 +186,12 @@ author: deepseek
 - when AST compiler + generated squint evaluator.
 - squint client core scaffold (`client/core/when.cljs`).
 
+## 이번 턴의 변경 (2026-12-06, 22차)
+
+- PIM vocabulary/model adopted in data-owned monospace.
+- monospace moved to `/var/lib/qs/spaces/monospace`; `spaces.edn` absolute path.
+- import staging `.qs/imports`, pre-change backup, upload API blocked on upstream contract.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

@@ -68,6 +68,7 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다. **module 파일은 `.mod.cljc` 규칙**을 쓰고, core source는 일반 `.cljc`/`.cljs`다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
 - `file:*`는 파일 mutation만 소유한다. explorer는 target/selection/current dir를 채우는 consumer이며, `file:new-file`/`file:new-folder`/`file:rename`/`file:delete`/`file:move`를 호출한다.
+- monospace vault는 `/var/lib/qs/spaces/monospace`의 데이터다. `spaces.edn`은 절대 경로를 쓰고, 업로드는 `.qs/imports`에 stage한다.
 - explorer tree는 서버의 nested `:tree` payload를 그대로 렌더한다. client에는 tree-building 로직이 없다.
 - command palette namespace 목록은 서버 `:command-namespaces` payload를 쓰고, view-type 등록은 각 client component가 self-register한다.
 - `when` string은 서버 `qs.when`이 AST로 compile하고 client는 AST만 평가한다. `client/core/when.cljs`는 squint로 generated JS에 compile된다.

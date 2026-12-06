@@ -52,3 +52,10 @@ Quicksilver에서 "Clojure", "EDN", "모듈", "패키지"는 서로 다른 층�
 - `:`와 `/`는 모두 namespace separator.
 - `ed..` → `editor` 추천 → `editor: ` 삽입.
 - prefix 정의는 `modules/qs-input-prefixes.mod.cljc`가 소유하고, 공통 해석은 `client/src/input-prefix.js`가 한다.
+
+## PIM
+
+- **PIM**: Personal Information Management vocabulary for monospace records.
+- **record**: stable ref + type + revision + recorded-at + typed fields.
+- **material**: a concrete representation of an artifact (source/copy/conversion).
+- **import job**: staged upload that is not committed PIM data until verified.

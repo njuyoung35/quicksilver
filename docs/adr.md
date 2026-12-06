@@ -147,6 +147,12 @@ author: deepseek
 
 **근거.** 정책/스키마를 서버·module에 두고 browser는 얇은 adapter로 유지한다. keydown 조건은 client 평가가 필요하므로 AST만 전달한다.
 
+## ADR-0021 — monospace data root and PIM vocabulary
+
+**결정.** monospace vault는 repository 밖 `/var/lib/qs/spaces/monospace`에 두고 `spaces.edn`에 absolute path로 등록한다. PIM vocabulary는 `Library/PIM.md`와 `Library/Objects.md`가 데이터로 소유하고, server code는 model/engine만 제공한다. 업로드는 `.qs/imports`에 stage하며 API 계약은 upstream 문서를 기다린다.
+
+**근거.** 5년치 기록으로 space가 커져도 repository/build와 분리하고, 데이터는 backup/API/import 경로로 다룰 수 있어야 한다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약
