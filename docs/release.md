@@ -127,11 +127,11 @@ and bump the version before tapping a new tarball.
 The running server serves the same package at:
 
 ```text
-https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz
+https://qs.crayfish-hapatonic.ts.net/s/qs-cli.tgz
 ```
 
 ```sh
-npx -y https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz help
+npx -y https://qs.crayfish-hapatonic.ts.net/s/qs-cli.tgz help
 ```
 
 This route is served from `packages/qs/release` on the server. It is a fallback

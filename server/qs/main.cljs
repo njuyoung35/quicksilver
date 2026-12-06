@@ -194,6 +194,12 @@
     (fn [_req _params]
       (client-index cfg))]
 
+   ["GET" "/s/qs-cli.tgz"
+    (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
+
+   ["GET" "/s/release/qs-cli.tgz"
+    (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
+
    ["GET" "/s/*path"
     (fn [_req _params]
       (client-index cfg))]

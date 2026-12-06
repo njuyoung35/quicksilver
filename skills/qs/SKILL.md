@@ -19,7 +19,7 @@ speak the `/v1` EDN API at the configured base URL.
 npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
 
 # Hosted fallback:
-npx -y https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz help
+npx -y https://qs.crayfish-hapatonic.ts.net/s/qs-cli.tgz help
 
 # Preferred once the npm publication is enabled:
 npx -y @njuyoung35/qs help
