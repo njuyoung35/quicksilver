@@ -2,12 +2,12 @@ import { html } from 'lit'
 import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
+import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { QSElement } from '../base.js'
 import { registerType } from '../registry.js'
-import { ednCodeLanguage, ednHighlightStyle } from '../edn-language.js'
+import { ednFenceHighlighting, ednRainbowBrackets, headingFoldService } from '../edn-editor.js'
 
 const markdownHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3], color: 'var(--color-base-content)', fontWeight: '650' },
@@ -82,7 +82,7 @@ export class QsTextEditor extends QSElement {
     const config = this.store?.state?.workbench?.config?.texteditor ?? {}
     const extensions = []
     if (config['line-numbers'] !== false) {
-      extensions.push(lineNumbers(), highlightActiveLineGutter())
+      extensions.push(lineNumbers(), highlightActiveLineGutter(), foldGutter())
     }
     extensions.push(
       highlightActiveLine(),
@@ -91,11 +91,13 @@ export class QsTextEditor extends QSElement {
       dropCursor(),
       bracketMatching(),
       indentOnInput(),
-      markdown({ codeLanguages: ednCodeLanguage }),
+      markdown(),
+      headingFoldService,
+      ednFenceHighlighting,
+      ednRainbowBrackets,
       syntaxHighlighting(markdownHighlight),
-      syntaxHighlighting(ednHighlightStyle),
       editorTheme,
-      keymap.of([...defaultKeymap, ...historyKeymap]),
+      keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) return
         this.store?.setText(update.state.doc.toString())

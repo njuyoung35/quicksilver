@@ -28,7 +28,7 @@ The current `qs-*` modules are server-side and cannot replace `when.js`,
 
 | # | Candidate | Move to | Value | Risk |
 | --- | --- | --- | --- | --- |
-| 1 | `edn-language.js` custom tokenizer | dependency | real EDN/Clojure parser | done |
+| 1 | `edn-language.js` custom tokenizer | highlight.js | Clojure/EDN highlighting | done |
 | 2 | `util.buildTree` | `qs.spaces` server payload | explorer renderer consumes normalized tree; removes client ordering/empty logic | medium |
 | 3 | `command-args` normalization/defaults | server command metadata + small client resolver | one schema source; less JS policy | medium |
 | 4 | command namespace list for `/` mode | `qs-workbench` payload | palette no longer derives namespaces; input-prefix only parses | low |
@@ -120,8 +120,7 @@ module; it would require a server round-trip per keydown.
   can move to server data (see above); keep DOM/keyboard rendering.
 - `store.js`, `api.js`, `base.js`, `registry.js` — client platform; keep.
 - `icons.js` — Lucide adapter; keep (third-party JS).
-- `edn-language.js` — now a thin wrapper over the Lezer Clojure/EDN language;
-  keep.
+- `edn-language.js` — removed; highlight.js Clojure grammar is used by the editor feature module.
 
 ## 6. If literal Clojure client code is required
 
@@ -143,7 +142,7 @@ This is a real architectural change; estimate separately.
 
 ## 7. Progress
 
-1. **EDN/Clojure highlighter** — done (`@codincod/codemirror-lang-clojure`).
+1. **EDN/Clojure highlighter** — done (`highlight.js` Clojure grammar).
 2. **Server tree + command namespaces** — done. `spaces/tree` has nested `:tree`; switch-space/file patches carry it; workbench carries `:command-namespaces`; explorer consumes server tree.
 3. **Workbench/explorer split** — done incrementally: `shell.js`, `gestures.js`, `components/recovery.js`, `components/devtools.js`, `explorer-tree.js`; workbench/renderer files are smaller.
 4. **Argument schema normalization** — done server-side in `qs.commands/metadata`; legacy shorthand is canonicalized.
@@ -159,9 +158,8 @@ This is a real architectural change; estimate separately.
 
 ## 9. EDN/Clojure highlighting
 
-- Replaced the custom `StreamLanguage` in `client/src/edn-language.js` with
-  `@codincod/codemirror-lang-clojure` (Lezer; covers Clojure, ClojureScript,
-  `.cljc` and EDN).
+- Replaced the custom `StreamLanguage` with highlight.js Clojure grammar in
+  `client/src/edn-editor.js` (covers Clojure, ClojureScript, `.cljc` and EDN).
 - `codemirror-lang-edn` is a CodeMirror 0.19-era template package and is not
   compatible with the current CodeMirror 6 stack.
-- Added `ednHighlightStyle` for keywords/strings/numbers/comments/brackets.
+- Added rainbow bracket levels, heading/fence folds and highlight.js token styles.

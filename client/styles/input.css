@@ -328,3 +328,59 @@ qs-objects-inbox { display: block; height: 100%; min-height: 0; }
 .qs-objects-mention { display: inline-flex; padding: 1px 6px; border: 1px solid var(--color-base-300); border-radius: 999px; font-size: 10px; opacity: 0.8; }
 .qs-objects-mention.is-aspiring { border-style: dashed; opacity: 0.5; }
 .qs-objects-empty { margin: 0; padding: 18px 14px; font-size: 12px; opacity: 0.45; }
+
+/* EDN/Clojure editor: highlight.js tokens, Calva-style rainbow brackets, folds. */
+:root {
+  --qs-rainbow-1: #c0392b;
+  --qs-rainbow-2: #d35400;
+  --qs-rainbow-3: #b7950b;
+  --qs-rainbow-4: #2e8b57;
+  --qs-rainbow-5: #2471a3;
+  --qs-rainbow-6: #7d3c98;
+  --qs-rainbow-7: #7f8c8d;
+}
+
+[data-theme="dark"] {
+  --qs-rainbow-1: #ff6b6b;
+  --qs-rainbow-2: #ffa94d;
+  --qs-rainbow-3: #ffd43b;
+  --qs-rainbow-4: #69db7c;
+  --qs-rainbow-5: #4dabf7;
+  --qs-rainbow-6: #b197fc;
+  --qs-rainbow-7: #adb5bd;
+}
+
+.qs-rainbow-1, .qs-rainbow-1 * { color: var(--qs-rainbow-1); }
+.qs-rainbow-2, .qs-rainbow-2 * { color: var(--qs-rainbow-2); }
+.qs-rainbow-3, .qs-rainbow-3 * { color: var(--qs-rainbow-3); }
+.qs-rainbow-4, .qs-rainbow-4 * { color: var(--qs-rainbow-4); }
+.qs-rainbow-5, .qs-rainbow-5 * { color: var(--qs-rainbow-5); }
+.qs-rainbow-6, .qs-rainbow-6 * { color: var(--qs-rainbow-6); }
+.qs-rainbow-7, .qs-rainbow-7 * { color: var(--qs-rainbow-7); }
+
+.qs-hljs-keyword,
+.qs-hljs-keyword *,
+.qs-hljs-title,
+.qs-hljs-title *,
+.qs-hljs-built_in,
+.qs-hljs-built_in * { color: var(--color-primary); font-weight: 600; }
+.qs-hljs-symbol, .qs-hljs-symbol * { color: var(--color-secondary); }
+.qs-hljs-string, .qs-hljs-string * { color: var(--color-success); }
+.qs-hljs-number, .qs-hljs-number * { color: var(--color-warning); }
+.qs-hljs-literal, .qs-hljs-literal * { color: var(--color-info); }
+.qs-hljs-comment, .qs-hljs-comment * { color: var(--color-base-content); opacity: 0.5; font-style: italic; }
+.qs-hljs-variable, .qs-hljs-variable *,
+.qs-hljs-name, .qs-hljs-name * { color: var(--color-base-content); }
+.qs-hljs-meta, .qs-hljs-meta * { color: var(--color-info); }
+.qs-hljs-punctuation, .qs-hljs-punctuation *,
+.qs-hljs-operator, .qs-hljs-operator * { color: var(--color-base-content); opacity: 0.72; }
+
+.cm-foldGutter .cm-gutterElement {
+  cursor: pointer;
+  opacity: 0.45;
+  padding-inline: 2px;
+}
+.cm-foldGutter .cm-gutterElement:hover {
+  opacity: 1;
+  color: var(--color-primary);
+}
