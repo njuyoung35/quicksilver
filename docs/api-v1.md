@@ -173,7 +173,9 @@ An ops preview is immutable:
 
 Supported ops: `:record/create`, `:record/patch`, `:record/tombstone`,
 `:link/add`, `:link/remove`. A preview returns `:preview-id`, `:digest`,
-`:items`, `:missing-blobs`, `:expires-at` and the original request. Commit:
+`:items`, `:missing-blobs`, `:expires-at` and the original request. The preview
+digest is SHA-256 over a canonical EDN encoding (map keys and set members are
+sorted), so semantically identical requests produce the same digest. Commit:
 
 ```clojure
 {:preview-id #uuid "…"
