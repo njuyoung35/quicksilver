@@ -32,6 +32,7 @@ import {
   FolderPlus,
   FolderInput,
   Circle,
+  Clock,
 } from 'lucide'
 
 const ICONS = {
@@ -73,6 +74,7 @@ const ICONS = {
   'folder-plus': FolderPlus,
   'folder-input': FolderInput,
   circle: Circle,
+  clock: Clock,
 }
 
 const pascal = (name) => String(name).split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')

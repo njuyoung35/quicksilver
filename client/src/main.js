@@ -6,6 +6,7 @@ import './components/overlay.js'
 import './components/context-menu.js'
 import './components/form.js'
 import './components/aux.js'
+import './components/objects.js'
 import './components/panels.js'
 import './workbench.js'
 import { registerType } from './registry.js'
@@ -24,6 +25,7 @@ registerType('ui/icon-button', 'qs-ui-icon-button')
 registerType('palette/command', 'qs-command-palette')
 registerType('picker/page', 'qs-page-picker')
 registerType('form/command', 'qs-command-form')
+registerType('objects/inbox', 'qs-objects-inbox')
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

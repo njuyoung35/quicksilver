@@ -50,6 +50,9 @@ try {
   check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save') && commandIds.includes('view:toggle-left-sidebar') && commandIds.includes('developer:toggle-devtools') && commandIds.includes('developer:open-browser-devtools'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   check('input prefix module', (workbench['input-prefixes'] ?? []).some((prefix) => prefix.prefix === '/' && prefix.mode === 'namespace'))
+  check('object command catalog', ['objects/open-inbox', 'objects/capture', 'objects/refresh'].every((id) => commandIds.includes(id)))
+  check('object inbox view', Boolean(workbench.views?.['objects-inbox']) && (workbench.containers?.overlay?.items ?? []).some((item) => item.id === 'objects-inbox'))
+  check('object titlebar button', (workbench.containers?.titlebar?.toolbar ?? []).some((item) => item.id === 'objects-time-button'))
   check('page picker module', commandIds.includes('picker/open') && Boolean(workbench.views?.['page-picker']))
   const newFileCommand = (workbench.commands ?? []).find((command) => command.id === 'file:new-file')
   check('file command arguments/form', Boolean(newFileCommand?.form) && Boolean(newFileCommand?.args?.name))
@@ -108,6 +111,42 @@ try {
   check('folder rename moves current page path', folderRenamed.ok === true && folderRenamed.effects?.some((effect) => effect.value?.currentPath === 'archive/note.md'))
   const folderDeleted = await post('file:delete', { space: 'notes', path: 'archive', confirm: true }, { space: 'notes', path: 'archive/note.md' })
   check('folder delete clears current page', folderDeleted.ok === true && folderDeleted.effects?.some((effect) => effect.value?.currentPath === null))
+
+  const objectInbox = await post('objects/open-inbox', { space: 'notes' }, { client: 'smoke', zone: 'UTC' })
+  const objectInboxValue = objectInbox.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  check('object inbox opens', objectInbox.ok === true &&
+    (objectInbox.effects ?? []).some((effect) => effect.effect === 'overlay/open' && effect.view === 'objects-inbox') &&
+    Array.isArray(objectInboxValue?.entries) &&
+    objectInboxValue.taxa?.some((taxon) => taxon.handle === '@capture'))
+  const objectCapture = await post('objects/capture', {
+    space: 'notes',
+    text: 'hello @capture #note',
+    'recorded-at': '2026-12-06T01:30:00.000Z',
+    'refers-to': '2020-01',
+  }, { client: 'smoke-client', zone: 'Asia/Seoul' })
+  const objectCaptureValue = objectCapture.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  const capturedEntry = objectCaptureValue?.entries?.[0]
+  check('object capture appends entry', objectCapture.ok === true && objectCaptureValue?.entries?.length === 1 &&
+    capturedEntry?.text === 'hello @capture #note')
+  check('object capture keeps time and provenance', capturedEntry?.['recorded-at'] === '2026-12-06T01:30:00.000Z' &&
+    capturedEntry?.['refers-to'] === '2020-01' &&
+    capturedEntry?.['recorded-by'] === 'smoke-client' &&
+    capturedEntry?.['recorded-zone'] === 'Asia/Seoul')
+  check('object mentions resolve', (capturedEntry?.mentions ?? []).some((mention) => mention.kind === 'mention' && mention.status === 'resolved') &&
+    (capturedEntry?.mentions ?? []).some((mention) => mention.kind === 'tag' && mention.status === 'resolved'))
+  check('object backlinks populated', Object.keys(objectCaptureValue?.backlinks ?? {}).length >= 2)
+  const pageWrite = await post('editor/save', {
+    space: 'notes',
+    path: 'mention-page.md',
+    text: 'page mentions @capture and #note',
+  }, { space: 'notes', path: 'mention-page.md' })
+  const objectRefresh = await post('objects/refresh', { space: 'notes' }, { client: 'smoke', zone: 'UTC' })
+  const objectRefreshValue = objectRefresh.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  const mentionPage = objectRefreshValue?.pages?.find((page) => page.path === 'mention-page.md')
+  check('object page mention indexed', pageWrite.ok === true && Boolean(mentionPage) &&
+    (mentionPage?.mentions ?? []).some((mention) => mention.kind === 'tag' && mention.status === 'resolved'))
+  check('object page backlinks linked', (objectRefreshValue?.backlinks ?? {})[`${objectRefreshValue?.['space-id']}/taxon:capture`]?.length >= 2)
+
 
   const notesTree = await (await fetch(`${base}/api/spaces/notes/tree`)).json()
   check('trash stays hidden', !(notesTree.folders ?? []).some((path) => path.startsWith('.trash')))

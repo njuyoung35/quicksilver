@@ -41,6 +41,8 @@ author: deepseek
 - [x] schema-driven command forms (`qs-form.mod`)
 - [x] command palette namespace prefix (`/`, `:`), shortcut persistence
 - [x] editor `Ctrl/Cmd+S` scoped save
+- [x] object index MVP (`qs-objects`: entries, pages, taxa/frames, @/# mentions, backlinks)
+- [x] time inbox (`Mod-Shift-T`, client/time provenance, `refers-to`)
 - [x] command registry (`qs.commands/register!`, `/api/commands`)
 - [x] code modules (`modules/*.mod.cljc`, self-contained manifest)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)

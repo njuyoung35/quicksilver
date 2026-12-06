@@ -1,0 +1,6 @@
+{:qs/plugin 1
+ :id "qs-objects"
+ :title "Objects"
+ :version "0.1.0"
+ :description "Object index MVP: time entries, space model, mentions, backlinks."
+ :modules ["modules/qs-objects.mod.cljc"]}

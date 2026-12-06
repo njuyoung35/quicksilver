@@ -49,6 +49,7 @@ check:
     cd "{{repo}}" && node client/build.mjs
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-workbench
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-mobile
+    cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-objects
 
 # Run the quicksilver CLI (qs ...).
 qs *args:

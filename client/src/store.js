@@ -9,6 +9,18 @@ function detectEnvironment () {
   }
 }
 
+function readClientId () {
+  try {
+    const existing = localStorage.getItem('qs-client-id')
+    if (existing) return existing
+    const id = globalThis.crypto?.randomUUID?.() ?? `client-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    localStorage.setItem('qs-client-id', id)
+    return id
+  } catch {
+    return 'client-unknown'
+  }
+}
+
 function readLayoutOverrides () {
   try {
     if (typeof localStorage === 'undefined') return {}
@@ -28,11 +40,13 @@ export class QsStore extends EventTarget {
     super()
     this.state = {
       spaces: [],
+      clientId: readClientId(),
       space: null,
       workbench: null,
       pages: [],
       folders: [],
       overview: null,
+      objects: null,
       currentPath: null,
       pageMeta: null,
       text: '',

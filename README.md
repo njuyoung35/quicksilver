@@ -62,7 +62,10 @@ Production default is `/var/lib/qs` (set by the DSH row). Development uses
 the left sidebar, right inspector, panel and theme. On phones the sidebars
 become full-width left/right edge-swipe drawers and the panel is off by default. `Ctrl/Cmd+K` opens the page picker,
 `Ctrl+/` the command palette, `Ctrl/Cmd+S` saves.
-Pages are plain Markdown written atomically by the server. The client ships a
+Pages are plain Markdown written atomically by the server. The official
+`qs-objects` plugin adds a Time inbox (`Mod-Shift-T` or the titlebar clock):
+time entries, a space-local model (`<space>/.qs/model.edn`), an object index
+with `@`/`#` resolution and backlinks. See [Objects](docs/objects.md). The client ships a
 manifest and service worker (`/manifest.webmanifest`, `/sw.js`).
 
 ## API
@@ -104,7 +107,7 @@ after the Lit renderer reached the first-slice parity (`first-picture` tag).
 ## Docs
 
 - [ADR](docs/adr.md), [Architecture](docs/arch.md), [Development](docs/dev.md),
-  [Extension](docs/extension.md), [Features](docs/features.md),
+  [Extension](docs/extension.md), [Features](docs/features.md), [Objects](docs/objects.md),
   [Glossary](docs/glossary.md), [UX](docs/ux.md)
 - Agent-authored notes: [docs/_agent/](docs/_agent/)
   - [UI layers](docs/_agent/draft-ui-layers.md),

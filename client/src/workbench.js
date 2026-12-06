@@ -959,6 +959,8 @@ export class QsWorkbench extends LitElement {
       if (key === 'space') context.space = state.space
       else if (key === 'path') context.path = state.currentPath
       else if (key === 'text') context.text = state.text
+      else if (key === 'client') context.client = state.clientId
+      else if (key === 'zone') context.zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     }
     context.dirty = state.dirty
     context.push = options.push !== false

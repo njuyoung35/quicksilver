@@ -67,6 +67,9 @@ const commands = [
   }, context: ['space', 'path'] },
   { id: 'developer:toggle-devtools', title: 'Inspect Quicksilver', category: 'Developer', context: [] },
   { id: 'developer:open-browser-devtools', title: 'Inspect in browser DevTools', category: 'Developer', context: [] },
+  { id: 'objects/open-inbox', title: 'Open time inbox', category: 'Objects', key: 'Mod-Shift-T', context: ['space', 'client', 'zone'] },
+  { id: 'objects/capture', palette: false, title: 'Capture time entry', category: 'Objects', context: ['space', 'client', 'zone'], args: { text: { type: 'string' } } },
+  { id: 'objects/refresh', palette: false, title: 'Refresh object index', category: 'Objects', context: ['space'] },
 ]
 
 const workbench = {
@@ -89,6 +92,7 @@ const workbench = {
         { id: 'toggle-left-button', type: 'ui/icon-button', title: 'Toggle left sidebar', icon: 'sidebar-left', command: ['command', 'view:toggle-left-sidebar'], source: 'toggle-left-button', order: 10 },
         { id: 'toggle-right-button', type: 'ui/icon-button', title: 'Toggle right sidebar', icon: 'sidebar-right', command: ['command', 'view:toggle-right-sidebar'], source: 'toggle-right-button', order: 20 },
         { id: 'toggle-panel-button', type: 'ui/icon-button', title: 'Toggle panel', icon: 'panel-bottom', command: ['command', 'view:toggle-panel'], source: 'toggle-panel-button', order: 30 },
+        { id: 'objects-time-button', type: 'ui/icon-button', title: 'Time inbox', icon: 'clock', command: ['command', 'objects/open-inbox'], source: 'objects-time-button', order: 35 },
         { id: 'save-button', type: 'ui/icon-button', title: 'Save', icon: 'save', command: ['command', 'editor/save'], source: 'save-button', order: 40 },
         { id: 'theme-button', type: 'ui/icon-button', title: 'Theme', icon: 'theme', command: ['command', 'view:toggle-theme'], source: 'theme-button', order: 50 },
       ],
@@ -152,6 +156,7 @@ const workbench = {
       id: 'overlay', region: 'overlay', layout: 'overlay', size: { width: 640, 'max-width': 720, 'max-height': 480 }, rules: { modal: true },
       items: [
         { id: 'command-palette', type: 'palette/command', title: 'Command palette', placeholder: 'Type a command', order: 10 },
+        { id: 'objects-inbox', type: 'objects/inbox', title: 'Time inbox', placeholder: 'Write a time entry…', order: 5 },
         { id: 'page-picker', type: 'picker/page', title: 'Go to page', placeholder: 'Search pages', order: 20 },
       ],
       toolbar: [],
@@ -175,6 +180,18 @@ const pagePatch = {
   overlay: null,
   error: null,
   loading: false,
+}
+
+const objectsState = {
+  space: 'docs',
+  'space-id': 'space-smoke',
+  entries: [],
+  pages: [{ ref: ['space-smoke', 'page:index.md'], kind: 'page', mime: 'text/markdown', title: 'index', path: 'index.md', mentions: [{ kind: 'mention', handle: 'capture', target: ['space-smoke', 'taxon:capture'], status: 'resolved' }], tags: [] }],
+  taxa: [{ ref: ['space-smoke', 'taxon:capture'], kind: 'taxon', title: 'Capture', handle: '@capture' }],
+  frames: [],
+  mentions: [],
+  backlinks: {},
+  stats: { entries: 0, pages: 0, taxa: 1, frames: 0 },
 }
 
 function commandResponse (id, args, context = {}) {
@@ -221,6 +238,32 @@ function commandResponse (id, args, context = {}) {
         text: context.text ?? '',
         savedAt: new Date().toISOString(),
       }] }
+    case 'objects/open-inbox':
+      return { ok: true, id, effects: [
+        { effect: 'store/patch', value: { objects: objectsState } },
+        { effect: 'overlay/open', view: 'objects-inbox' },
+      ] }
+    case 'objects/refresh':
+      return { ok: true, id, effects: [{ effect: 'store/patch', value: { objects: objectsState } }] }
+    case 'objects/capture': {
+      const entry = {
+        id: 'entry-1',
+        ref: ['space-smoke', 'entry-1'],
+        kind: 'entry',
+        text: args?.text ?? '',
+        'recorded-at': '2026-12-06T01:30:00.000Z',
+        'recorded-by': context.client ?? 'smoke-client',
+        'recorded-zone': context.zone ?? 'UTC',
+        mentions: [],
+        tags: [],
+      }
+      objectsState.entries = [entry]
+      objectsState.stats = { ...objectsState.stats, entries: 1 }
+      return { ok: true, id, effects: [
+        { effect: 'store/patch', value: { objects: objectsState } },
+        { effect: 'overlay/open', view: 'objects-inbox' },
+      ] }
+    }
     default:
       return { ok: true, id, effects: [] }
   }
@@ -308,7 +351,7 @@ const panelHidden = root?.querySelector('.qs-bhs') === null
 await root.executeCommand('view:toggle-panel')
 const panelRestored = root?.querySelector('.qs-bhs') !== null
 checks.push(
-  ['toolbar slot renders icons', toolbarCount === 5],
+  ['toolbar slot renders icons', toolbarCount === 6],
   ['left sidebar toggle hides lhs/ilhs', leftHidden && leftRestored],
   ['right sidebar toggle shows rhs', rightShown],
   ['panel toggle hides bhs', panelHidden && panelRestored],
@@ -438,6 +481,29 @@ checks.push(
   ['N opens inline create', createVisible],
   ['filter input suppresses context shortcuts', newPageAfterFilter === newPageBeforeFilter],
 )
+
+// Object index MVP: Time inbox and capture.
+await root.executeCommand('objects/open-inbox')
+await new Promise((resolve) => setTimeout(resolve, 300))
+const objectsView = root?.querySelector('qs-objects-inbox')
+const objectsInput = root?.querySelector('.qs-objects-input')
+objectsInput.value = 'hello @capture'
+objectsInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 150))
+root?.querySelector('.qs-objects-capture')?.click()
+await new Promise((resolve) => setTimeout(resolve, 350))
+const objectCaptureRequest = commandRequests.filter((request) => request.id === 'objects/capture').at(-1)
+const objectEntry = root?.querySelector('.qs-objects-entry')
+const objectsPageContext = root?.querySelector('.qs-objects-page-context')
+checks.push(
+  ['object inbox opens', objectsView !== null],
+  ['object capture request carries text', objectCaptureRequest?.args?.text === 'hello @capture'],
+  ['object capture carries provenance', typeof objectCaptureRequest?.context?.client === 'string' && typeof objectCaptureRequest?.context?.zone === 'string'],
+  ['object capture renders entry', objectEntry?.textContent?.includes('hello @capture') === true],
+  ['object page context renders', objectsPageContext?.textContent?.includes('index.md') === true && objectsPageContext?.textContent?.includes('@capture') === true],
+)
+await root.executeCommand('overlay/close')
+await new Promise((resolve) => setTimeout(resolve, 150))
 
 // Mobile layout: drawer closed by default, swipe open/close.
 globalThis.matchMedia = (query) => ({

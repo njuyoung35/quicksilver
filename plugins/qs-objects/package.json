@@ -1,0 +1,22 @@
+{
+  "name": "@qs/objects",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Object index MVP: time entries, space model, mentions, backlinks.",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "plugin.edn",
+    "modules",
+    "src"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

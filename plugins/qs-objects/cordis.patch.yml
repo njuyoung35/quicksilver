@@ -1,0 +1,3 @@
+- insert:
+    - id: qs-objects
+      name: '@qs/objects'
