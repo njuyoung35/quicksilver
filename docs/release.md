@@ -45,8 +45,14 @@ npx -y @njuyoung35/qs mcp
 ```
 
 Publishing requires npm ownership of the `@njuyoung35` scope and an `NPM_TOKEN`
-repository secret. The `publish-cli.yml` workflow runs on a `qs-v*` tag or by
-manual dispatch, from the protected `npm` environment, with provenance.
+repository secret. The npm account uses 2FA for publishes as of npm 11; a
+classic web login token cannot publish without an OTP. Create a **Granular
+Access Token** with package read/write access to `@njuyoung35` and **bypass 2FA**
+enabled, then add it as the repository secret `NPM_TOKEN`.
+
+The `publish-cli.yml` workflow runs on a `qs-v*` tag or manual dispatch from the
+`npm` environment, with provenance. Alternatively, set `NPM_TOKEN` in the
+publishing shell and run `npm publish` locally.
 
 ```sh
 cd packages/qs
