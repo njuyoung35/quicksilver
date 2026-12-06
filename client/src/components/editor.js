@@ -6,6 +6,7 @@ import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } fr
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { QSElement } from '../base.js'
+import { ednCodeLanguage } from '../edn-language.js'
 
 const markdownHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3], color: 'var(--color-base-content)', fontWeight: '650' },
@@ -15,6 +16,15 @@ const markdownHighlight = HighlightStyle.define([
   { tag: tags.link, color: 'var(--color-primary)' },
   { tag: tags.url, color: 'var(--color-primary)', textDecoration: 'underline' },
   { tag: tags.monospace, color: 'var(--color-secondary)' },
+  { tag: tags.keyword, color: 'var(--color-primary)' },
+  { tag: tags.string, color: 'var(--color-success)' },
+  { tag: tags.number, color: 'var(--color-warning)' },
+  { tag: [tags.bool, tags.null], color: 'var(--color-secondary)' },
+  { tag: tags.comment, color: 'var(--color-base-content)', opacity: 0.45, fontStyle: 'italic' },
+  { tag: tags.bracket, color: 'var(--color-base-content)', opacity: 0.72 },
+  { tag: tags.operator, color: 'var(--color-secondary)' },
+  { tag: tags.meta, color: 'var(--color-info)' },
+  { tag: tags.variableName, color: 'var(--color-base-content)' },
   { tag: tags.quote, color: 'var(--color-base-content)', opacity: 0.75 },
   { tag: tags.list, color: 'var(--color-primary)' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
@@ -80,7 +90,7 @@ export class QsTextEditor extends QSElement {
       dropCursor(),
       bracketMatching(),
       indentOnInput(),
-      markdown(),
+      markdown({ codeLanguages: ednCodeLanguage }),
       syntaxHighlighting(markdownHighlight),
       editorTheme,
       keymap.of([...defaultKeymap, ...historyKeymap]),

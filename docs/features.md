@@ -16,6 +16,7 @@ author: deepseek
 ## Editing & writing
 
 - [x] Text editor (CodeMirror 6, 저장)
+- [x] EDN/Clojure fence syntax highlighting in the Markdown editor
 - [ ] Live preview (인라인 데코레이션)
 - [ ] tasks (checkbox ↔ `task.*.v1` 이벤트)
 - [ ] outlining

@@ -11,6 +11,7 @@ The first object-index slice is implemented by the official **`qs-objects`** plu
 - **Space model**: the visible page `Library/Objects.md` owns the live taxonomy and frames (an EDN block inside a Markdown page). The plugin provides defaults; the space owns the state. `config.md` is the reserved space config page.
 - **Object index**: a rebuildable projection over entries, Markdown pages, taxa and frames. It resolves `@handle` mentions and `#tag` tags, records unresolved handles as *aspiring*, and builds backlinks.
 - **Generic surface**: the Time inbox (`objects/inbox`) with a composer, entry timeline and mention chips. It is opened from the titlebar clock button or `Mod-Shift-T`.
+- **Editor support**: Markdown fenced code blocks tagged `edn`, `clojure`, `clj`, `cljc` or `cljs` get EDN/Clojure syntax highlighting (keywords, strings, numbers, booleans/nil, comments, brackets, reader macros).
 
 ## Usage
 

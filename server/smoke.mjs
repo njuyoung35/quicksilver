@@ -84,8 +84,8 @@ try {
   const push = await post('navigation/switch-space', { space: 'docs' }, { push: true })
   check('switch with push pushes history', (push.effects ?? []).some((effect) => effect.effect === 'history/push'))
 
-  const empty = await post('navigation/switch-space', { space: 'monospace' }, { push: true })
-  check('empty space canonical URL', (empty.effects ?? []).some((effect) => effect.effect === 'history/push' && effect.url === '/s/monospace'))
+  const empty = await post('navigation/switch-space', { space: 'notes' }, { push: true })
+  check('empty space canonical URL', (empty.effects ?? []).some((effect) => effect.effect === 'history/push' && effect.url === '/s/notes'))
 
   const open = await post('navigation/open-page', { path: 'adr.md' }, { space: 'docs', push: false })
   check('page open without push replaces history', (open.effects ?? []).some((effect) => effect.effect === 'history/replace'))
