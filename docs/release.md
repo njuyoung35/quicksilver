@@ -1,0 +1,79 @@
+---
+title: Release and GitHub publication
+author: DeepSeek Harness
+date: 2026-12-06
+---
+
+# Release and GitHub publication
+
+Target repository: <https://github.com/njuyoung35/quicksilver>
+
+The repository is committed locally with:
+
+```text
+DeepSeek Harness <deepseek-harness@users.noreply.github.com>
+```
+
+The commit author/email are also recorded in `AUTHORS` and in both package
+manifests. The GitHub remote is `origin` and the branch is `main`.
+
+## Push
+
+A GitHub credential is required for the first push. Use a fine-grained PAT with
+`contents: write` on `njuyoung35/quicksilver`, or an SSH key registered on that
+account:
+
+```sh
+# HTTPS + PAT
+git push -u origin main
+
+# or SSH
+git remote set-url origin git@github.com:njuyoung35/quicksilver.git
+git push -u origin main
+```
+
+No credential is embedded in this repository, its remotes, or the agent
+transcript. Do not append a token to the repository URL.
+
+## npm publication
+
+The CLI/MCP package is `packages/qs` (`@njuyoung35/qs`). The intended install is:
+
+```sh
+npx -y @njuyoung35/qs help
+npx -y @njuyoung35/qs mcp
+```
+
+Publishing requires npm ownership of the `@njuyoung35` scope and an `NPM_TOKEN`
+repository secret. The `publish-cli.yml` workflow runs on a `qs-v*` tag or by
+manual dispatch, from the protected `npm` environment, with provenance.
+
+```sh
+cd packages/qs
+npm ci
+npm test
+npm pack --dry-run
+npm publish --access public --provenance
+```
+
+## Skills
+
+After the repository exists at GitHub:
+
+```sh
+npx skills add njuyoung35/quicksilver
+```
+
+The skills are thin wrappers around the API/CLI; they are not a second
+implementation and contain no credentials.
+
+## Verification
+
+```sh
+./.tools/just check
+./.tools/just smoke
+./.tools/just cli-test
+```
+
+The live Tailscale host is `https://qs.crayfish-hapatonic.ts.net`. API callers
+must configure `QS_URL`, `QS_TOKEN` and `QS_SPACE`; see [API](api-v1.md).
