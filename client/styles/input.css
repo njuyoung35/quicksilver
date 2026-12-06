@@ -384,3 +384,56 @@ qs-objects-inbox { display: block; height: 100%; min-height: 0; }
   opacity: 1;
   color: var(--color-primary);
 }
+
+/* Workbench shell: approved title bar and activity bar. */
+.qs-titlebar { -webkit-app-region: drag; }
+.qs-titlebar button, .qs-titlebar input, .qs-titlebar [data-part] { -webkit-app-region: no-drag; }
+.qs-titlebar-app { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--color-primary); }
+.qs-titlebar-app .qs-icon { display: block; }
+.qs-window-close { flex: 0 0 auto; width: 28px; height: 28px; border: 0; border-radius: var(--radius-field, 6px); background: transparent; color: inherit; opacity: 0.55; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.qs-window-close:hover { opacity: 1; background: var(--color-error); color: var(--color-error-content); }
+
+.qs-activity { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 8px; }
+.qs-activity-main { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
+.qs-activity-bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; width: 100%; }
+.qs-activity-item { width: 36px; height: 36px; border: 0; border-left: 2px solid transparent; background: transparent; color: inherit; opacity: 0.5; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; }
+.qs-activity-item:hover { opacity: 0.9; background: var(--color-base-200); }
+.qs-activity-item.is-active { opacity: 1; border-left-color: var(--color-primary); color: var(--color-primary); background: var(--color-base-200); }
+
+.qs-search, .qs-calendar { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.qs-search-results { list-style: none; padding: 4px 8px 12px; margin: 0; overflow: auto; min-height: 0; }
+.qs-search-result { width: 100%; border: 0; border-radius: 5px; background: transparent; color: inherit; display: flex; align-items: center; gap: 7px; padding: 6px 8px; cursor: pointer; text-align: left; font: inherit; font-size: 12px; }
+.qs-search-result:hover { background: var(--color-base-200); }
+.qs-search-result .qs-icon { opacity: 0.5; flex: 0 0 auto; }
+.qs-search-result span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.qs-calendar-nav { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 10px 8px; font-size: 12px; }
+.qs-calendar-nav button { border: 0; background: transparent; color: inherit; opacity: 0.6; cursor: pointer; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; }
+.qs-calendar-nav button:hover { background: var(--color-base-200); opacity: 1; }
+.qs-calendar-nav .is-flipped { transform: rotate(180deg); }
+.qs-calendar-week, .qs-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; padding: 0 8px; }
+.qs-calendar-week { opacity: 0.45; font-size: 10px; text-align: center; }
+.qs-calendar-day { position: relative; border: 0; background: transparent; color: inherit; aspect-ratio: 1; border-radius: 5px; font: inherit; font-size: 11px; cursor: default; opacity: 0.7; }
+.qs-calendar-day.is-empty { visibility: hidden; }
+.qs-calendar-day.has-page { cursor: pointer; background: var(--color-base-200); opacity: 1; }
+.qs-calendar-day.has-page:hover { background: var(--color-base-300); }
+.qs-calendar-day.is-today { outline: 1px solid var(--color-primary); }
+.qs-calendar-day i { position: absolute; bottom: 3px; left: 50%; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--color-primary); }
+.qs-calendar-hint { margin: auto 10px 12px; opacity: 0.4; font-size: 10px; line-height: 1.5; }
+
+.qs-editor-group { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.qs-editor-tabs { flex: 0 0 auto; height: 34px; display: flex; align-items: stretch; border-bottom: 1px solid var(--color-base-300); background: var(--color-base-100); padding: 0 8px; gap: 4px; }
+.qs-editor-tab { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; min-width: 0; padding: 0 10px; font-size: 12px; border-bottom: 2px solid transparent; opacity: 0.65; }
+.qs-editor-tab.is-active { opacity: 1; border-bottom-color: var(--color-primary); background: var(--color-base-200); }
+.qs-editor-tab span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-editor-tab.is-empty { opacity: 0.4; }
+.qs-editor-dirty { color: var(--color-primary); font-size: 9px; }
+.qs-editor-tab-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.qs-editor-tab-actions button { border: 0; background: transparent; color: inherit; opacity: 0.45; width: 24px; height: 24px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.qs-editor-tab-actions button:hover { opacity: 1; background: var(--color-base-200); }
+.qs-editor-breadcrumbs { flex: 0 0 auto; min-height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 14px; font-size: 11px; opacity: 0.55; border-bottom: 1px solid var(--color-base-200); overflow: hidden; white-space: nowrap; }
+.qs-breadcrumb-root { color: var(--color-primary); }
+.qs-breadcrumb-sep { opacity: 0.35; }
+.qs-breadcrumb.is-current { opacity: 1; color: var(--color-base-content); }
+.qs-editor-viewport { flex: 1; min-height: 0; display: flex; }
+.qs-editor-viewport qs-texteditor { flex: 1; min-height: 0; }

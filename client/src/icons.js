@@ -11,6 +11,7 @@ import {
   FileText,
   FileSearch,
   ChevronRight,
+  ChevronLeft,
   ChevronDown,
   Plus,
   Pencil,
@@ -34,6 +35,9 @@ import {
   Circle,
   Clock,
   Library,
+  CalendarDays,
+  Settings,
+  Files,
 } from 'lucide'
 
 const ICONS = {
@@ -51,6 +55,7 @@ const ICONS = {
   'file-text': FileText,
   'file-search': FileSearch,
   'chevron-right': ChevronRight,
+  'chevron-left': ChevronLeft,
   'chevron-down': ChevronDown,
   plus: Plus,
   pencil: Pencil,
@@ -77,6 +82,10 @@ const ICONS = {
   circle: Circle,
   clock: Clock,
   library: Library,
+  calendar: CalendarDays,
+  'calendar-days': CalendarDays,
+  settings: Settings,
+  files: Files,
 }
 
 const pascal = (name) => String(name).split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('')

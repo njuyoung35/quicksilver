@@ -56,6 +56,7 @@ export class QsStore extends EventTarget {
       dirty: false,
       savedAt: null,
       theme: localStorage.getItem('qs-theme') ?? 'dark',
+      activity: 'explorer',
       leftSidebarOpen: true,
       rightSidebarOpen: false,
       panelOpen: true,

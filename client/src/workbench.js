@@ -33,7 +33,12 @@ export class QsContainer extends LitElement {
   }
 
   items () {
-    return this.container?.items ?? []
+    const items = this.container?.items ?? []
+    if (this.container?.id === 'ilhs' && this.activeView) {
+      const active = items.filter((item) => item.id === this.activeView)
+      if (active.length > 0) return active
+    }
+    return items
   }
 
   toolbar () {
@@ -140,6 +145,7 @@ export class QsWorkbench extends LitElement {
     this.store = new QsStore()
     this._onStore = () => this.requestUpdate()
     this._onCommand = (event) => this.runCommand(event.detail)
+    this._onActivity = (event) => this.setActivity(event.detail.activity)
     this._onPopState = () => this.routeFromLocation()
     this._onKeyDown = (event) => this.handleShortcut(event)
     this._onBeforeUnload = (event) => {
@@ -171,6 +177,7 @@ export class QsWorkbench extends LitElement {
     document.documentElement.dataset.theme = this.store.state.theme
     this.store.addEventListener('change', this._onStore)
     this.addEventListener('qs-command', this._onCommand)
+    this.addEventListener('qs-activity', this._onActivity)
     this.addEventListener('qs-context-menu', this._onContextMenu)
     this.addEventListener('qs-menu-command', this._onMenuCommand)
     this.addEventListener('qs-menu-close', this._onMenuClose)
@@ -190,6 +197,7 @@ export class QsWorkbench extends LitElement {
     this.cancelActive()
     this.store.removeEventListener('change', this._onStore)
     this.removeEventListener('qs-command', this._onCommand)
+    this.removeEventListener('qs-activity', this._onActivity)
     this.removeEventListener('qs-context-menu', this._onContextMenu)
     this.removeEventListener('qs-menu-command', this._onMenuCommand)
     this.removeEventListener('qs-menu-close', this._onMenuClose)
@@ -700,6 +708,16 @@ export class QsWorkbench extends LitElement {
     return Boolean(this.store.state.environment.mobile || byViewport)
   }
 
+  closeWindow () {
+    window.close()
+  }
+
+  setActivity (activity) {
+    if (!activity) return
+    this.store.update({ activity, leftSidebarOpen: true })
+    if (this.isMobileLayout()) this.setDrawer(true)
+  }
+
   setDrawer (open) {
     const next = Boolean(open)
     const patch = { drawerOpen: next }
@@ -1127,8 +1145,8 @@ export class QsWorkbench extends LitElement {
     const anyDrawer = state.drawerOpen || state.rightDrawerOpen
     const menuButton = mobile && drawer.toggle !== false
 
-    const containerEl = (container) => container
-      ? html`<qs-container .container=${container} .store=${this.store}></qs-container>`
+    const containerEl = (container, activeView = null) => container
+      ? html`<qs-container .container=${container} .store=${this.store} .activeView=${activeView}></qs-container>`
       : nothing
 
     const drawerEl = mobile
@@ -1147,7 +1165,7 @@ export class QsWorkbench extends LitElement {
             ?inert=${!state.drawerOpen}
           >
             ${drawerContainers.includes('lhs') ? html`<aside class="qs-lhs">${containerEl(lhs)}</aside>` : nothing}
-            ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs)}</aside>` : nothing}
+            ${drawerContainers.includes('ilhs') ? html`<aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs, state.activity)}</aside>` : nothing}
           </div>
           ${rightDrawerContainers.length > 0
             ? html`
@@ -1169,7 +1187,7 @@ export class QsWorkbench extends LitElement {
         ? html`
             <div class="qs-drawer">
               <aside class="qs-lhs">${containerEl(lhs)}</aside>
-              <aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs)}</aside>
+              <aside class="qs-ilhs" data-qs-scope="container" data-qs-id="ilhs">${containerEl(ilhs, state.activity)}</aside>
             </div>
             ${ilhs?.rules?.resizable !== false && ilhs ? this.resizer('ilhs', 'v') : nothing}
           `
@@ -1178,6 +1196,7 @@ export class QsWorkbench extends LitElement {
     return html`
       <div class="qs-shell ${mobile ? 'qs-mobile' : ''}" style=${layoutStyle(containers, state.layoutOverrides)}>
         <header class="qs-titlebar">
+          <span class="qs-titlebar-app" title="Quicksilver">${icon('library', { size: 19 })}</span>
           ${menuButton
             ? html`<button
                 type="button"
@@ -1189,6 +1208,7 @@ export class QsWorkbench extends LitElement {
               >${icon('menu', { size: 18 })}</button>`
             : nothing}
           ${containerEl(titlebar)}
+          <button type="button" class="qs-window-close" title="Close window" aria-label="Close window" @click=${() => this.closeWindow()}>${icon('x', { size: 14 })}</button>
         </header>
         <div class="qs-body">
           ${drawerEl}

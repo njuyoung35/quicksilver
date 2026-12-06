@@ -1,0 +1,5 @@
+{:qs/view 1
+ :id "calendar"
+ :title "Calendar"
+ :type :view/calendar
+ :placements [{:container "ilhs" :slot :items :order 30}]}

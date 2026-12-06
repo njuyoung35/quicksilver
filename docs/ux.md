@@ -3,11 +3,13 @@ author: deepseek
 ---
 # UX
 
-## 원칙
+## ideal
+
+### 원칙
 
 모든 생명주기를 제어하려는 시도는 엔트로피와의 무모한 싸움이다. UI는 의도가 명확히 주입된 3~4개의 약속된 평면으로 제공하고, 나머지는 방임한다.
 
-## 네 개의 평면
+### 네 개의 평면
 
 | 평면 | 인지 모드 | 내용 | 생명주기 |
 | --- | --- | --- | --- |
@@ -16,7 +18,7 @@ author: deepseek
 | 사유·작업 | organized | 페이지 편집, 링크, 태스크, 프로젝트 | 시스템이 상태 머신 소유 |
 | 자산·감사 | organized | blobs, custody, 감사 로그, 내보내기 | 계획→실행→종료/폐기 |
 
-## 생명주기 LoD
+### 생명주기 LoD
 
 | 영역 | 소유 주체 | ev 해상도 |
 | --- | --- | --- |
@@ -28,33 +30,43 @@ author: deepseek
 - 사후 검색보다 **작업 재진입**을 최적화한다.
 - 모드 사이에는 **막(membrane)** 을 둔다: 방임 영역에서 통제 영역으로 넘어갈 때만 상태를 승격·정리한다.
 
-## 트리거
+## drafted
+
+### 트리거
 
 - 텍스트 내 트리거: `/`(슬래시 커맨드), `@`(지목·참조), `:`(emoji/ex), `[[`(wiki link), `#`(태그·채널·헤딩), `{{`(템플릿), `//`(날짜·주석), `::`(속성).
 - 블록/구조: `>`, `-`, `*`, `+`, `---`, `#`, 코드 펜스, `~~`(취소선), `==`(형광펜).
 - `Cmd/Ctrl + K` 단일 진입점(페이지 피커), `Ctrl + /` 커맨드 팔레트.
 - 접두 키: `meta`(데스크톱), `ctrl`(바깥 앱), `shift`(앱 내부), `leader`(모달 에디터).
 
-## 키 설계 원칙
+### 키 설계 원칙
 
 1. **맥락 분리**: global / navigation / editor 스코프를 섞지 않는다.
 2. **키보드 레이아웃 독립성**: 물리 키 위치 기준. 문자 배열에 의존하지 않는다.
 3. **한/영 전환 스트레스 제거**: IME 조합 중에도 트리거가 깨지지 않도록 접두어·시퀀스를 설계한다.
 
-## 워크벤치
+---
 
-- 좌측 내비게이션(space/page 트리) · 중앙 문서/에디터 · 우측 보조 패널(`Navigate:` 커맨드로 토글).
-- 하단 **Dock**: Console, Inspector, Data, Libraries 같은 유틸리티 탭. SilverBullet의 workbench에 해당하며, VS Code의 panel과 유사하다.
-- **Workbench**는 전체 UI 셸을 뜻하고, **Inspector**는 Dock 안의 자기성찰 뷰다.
-- 상태바: 루트, space, 인덱스 상태, 동기화 상태.
-- 커맨드 팔레트가 모든 동작의 단일 발견 지점.
+## Approved UX tree
 
-## toolbar와 view 토글
+구조의 단일 기준은 [docs/approved/ux.md](approved/ux.md)이며, 이 파일은 인간만
+수정한다. 현재 구현은 승인된 `[X]` 요소를 따른다.
 
-- 각 view container는 `:items`와 `:toolbar` 슬롯을 갖는다. 아이템 배치(`:layout`, `:gap`, `:align`)와 툴바 상대 위치(`:position :start/:end/:top/:bottom`)는 컨테이너 EDN이 정의한다.
-- 데스크톱 titlebar 우측 toolbar에는 **왼쪽 사이드바 / 오른쪽 사이드바 / panel / save / theme** 아이콘이 있다.
-- 왼쪽 토글은 `lhs`+`ilhs`, 오른쪽 토글은 `rhs` Inspector, panel 토글은 `bhs`를 접고 편다. 명령 이름은 `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme`.
-- 모바일에서는 이 toolbar 토글을 숨기고 edge swipe drawer를 쓴다. toolbar 버튼은 40px 터치 타깃과 동일한 아이콘 체계를 따른다.
+- title bar: app icon, title/drag region, `layout control`의 lhs/bhs/rhs toggle, close
+- activity bar: explorer / search / calendar / manage
+- primary sidebar: explorer, search, calendar view
+- editor area: editor group tab, breadcrumbs, Markdown editor viewport
+- panel: 기존 bhs container tabs(overview/console)와 close
+- overlays: command palette, page picker, context menu
+- `[D]` 항목(split, picker, sticky scroll, minimap, notifications 등)은 아직 구현하지 않는다.
+- `[R]` 항목(menu bar, command center, source code editor, table editor)은 구현하지 않는다.
+
+구현 메모:
+
+- `view:toggle-left-sidebar`, `view:toggle-panel`, `view:toggle-right-sidebar`는 title bar의 layout control이다.
+- 모바일은 title bar의 layout control을 숨기고 drawer를 사용한다.
+- activity bar의 manage는 command palette를 연다.
+- editor group은 현재 페이지 하나를 tab으로 표시하고 breadcrumbs로 space/path를 보여준다.
 
 ## Command palette
 
@@ -90,13 +102,6 @@ author: deepseek
 - 페이지는 드래그로 폴더/root에 이동할 수 있다. 삭제는 확인 후 `.trash`로 이동한다.
 - filter input에 포커스가 있으면 `N`/`r`은 command가 아니라 텍스트 입력이다.
 
-## view와 view container
-
-- **view container**는 영역(layout)과 규칙(size, min/max, resizable, scroll, modal)을 정의한다. `view-containers/*.edn`.
-- **view**는 `:type`/`:props`/config/`:when`을 정의하고 placement로 컨테이너의 `items`/`toolbar` 슬롯에 놓인다. `views/*.edn`.
-- view는 컨테이너의 레이아웃·규칙을 이용하고, 컨테이너는 view의 내용을 모른다.
-- overlay 컨테이너(`:layout :overlay`)가 palette/picker 같은 modal view를 담는다.
-
 ## 레이아웃 배분
 
 숫자는 테마가 아니라 **view container EDN**이 소유한다(`view-containers/<region>.edn`의 `:size`).
@@ -130,25 +135,3 @@ author: deepseek
 
 - 라이트/다크, 시스템 설정 추종.
 - 렌더링은 호스트 테마 토큰을 따르고, 하드코딩 색을 피한다(문서 렌더러는 예외적으로 자체 스타일).
-
-## **confirmed by human**
-
-- workbench: refers to the overall qs UI components (they are view container): title bar, lhs (activity bar), ilhs (inner lhs; primary side bar in vscode), rhs (secondary side bar in vscode), bhs (panel in vscode, consist of 'composite', workbench in SB), status bar
-  - each view container expose it's own programmatic(?)/declarative api
-  - view container's declarative elements: item, toolbar
-- common ui elements
-  - command palette
-  - picker
-  - notifications
-  - webview
-  - context menus
-  
-- programmatic language features (communicates with LSP!)
-  - hover information (`Hover API`)
-
-- [ ] context menu (`-ize`): bold / italic / code / highlight / wiki-link / link / comment
-- [ ] line actions: turn into heading/bullet/numbered/task, upload file, add comment (context-aware)
-
-흐름: view container/view 수집 → 스키마/참조 검증 → config 해석 → workbench EDN 조립 → 클라이언트 렌더러가 :type을 내장 컴포넌트에 매핑.
-
-순서/충돌은 :order → :priority → :id로 결정적입니다. 미지의 :type은 placeholder + 경고.
