@@ -14,7 +14,7 @@ the preview/commit workflow; it is not a second data store.
   "mcpServers": {
     "quicksilver": {
       "command": "npx",
-      "args": ["-y", "@njuyoung35/qs", "mcp"],
+      "args": ["-y", "https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz", "mcp"],
       "env": {
         "QS_URL": "https://qs.crayfish-hapatonic.ts.net",
         "QS_TOKEN": "…",

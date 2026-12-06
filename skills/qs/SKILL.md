@@ -15,9 +15,11 @@ speak the `/v1` EDN API at the configured base URL.
 ## Install
 
 ```sh
-npx -y @njuyoung35/qs help
-# or, before npm publication:
+# Works from the committed package tarball today:
 npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
+
+# Preferred once the npm publication is enabled:
+npx -y @njuyoung35/qs help
 ```
 
 Pin a version in automation when reproducibility matters.
@@ -83,7 +85,7 @@ Ops are `:record/create`, `:record/patch`, `:record/tombstone`, `:link/add` and
   "mcpServers": {
     "quicksilver": {
       "command": "npx",
-      "args": ["-y", "@njuyoung35/qs", "mcp"],
+      "args": ["-y", "https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz", "mcp"],
       "env": {
         "QS_URL": "https://qs.crayfish-hapatonic.ts.net",
         "QS_TOKEN": "…",
