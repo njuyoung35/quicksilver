@@ -94,7 +94,9 @@ is developed; re-enable it and restart DSH to hand port 18081 back to the plugin
 ## Version control
 
 Git is initialized in this repository; agent commits use the local identity
-`deepseek <deepseek@quicksilver.local>`.
+`deepseek <deepseek@quicksilver.local>`. `monospace/` is a personal vault and
+is intentionally ignored by git; its pages, `Library/Objects.md`, `config.md`
+and `.qs/` data stay local.
 
 ## UI stack
 

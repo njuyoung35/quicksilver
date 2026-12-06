@@ -50,6 +50,7 @@ not hidden. `.qs/` remains hidden and is for derived/cache/storage data.
 - Entries are not Markdown pages. They are time-anchored objects.
 - The object index is not canonical. It is rebuilt from the sidecar files and page files on demand.
 - `.qs/` is ignored by git and hidden from the explorer. `Library/` and `config.md` are visible special paths.
+- The default `monospace/` vault is gitignored as a whole, so personal edits and PIM settings are not committed by agent work.
 
 ## Current boundaries
 
