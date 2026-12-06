@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { icon } from '../icons.js'
 
 function timeLabel (value) {
@@ -173,3 +174,4 @@ export class QsObjectsInbox extends QSElement {
 }
 
 customElements.define('qs-objects-inbox', QsObjectsInbox)
+registerType('objects/inbox', 'qs-objects-inbox')

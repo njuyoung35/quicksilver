@@ -3,6 +3,8 @@
  * eval: keys, string/boolean literals, !, &&, ||, ==, != and parentheses only.
  */
 
+import { evaluate_ast as evaluateAst } from './generated/core/when.mjs'
+
 const cache = new Map()
 
 function tokenize (source) {
@@ -122,6 +124,9 @@ function parser (tokens, context) {
 export function evaluateWhen (expression, context = {}) {
   if (expression === undefined || expression === null || expression === '') return true
   if (typeof expression === 'boolean') return expression
+  if (expression && typeof expression === 'object' && !Array.isArray(expression)) {
+    return Boolean(evaluateAst(expression, context))
+  }
   if (typeof expression !== 'string') return false
   try {
     let tokens = cache.get(expression)

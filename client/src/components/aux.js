@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 
 /** `:rhs/aux` — secondary sidebar inspector (mobile right drawer). */
 export class QsRhsAux extends QSElement {
@@ -37,3 +38,4 @@ export class QsRhsAux extends QSElement {
   }
 }
 customElements.define('qs-rhs-aux', QsRhsAux)
+registerType('rhs/aux', 'qs-rhs-aux')

@@ -59,6 +59,7 @@
     "happy-dom": "21.0.4",
     "lit": "3.3.3",
     "lucide": "1.88.0",
+    "squint-cljs": "0.16.216",
     "tailwindcss": "4.3.5"
   }
 }

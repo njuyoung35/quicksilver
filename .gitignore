@@ -11,3 +11,6 @@ client/dist/
 
 # personal vault / test space (not version-controlled)
 monospace/
+
+# squint-generated client core
+client/src/generated/

@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { icon } from '../icons.js'
 
 function commandFromItem (item) {
@@ -59,3 +60,5 @@ export class QsUnknown extends QSElement {
   }
 }
 customElements.define('qs-unknown', QsUnknown)
+registerType('ui/button', 'qs-ui-button')
+registerType('ui/icon-button', 'qs-ui-icon-button')

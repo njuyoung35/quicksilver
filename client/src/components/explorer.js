@@ -1,6 +1,8 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { icon } from '../icons.js'
+import { findNode as findTreeNode, flattenVisible, parentFolder as findParentFolder } from '../explorer-tree.js'
 
 const PAGE_RE = /\.(md|markdown)$/i
 
@@ -61,38 +63,6 @@ export class QsExplorer extends QSElement {
     return this.store?.state?.tree ?? []
   }
 
-  allNodes (nodes = this.nodes()) {
-    const output = []
-    const walk = (list) => {
-      for (const node of list) {
-        output.push(node)
-        if (node.children) walk(node.children)
-      }
-    }
-    walk(nodes)
-    return output
-  }
-
-  findNode (path, nodes = this.nodes()) {
-    if (!path) return null
-    return this.allNodes(nodes).find((node) => node.path === path) ?? null
-  }
-
-  flatVisible (nodes = this.nodes()) {
-    const output = []
-    const walk = (list) => {
-      for (const node of list) {
-        output.push(node)
-        if (node.type === 'folder' && node.children && !this._collapsed.has(node.path)) walk(node.children)
-      }
-    }
-    walk(nodes)
-    if (this._edit?.mode === 'create-page' || this._edit?.mode === 'create-folder') {
-      // The draft input is not a command target; skip it for arrow navigation.
-    }
-    return output
-  }
-
   filtered () {
     const query = this._filter.trim().toLowerCase()
     if (!query) return null
@@ -129,21 +99,6 @@ export class QsExplorer extends QSElement {
       bubbles: true,
       detail: { command: 'navigation/open-page', args: { path } },
     }))
-  }
-
-  parentPath (path) {
-    const index = String(path ?? '').lastIndexOf('/')
-    return index >= 0 ? path.slice(0, index) : ''
-  }
-
-  parentFolder (path) {
-    let parent = this.parentPath(path)
-    while (parent) {
-      const node = this.findNode(parent)
-      if (node?.type === 'folder') return node
-      parent = this.parentPath(parent)
-    }
-    return null
   }
 
   onRowClick (node) {
@@ -235,7 +190,7 @@ export class QsExplorer extends QSElement {
       }
       return
     }
-    const last = this.flatVisible()
+    const last = flattenVisible(this.nodes(), this._collapsed)
     const currentIndex = last.findIndex((node) => node.path === this._focusedPath)
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault()
@@ -265,11 +220,11 @@ export class QsExplorer extends QSElement {
         else if (event.key === 'ArrowRight' && open && node.children?.[0]) this.focusNode(node.children[0])
         else if (event.key === 'ArrowLeft' && open) this.toggle(node.path)
         else if (event.key === 'ArrowLeft') {
-          const parent = this.parentFolder(node.path)
+          const parent = findParentFolder(this.nodes(), node.path)
           if (parent) this.focusNode(parent)
         }
       } else if (event.key === 'ArrowLeft') {
-        const parent = this.parentFolder(node.path)
+        const parent = findParentFolder(this.nodes(), node.path)
         if (parent) this.focusNode(parent)
       }
       return
@@ -304,7 +259,7 @@ export class QsExplorer extends QSElement {
       : commandId === 'file:new-folder' ? 'create-folder' : 'create-page'
     if (!['rename', 'create-folder', 'create-page'].includes(mode)) return false
     const path = args?.path ?? ''
-    const node = path ? this.findNode(path) : null
+    const node = path ? findTreeNode(this.nodes(), path) : null
     const initial = mode === 'rename'
       ? (node?.name ?? path.split('/').pop() ?? '')
       : mode === 'create-page' ? 'untitled.md' : 'untitled'
@@ -619,3 +574,4 @@ export class QsExplorer extends QSElement {
   }
 }
 customElements.define('qs-explorer', QsExplorer)
+registerType('explorer/tree', 'qs-explorer')

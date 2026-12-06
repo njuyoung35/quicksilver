@@ -18,6 +18,17 @@ const DIST = join(CLIENT, 'dist')
 await rm(DIST, { recursive: true, force: true })
 await mkdir(DIST, { recursive: true })
 
+// Compile squint core helpers before esbuild consumes them.
+const GENERATED = join(CLIENT, 'src/generated')
+await rm(GENERATED, { recursive: true, force: true })
+await mkdir(GENERATED, { recursive: true })
+const squint = spawnSync(
+  process.execPath,
+  [join(REPO, 'node_modules/squint-cljs/node_cli.js'), 'compile', 'core/when.cljs', '--output-dir', 'src/generated'],
+  { cwd: CLIENT, stdio: 'inherit' },
+)
+if (squint.status !== 0) process.exit(squint.status ?? 1)
+
 await build({
   entryPoints: [join(CLIENT, 'src/main.js')],
   bundle: true,

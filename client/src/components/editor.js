@@ -6,6 +6,7 @@ import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } fr
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { ednCodeLanguage, ednHighlightStyle } from '../edn-language.js'
 
 const markdownHighlight = HighlightStyle.define([
@@ -148,3 +149,4 @@ export class QsTextEditor extends QSElement {
   }
 }
 customElements.define('qs-texteditor', QsTextEditor)
+registerType('view/texteditor', 'qs-texteditor')

@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { InputPrefixController, commandNamespace, filterNamespaceEntries, namespaceFilter, namespaceSuggestions } from '../input-prefix.js'
 import { evaluateWhen } from '../when.js'
 
@@ -342,3 +343,5 @@ export class QsPagePicker extends QSElement {
   }
 }
 customElements.define('qs-page-picker', QsPagePicker)
+registerType('palette/command', 'qs-command-palette')
+registerType('picker/page', 'qs-page-picker')

@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 
 function card (label, value, detail) {
   return html`
@@ -75,3 +76,7 @@ export class QsStatusbarSaveState extends QSElement {
   }
 }
 customElements.define('qs-statusbar-save-state', QsStatusbarSaveState)
+registerType('view/overview', 'qs-view-overview')
+registerType('view/console', 'qs-view-console')
+registerType('statusbar/space', 'qs-statusbar-space')
+registerType('statusbar/save-state', 'qs-statusbar-save-state')

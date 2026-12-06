@@ -44,6 +44,20 @@
 (defn command-namespace [id]
   (first (str/split (str id) #"[/:]" 2)))
 
+(defn normalize-args
+  "Canonical argument descriptors for the client. Legacy shorthand values such
+  as `:string` become `{:type \"string\" :required true}`."
+  [args]
+  (if (map? args)
+    (into {}
+          (map (fn [[key value]]
+                 [key (if (map? value)
+                        value
+                        {:type (if (keyword? value) (name value) (str value))
+                         :required true})]))
+          args)
+    args))
+
 (defn namespaces
   "Command namespaces and counts for palette prefix completion."
   []
@@ -58,7 +72,8 @@
   "Serializable command descriptors (no handlers)."
   []
   (mapv (fn [command]
-          (select-keys command [:id :title :category :scope :key :args :form :palette :confirm :icon :cancelable :context]))
+          (cond-> (select-keys command [:id :title :category :scope :key :args :form :palette :confirm :icon :cancelable :context])
+            (:args command) (update :args normalize-args)))
         (all)))
 
 (defonce ^:private active (atom {}))

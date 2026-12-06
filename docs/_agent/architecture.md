@@ -177,6 +177,15 @@ author: deepseek
 - Go to space, Choose page, Retry, Create page, Dismiss actions.
 - recovery 생성 후 file:new-file로 missing path 복구.
 
+## 이번 턴의 변경 (2026-12-06, 21차)
+
+- server-owned nested explorer tree, command namespaces payload.
+- workbench shell/gesture/recovery/devtools 및 explorer tree helper 분해.
+- command args server normalization.
+- client view-type self-registration; main.js import-only.
+- when AST compiler + generated squint evaluator.
+- squint client core scaffold (`client/core/when.cljs`).
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

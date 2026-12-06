@@ -68,6 +68,9 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다. **module 파일은 `.mod.cljc` 규칙**을 쓰고, core source는 일반 `.cljc`/`.cljs`다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
 - `file:*`는 파일 mutation만 소유한다. explorer는 target/selection/current dir를 채우는 consumer이며, `file:new-file`/`file:new-folder`/`file:rename`/`file:delete`/`file:move`를 호출한다.
+- explorer tree는 서버의 nested `:tree` payload를 그대로 렌더한다. client에는 tree-building 로직이 없다.
+- command palette namespace 목록은 서버 `:command-namespaces` payload를 쓰고, view-type 등록은 각 client component가 self-register한다.
+- `when` string은 서버 `qs.when`이 AST로 compile하고 client는 AST만 평가한다. `client/core/when.cljs`는 squint로 generated JS에 compile된다.
 - URL의 페이지가 없으면 공간 shell을 fallback load한 뒤 main에 recovery surface를 표시한다. recovery는 space/path/message를 보존하고 Go to space, Choose page, Retry, Create page, Dismiss를 제공한다.
 - explorer는 `:menus`/`:keybindings`를 view EDN에 선언하고, 클라이언트가 **focus scope stack**으로 해석한다. 메뉴는 `file:*`를 호출한다.
 - `file:*` command는 `:args`와 `:form`을 가진다. palette/explorer는 argument gateway를 통해 context/default를 채우고, 필수 인자가 없으면 `qs-form.mod` form 또는 explorer inline collector를 연다. handler는 완성된 인자만 받는다.

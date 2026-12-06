@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { icon } from '../icons.js'
 
 /** `:form/command` — schema-driven modal for required command arguments. */
@@ -176,3 +177,4 @@ export class QsCommandForm extends QSElement {
   }
 }
 customElements.define('qs-command-form', QsCommandForm)
+registerType('form/command', 'qs-command-form')

@@ -80,6 +80,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
 - 클라이언트는 `:containers`(해석됨)와 `:commands`(registry)를 받아 레이아웃 모드만 렌더한다. 선택과 context menu만 store에 두고 focus/input/visible/hover는 DOM/이벤트에서 derive한다.
+- explorer tree는 server-owned nested `:tree`; command namespace 목록과 when AST도 server payload에 포함된다. client view-type은 component self-registration으로 등록한다.
 - UI icon은 `client/src/icons.js`의 Lucide renderer 하나를 사용한다. view container는 `flex:1`/100%로 aside·main을 채운다.
 - 모든 context menu는 `Inspect (Q)` → browser DevTools 시도와 `Inspect Quicksilver (Shift+Q)` → app inspector를 자동 포함한다. app inspector는 선택 element의 outerHTML/selector/rect를 보여준다.
 - main container는 wrapper를 유지하되 stretch로 채우고, `qs-texteditor`가 flex:1로 남는 공간을 모두 차지한다.

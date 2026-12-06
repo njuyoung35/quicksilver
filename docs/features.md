@@ -37,6 +37,8 @@ author: deepseek
 - [x] explorer v2 (inline create/rename, trash, drag move, EDN context menus)
 - [x] Lucide icon system
 - [x] developer inspector (Inspect Q browser attempt / Shift+Q Quicksilver inspector)
+- [x] server-owned explorer tree + command namespaces
+- [x] when AST compiler and squint client core scaffold
 - [x] file commands (`file:*`) with explorer as consumer
 - [x] page-not-found recovery surface
 - [x] schema-driven command forms (`qs-form.mod`)

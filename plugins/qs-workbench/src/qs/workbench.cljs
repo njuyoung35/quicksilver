@@ -9,6 +9,7 @@
             [qs.fs :as fs]
             [qs.modules :as modules]
             [qs.spaces :as spaces]
+            [qs.when :as qswhen]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 
@@ -190,10 +191,11 @@
         views (concat (modules/valid-views plugins) (contributions/views))
         containers (concat (modules/valid-containers plugins) (contributions/containers))
         result (assemble views containers cfg space)]
-    (assoc (update result :diagnostics
-                   (fn [problems]
-                     (vec (concat (modules/diagnostics plugins) problems))))
-           :commands (commands/metadata)
-           :command-namespaces (commands/namespaces)
-           :devices (contributions/devices)
-           :input-prefixes (contributions/input-prefixes))))
+    (qswhen/compile-deep
+     (assoc (update result :diagnostics
+                    (fn [problems]
+                      (vec (concat (modules/diagnostics plugins) problems))))
+            :commands (commands/metadata)
+            :command-namespaces (commands/namespaces)
+            :devices (contributions/devices)
+            :input-prefixes (contributions/input-prefixes)))))

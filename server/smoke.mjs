@@ -56,6 +56,8 @@ try {
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   check('input prefix module', (workbench['input-prefixes'] ?? []).some((prefix) => prefix.prefix === '/' && prefix.mode === 'namespace'))
   check('command namespaces payload', (workbench['command-namespaces'] ?? []).some((entry) => entry.name === 'file' && entry.count >= 5))
+  const saveCommand = (workbench.commands ?? []).find((command) => command.id === 'editor/save')
+  check('argument descriptors normalized', saveCommand?.args?.space?.type === 'string' && saveCommand.args.space.required === true)
   check('object command catalog', ['objects/open-inbox', 'objects/capture', 'objects/refresh', 'objects/open-model', 'objects/open-config'].every((id) => commandIds.includes(id)))
   check('object inbox view', Boolean(workbench.views?.['objects-inbox']) && (workbench.containers?.overlay?.items ?? []).some((item) => item.id === 'objects-inbox'))
   check('object titlebar button', (workbench.containers?.titlebar?.toolbar ?? []).some((item) => item.id === 'objects-time-button'))
@@ -95,6 +97,7 @@ try {
   check('save without page is a no-op', noop.ok === true && noop.noop === true)
   check('save no-op closes overlay', (noop.effects ?? []).some((effect) => effect.effect === 'overlay/close'))
 
+  check('when clauses compiled to AST', workbench.views?.explorer?.menus?.[0]?.when?.op === 'eq' || workbench.views?.explorer?.menus?.[0]?.when?.op === 'or')
   check('explorer view declares menus and bindings',
     (workbench.views?.explorer?.menus?.length ?? 0) === 3 && (workbench.views?.explorer?.keybindings?.length ?? 0) >= 5)
 

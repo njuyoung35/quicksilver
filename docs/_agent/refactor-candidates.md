@@ -2,7 +2,7 @@
 title: Client refactor candidates — policy to modules, thin browser adapters
 author: deepseek
 date: 2026-12-06
-status: proposal
+status: implemented through step 6 (incremental)
 ---
 
 # Client refactor candidates
@@ -141,17 +141,23 @@ Then:
 
 This is a real architectural change; estimate separately.
 
-## 7. Recommended sequence
+## 7. Progress
 
-1. `edn-language` use real parser (done).
-2. `buildTree` server payload.
-3. Server-normalized argument schema + `:command-namespaces`.
-4. Split `workbench.js` / `explorer.js`.
-5. Generated client view-type registry.
-6. Optional when-AST compiler.
-7. Optional squint/shadow-cljs client core for CLJC helpers.
+1. **EDN/Clojure highlighter** — done (`@codincod/codemirror-lang-clojure`).
+2. **Server tree + command namespaces** — done. `spaces/tree` has nested `:tree`; switch-space/file patches carry it; workbench carries `:command-namespaces`; explorer consumes server tree.
+3. **Workbench/explorer split** — done incrementally: `shell.js`, `gestures.js`, `components/recovery.js`, `components/devtools.js`, `explorer-tree.js`; workbench/renderer files are smaller.
+4. **Argument schema normalization** — done server-side in `qs.commands/metadata`; legacy shorthand is canonicalized.
+5. **Client view-type registry** — done via component self-registration; `main.js` is now import-only. A server-manifest-generated registry remains a future enhancement because ES module imports still require a bundler manifest.
+6. **When AST compiler** — done: `qs.when` compiles client conditions server-side; client evaluates AST.
+7. **Squint client core** — scaffolding + first migration: `client/core/when.cljs` compiles to generated JS for AST evaluation. `command-args.js` and `input-prefix.js` remain thin browser adapters because their policy/schema is now server/module-owned; migrating them literally is optional follow-up.
 
-## 8. EDN/Clojure highlighting
+## 8. Remaining optional work
+
+- Generate client view imports from server/module manifests.
+- Move `command-args` / `input-prefix` pure helpers to squint CLJC if literal Clojure browser runtime is desired.
+- Further split workbench command invocation/context into standalone JS services.
+
+## 9. EDN/Clojure highlighting
 
 - Replaced the custom `StreamLanguage` in `client/src/edn-language.js` with
   `@codincod/codemirror-lang-clojure` (Lezer; covers Clojure, ClojureScript,

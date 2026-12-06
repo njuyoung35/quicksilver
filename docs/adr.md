@@ -141,6 +141,12 @@ author: deepseek
 
 **근거.** explorer와 topbar를 유지한 채 복구 선택지를 제공해야 하며, 단순 error banner만으로는 stale URL에서 빠져나오기 어렵다.
 
+## ADR-0020 — server-owned tree/namespaces and when AST
+
+**결정.** explorer tree는 `qs.spaces/tree`의 nested `:tree`를 서버가 소유하고 client는 렌더만 한다. command namespace 목록은 workbench payload에 포함한다. when string은 `qs.when`이 AST로 compile하고 browser는 AST를 평가한다. client view-type은 component self-registration으로 등록한다. client 핵심 helper는 squint로 JS에 compile할 수 있도록 `client/core` 경계를 둔다.
+
+**근거.** 정책/스키마를 서버·module에 두고 browser는 얇은 adapter로 유지한다. keydown 조건은 client 평가가 필요하므로 AST만 전달한다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

@@ -107,7 +107,7 @@ const workbench = {
       items: [{
         id: 'explorer', type: 'explorer/tree', title: 'Explorer', source: 'explorer', order: 10,
         menus: [
-          { id: 'explorer/folder', when: "explorer.target.kind == 'folder'", items: [
+          { id: 'explorer/folder', when: { op: 'eq', left: { key: 'explorer.target.kind' }, right: { literal: 'folder' } }, items: [
             { command: 'file:new-file' },
             { command: 'file:new-folder' },
             { separator: true },

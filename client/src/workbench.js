@@ -6,72 +6,9 @@ import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
 import { evaluateWhen } from './when.js'
 import { icon } from './icons.js'
+import { resolveEdgeSwipe, startEdgeSwipe } from './gestures.js'
+import { DEFAULT_MOBILE, containerByRegion, containerSize, layoutStyle, matchShortcut, overlayStyle, px } from './shell.js'
 import { resolveFields, missingFields, formFields, normalizeArgs, parentDir, basename } from './command-args.js'
-
-function px (value, fallback) {
-  const number = Number(value)
-  return Number.isFinite(number) ? number : fallback
-}
-
-function containerByRegion (containers, region) {
-  return Object.values(containers ?? {}).find((container) => container.region === region) ?? null
-}
-
-function containerSize (containers, region) {
-  return containerByRegion(containers, region)?.size ?? {}
-}
-
-function layoutStyle (containers, overrides = {}) {
-  const titlebar = containerSize(containers, 'titlebar')
-  const lhs = containerSize(containers, 'lhs')
-  const ilhs = containerSize(containers, 'ilhs')
-  const bhs = containerSize(containers, 'bhs')
-  const statusbar = containerSize(containers, 'statusbar')
-  return [
-    `--qs-titlebar-h:${px(titlebar.height, 48)}px`,
-    `--qs-lhs-w:${px(lhs.width, 48)}px`,
-    `--qs-ilhs-w:${px(overrides.ilhsWidth ?? ilhs.width, 280)}px`,
-    `--qs-bhs-h:${px(overrides.bhsHeight ?? bhs.height, 240)}px`,
-    `--qs-statusbar-h:${px(statusbar.height, 24)}px`,
-  ].join(';')
-}
-
-function overlayStyle (container) {
-  const size = container?.size ?? {}
-  const parts = []
-  if (size.width) parts.push(`width:${px(size.width, 640)}px`)
-  if (size['max-width']) parts.push(`max-width:${px(size['max-width'], 720)}px`)
-  if (size['max-height']) parts.push(`max-height:${px(size['max-height'], 480)}px`)
-  return parts.join(';')
-}
-
-const DEFAULT_MOBILE = {
-  breakpoint: 768,
-  'hide-containers': ['lhs', 'ilhs', 'bhs', 'rhs'],
-  drawer: {
-    containers: ['lhs', 'ilhs'],
-    'right-containers': ['rhs'],
-    edge: 'left',
-    'edge-width': 28,
-    width: '100%',
-    toggle: true,
-  },
-}
-
-function matchShortcut (event, shortcut) {
-  const parts = shortcut.split('-').map((part) => part.toLowerCase())
-  const key = parts.pop()
-  const mod = parts.includes('mod')
-  const ctrl = parts.includes('ctrl')
-  const meta = parts.includes('meta')
-  const shift = parts.includes('shift')
-  const alt = parts.includes('alt')
-  const modMatches = mod ? (event.metaKey || event.ctrlKey) : true
-  const ctrlMatches = parts.includes('ctrl') ? event.ctrlKey : true
-  const metaMatches = parts.includes('meta') ? event.metaKey : true
-  return event.key.toLowerCase() === key && modMatches && ctrlMatches && metaMatches &&
-    event.shiftKey === shift && event.altKey === alt
-}
 
 /** A view container: renders its item/toolbar slots from the container EDN. */
 export class QsContainer extends LitElement {
@@ -339,27 +276,7 @@ export class QsWorkbench extends LitElement {
   recoveryView () {
     const recovery = this.store.state.recovery
     if (!recovery) return nothing
-    const parent = parentDir(recovery.path)
-    return html`
-      <section class="qs-recovery">
-        <div class="qs-recovery-card">
-          <div class="qs-recovery-icon">${icon('alert-triangle', { size: 24 })}</div>
-          <p class="qs-recovery-kicker">Recovery</p>
-          <h1>Page not found</h1>
-          <p class="qs-recovery-path"><code>${recovery.space}/${recovery.path}</code></p>
-          <p class="qs-recovery-message">${recovery.message}</p>
-          <p class="qs-recovery-hint">The URL points to a page that no longer exists. Choose another page, return to the space, or create the missing file.</p>
-          <div class="qs-recovery-actions">
-            <button type="button" data-command="navigation/switch-space" @click=${() => this.recoveryAction('space')}>${icon('home', { size: 14 })} Go to space</button>
-            <button type="button" data-command="picker/open" @click=${() => this.recoveryAction('picker')}>${icon('search', { size: 14 })} Choose page</button>
-            <button type="button" data-command="navigation/open-page" @click=${() => this.recoveryAction('retry')}>${icon('refresh', { size: 14 })} Retry</button>
-            <button type="button" class="is-primary" data-command="file:new-file" @click=${() => this.recoveryAction('create')}>${icon('file-plus', { size: 14 })} Create page</button>
-            <button type="button" class="is-quiet" @click=${() => this.recoveryAction('dismiss')}>Dismiss</button>
-          </div>
-          ${parent ? html`<p class="qs-recovery-parent">Parent folder: <code>${parent || 'space root'}</code></p>` : nothing}
-        </div>
-      </section>
-    `
+    return html`<qs-page-recovery .recovery=${recovery} @qs-recovery-action=${(event) => this.recoveryAction(event.detail.action)}></qs-page-recovery>`
   }
 
   fail (error) {
@@ -802,34 +719,33 @@ export class QsWorkbench extends LitElement {
   }
 
   startSwipe (event) {
-    if (!this.isMobileLayout() || this.store.state.overlay) return
-    if (event.button !== undefined && event.button !== 0) return
     const edge = Number((this.mobileConfig().drawer ?? {})['edge-width'] ?? 28)
-    const width = window.innerWidth || 0
-    const open = this.store.state.drawerOpen || this.store.state.rightDrawerOpen
-    const nearLeft = event.clientX <= edge
-    const nearRight = event.clientX >= width - edge
-    if (!open && !nearLeft && !nearRight) return
-    this._swipe = { x: event.clientX, y: event.clientY }
+    this._swipe = startEdgeSwipe({
+      event,
+      mobile: this.isMobileLayout(),
+      overlay: Boolean(this.store.state.overlay),
+      edge,
+      width: window.innerWidth || 0,
+      open: this.store.state.drawerOpen || this.store.state.rightDrawerOpen,
+    })
   }
 
   endSwipe (event) {
-    const swipe = this._swipe
-    this._swipe = null
-    if (!swipe || !this.isMobileLayout()) return
-    const dx = event.clientX - swipe.x
-    const dy = event.clientY - swipe.y
-    if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return
     const edge = Number((this.mobileConfig().drawer ?? {})['edge-width'] ?? 28)
-    const width = window.innerWidth || 0
-    const leftOpen = this.store.state.drawerOpen
-    const rightOpen = this.store.state.rightDrawerOpen
-    if (leftOpen && dx <= -48) this.setDrawer(false)
-    else if (rightOpen && dx >= 48) this.setRightDrawer(false)
-    else if (!leftOpen && !rightOpen) {
-      if (dx >= 48 && swipe.x <= edge) this.setDrawer(true)
-      else if (dx <= -48 && swipe.x >= width - edge) this.setRightDrawer(true)
-    }
+    const action = resolveEdgeSwipe({
+      gesture: this._swipe,
+      event,
+      mobile: this.isMobileLayout(),
+      edge,
+      width: window.innerWidth || 0,
+      leftOpen: this.store.state.drawerOpen,
+      rightOpen: this.store.state.rightDrawerOpen,
+    })
+    this._swipe = null
+    if (action === 'open-left') this.setDrawer(true)
+    else if (action === 'close-left') this.setDrawer(false)
+    else if (action === 'open-right') this.setRightDrawer(true)
+    else if (action === 'close-right') this.setRightDrawer(false)
   }
 
   setOverlay (view) {
@@ -1299,19 +1215,7 @@ export class QsWorkbench extends LitElement {
           ? html`<qs-command-form .state=${state.commandForm} .store=${this.store}></qs-command-form>`
           : nothing}
         ${state.devtools
-          ? html`<aside class="qs-devtools" role="dialog" aria-label="Developer tools">
-              <header class="qs-devtools-head">
-                <span class="qs-devtools-title">Quicksilver inspector</span>
-                <button type="button" class="qs-devtools-close" aria-label="Close developer tools" @click=${() => this.store.update({ devtools: null })}>${icon('x', { size: 14 })}</button>
-              </header>
-              <dl class="qs-devtools-meta">
-                <dt>tag</dt><dd>${state.devtools.tag}${state.devtools.classes ? `.${state.devtools.classes.split(' ').join('.')}` : ''}</dd>
-                <dt>selector</dt><dd>${state.devtools.path}</dd>
-                <dt>rect</dt><dd>${state.devtools.rect ? `${state.devtools.rect.width}×${state.devtools.rect.height} at ${state.devtools.rect.x},${state.devtools.rect.y}` : '—'}</dd>
-                <dt>target</dt><dd>${state.devtools.target ? `${state.devtools.target.kind} ${state.devtools.target.path}` : '—'}</dd>
-              </dl>
-              <pre class="qs-devtools-html">${state.devtools.html}</pre>
-            </aside>`
+          ? html`<qs-devtools .state=${state.devtools} @qs-devtools-close=${() => this.store.update({ devtools: null })}></qs-devtools>`
           : nothing}
         ${state.contextMenu
           ? html`<qs-context-menu .state=${state.contextMenu} .store=${this.store}></qs-context-menu>`

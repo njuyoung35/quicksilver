@@ -2,6 +2,7 @@ import { html } from 'lit'
 import * as menu from '@zag-js/menu'
 import { VanillaMachine, normalizeProps, spreadProps } from '@zag-js/vanilla'
 import { QSElement } from '../base.js'
+import { registerType } from '../registry.js'
 import { icon } from '../icons.js'
 
 let sequence = 0
@@ -96,3 +97,5 @@ export class QsTitlebarSpaceSwitcher extends QSElement {
   }
 }
 customElements.define('qs-titlebar-space-switcher', QsTitlebarSpaceSwitcher)
+registerType('titlebar/page-name', 'qs-titlebar-page-name')
+registerType('titlebar/space-switcher', 'qs-titlebar-space-switcher')
