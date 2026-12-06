@@ -12,6 +12,12 @@ The CLI is a self-contained npm package:
 npx -y @njuyoung35/qs help
 ```
 
+Until the npm publication is enabled, the committed tarball is runnable:
+
+```sh
+npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
+```
+
 It talks to the v1 EDN API and stores only an operator URL/token/space config.
 
 ## Configure

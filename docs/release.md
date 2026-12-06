@@ -102,3 +102,21 @@ If a different clone prints `sha256`, recreate the repository with
 `git init --object-format=sha1`, fetch the intended commits into it, and push
 from that SHA-1 repository. The current `/workspace/quicksilver` repository is
 SHA-1, so it is not the source of a hash-algorithm mismatch.
+
+
+## Tarball fallback
+
+The package tarball is committed at:
+
+```text
+packages/qs/release/njuyoung35-qs-0.1.0.tgz
+```
+
+It can be executed without npm publication:
+
+```sh
+npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
+```
+
+Regenerate it with `npm pack --pack-destination release` after any source change
+and bump the version before tapping a new tarball.

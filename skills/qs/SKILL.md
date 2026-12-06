@@ -16,6 +16,8 @@ speak the `/v1` EDN API at the configured base URL.
 
 ```sh
 npx -y @njuyoung35/qs help
+# or, before npm publication:
+npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
 ```
 
 Pin a version in automation when reproducibility matters.
