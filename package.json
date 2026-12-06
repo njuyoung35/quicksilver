@@ -49,6 +49,7 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
+    "@codincod/codemirror-lang-clojure": "0.1.0",
     "@tailwindcss/cli": "4.3.5",
     "@zag-js/menu": "1.49.0",
     "@zag-js/vanilla": "1.49.0",

@@ -6,7 +6,7 @@ import { HighlightStyle, bracketMatching, indentOnInput, syntaxHighlighting } fr
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { QSElement } from '../base.js'
-import { ednCodeLanguage } from '../edn-language.js'
+import { ednCodeLanguage, ednHighlightStyle } from '../edn-language.js'
 
 const markdownHighlight = HighlightStyle.define([
   { tag: [tags.heading1, tags.heading2, tags.heading3], color: 'var(--color-base-content)', fontWeight: '650' },
@@ -92,6 +92,7 @@ export class QsTextEditor extends QSElement {
       indentOnInput(),
       markdown({ codeLanguages: ednCodeLanguage }),
       syntaxHighlighting(markdownHighlight),
+      syntaxHighlighting(ednHighlightStyle),
       editorTheme,
       keymap.of([...defaultKeymap, ...historyKeymap]),
       EditorView.updateListener.of((update) => {

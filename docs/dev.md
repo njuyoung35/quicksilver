@@ -126,7 +126,7 @@ curl -X POST -H 'content-type: application/json' \
 
 ## UI 스택 (확정)
 
-- **DOM + Lit 3 + Zag vanilla**. 스타일은 daisyUI 5 + Tailwind CSS 4, 에디터는 CodeMirror 6.
+- EDN/Clojure fence highlighting은 `@codincod/codemirror-lang-clojure` Lezer parser를 쓴다. **DOM + Lit 3 + Zag vanilla**. 스타일은 daisyUI 5 + Tailwind CSS 4, 에디터는 CodeMirror 6.
 - 구체값은 daisyUI/Tailwind 변수에서 온다(`--color-*`, `--radius-*`, `--spacing`). qs는 의미 토큰 이름만 선언한다.
 - 클라이언트 선언은 **서버 EDN → custom element 레지스트리**. React/Radix/Preact는 제거했다.
 - region 수치는 `layout` module이 소유한다([ux.md](ux.md) 레이아웃 표).
