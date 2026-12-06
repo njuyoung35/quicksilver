@@ -70,11 +70,22 @@
 
 (commands/register!
  {:id "developer:toggle-devtools"
-  :title "Toggle developer tools"
+  :title "Inspect Quicksilver"
   :category "Developer"
-  :icon "code"
+  :icon "scan-search"
   :scope "global"
   :palette true
   :context []
   :handler (fn [_ _]
              {:effects [{:effect "developer/toggle-devtools"}]})})
+
+(commands/register!
+ {:id "developer:open-browser-devtools"
+  :title "Inspect in browser DevTools"
+  :category "Developer"
+  :icon "external-link"
+  :scope "global"
+  :palette true
+  :context []
+  :handler (fn [_ _]
+             {:effects [{:effect "developer/open-browser-devtools"}]})})

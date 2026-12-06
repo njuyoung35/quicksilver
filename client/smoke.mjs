@@ -45,7 +45,8 @@ const commands = [
   { id: 'explorer:rename', title: 'Rename', category: 'Explorer', context: ['space', 'path'] },
   { id: 'explorer:delete', title: 'Move to trash', category: 'Explorer', confirm: 'Move this item to .trash?', context: ['space', 'path'] },
   { id: 'explorer:move-page', title: 'Move to…', category: 'Explorer', context: ['space', 'path'] },
-  { id: 'developer:toggle-devtools', title: 'Inspect', category: 'Developer', context: [] },
+  { id: 'developer:toggle-devtools', title: 'Inspect Quicksilver', category: 'Developer', context: [] },
+  { id: 'developer:open-browser-devtools', title: 'Inspect in browser DevTools', category: 'Developer', context: [] },
 ]
 
 const workbench = {
@@ -182,6 +183,8 @@ function commandResponse (id, args, context = {}) {
       return { ok: true, id, effects: [{ effect: 'explorer/move-mode', view: 'explorer', path: args?.path ?? 'index.md' }] }
     case 'developer:toggle-devtools':
       return { ok: true, id, effects: [{ effect: 'developer/toggle-devtools' }] }
+    case 'developer:open-browser-devtools':
+      return { ok: true, id, effects: [{ effect: 'developer/open-browser-devtools' }] }
     case 'navigation/open-page': {
       const next = args?.path ?? 'index.md'
       return { ok: true, id, effects: [
@@ -317,7 +320,7 @@ await new Promise((resolve) => setTimeout(resolve, 350))
 const pageMenu = root?.querySelector('.qs-context-menu')
 const pageMenuText = pageMenu?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 const treeIcons = root?.querySelectorAll('.qs-tree-icon svg').length ?? 0
-window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'q', bubbles: true, cancelable: true }))
+window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Q', shiftKey: true, bubbles: true, cancelable: true }))
 await new Promise((resolve) => setTimeout(resolve, 350))
 const devtools = root?.querySelector('.qs-devtools')
 devtools?.querySelector('.qs-devtools-close')?.click()
@@ -353,8 +356,8 @@ const newPageAfterFilter = commandRequests.filter((request) => request.id === 'e
 
 checks.push(
   ['explorer icons rendered', treeIcons > 0],
-  ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r') && pageMenuText.includes('Inspect Q')],
-  ['Q opens developer tools', devtools !== null],
+  ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r') && pageMenuText.includes('Inspect Q') && pageMenuText.includes('Inspect Quicksilver Shift-Q')],
+  ['Shift+Q opens Quicksilver inspector', devtools !== null],
   ['context menu hides after command', root?.querySelector('.qs-context-menu') === null],
   ['r opens inline rename', renameVisible && renameClosed],
   ['explorer folder menu', folderMenuText.includes('New page N') && folderMenuText.includes('New folder')],

@@ -103,7 +103,9 @@ that view (or its owned menu) is in the focus scope stack.
 Commands may declare `:icon "file-plus"` (Lucide name or kebab alias). Menus,
 toolbar buttons and explorer rows render through the same Lucide helper.
 Every context menu automatically gets `Inspect (Q)` →
-`developer:toggle-devtools`.
+`developer:open-browser-devtools` and `Inspect Quicksilver (Shift+Q)` →
+`developer:toggle-devtools`. The browser DevTools attempt may fail; the
+Quicksilver inspector is always available.
 
 ## API 네임스페이스 (목표)
 

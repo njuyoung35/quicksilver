@@ -478,7 +478,8 @@ export class QsWorkbench extends LitElement {
     }
     while (items.length > 0 && items[items.length - 1].separator) items.pop()
     items.push({ separator: true })
-    items.push({ command: 'developer:toggle-devtools', title: 'Inspect', key: 'Q', icon: 'code', args: {} })
+    items.push({ command: 'developer:open-browser-devtools', title: 'Inspect', key: 'Q', icon: 'external-link', args: {} })
+    items.push({ command: 'developer:toggle-devtools', title: 'Inspect Quicksilver', key: 'Shift-Q', icon: 'scan-search', args: {} })
     return items
   }
 
@@ -555,6 +556,24 @@ export class QsWorkbench extends LitElement {
         html: String(element.outerHTML ?? '').slice(0, 12000),
       },
     })
+  }
+
+  openBrowserDevTools () {
+    try {
+      const electron = globalThis.require?.('electron')
+      const windowRef = electron?.remote?.getCurrentWindow?.() ?? electron?.remote?.BrowserWindow?.getFocusedWindow?.()
+      const contents = windowRef?.webContents
+      if (contents?.openDevTools) {
+        contents.openDevTools({ mode: 'detach' })
+        this.store.log('opened browser DevTools', 'info')
+        return
+      }
+    } catch (error) {
+      this.store.log(`browser DevTools attempt failed: ${error?.message ?? error}`, 'error')
+    }
+    const message = 'Browser DevTools cannot be opened from a web page; use F12 or Cmd+Opt+I.'
+    this.store.log(message, 'error')
+    this.fail(new Error(message))
   }
 
   buildShortcuts () {
@@ -678,7 +697,7 @@ export class QsWorkbench extends LitElement {
         !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault()
       event.stopPropagation()
-      void this.executeCommand('developer:toggle-devtools')
+      void this.executeCommand(event.shiftKey ? 'developer:toggle-devtools' : 'developer:open-browser-devtools')
       return
     }
     if (this.isEditableTarget(event.target) &&
@@ -814,6 +833,9 @@ export class QsWorkbench extends LitElement {
         }
         case 'developer/toggle-devtools':
           this.toggleDeveloperTools()
+          break
+        case 'developer/open-browser-devtools':
+          this.openBrowserDevTools()
           break
         case 'history/push':
           if (effect.url && effect.url !== window.location.pathname) window.history.pushState({}, '', effect.url)
@@ -1088,7 +1110,7 @@ export class QsWorkbench extends LitElement {
         ${state.devtools
           ? html`<aside class="qs-devtools" role="dialog" aria-label="Developer tools">
               <header class="qs-devtools-head">
-                <span class="qs-devtools-title">Developer tools</span>
+                <span class="qs-devtools-title">Quicksilver inspector</span>
                 <button type="button" class="qs-devtools-close" aria-label="Close developer tools" @click=${() => this.store.update({ devtools: null })}>${icon('x', { size: 14 })}</button>
               </header>
               <dl class="qs-devtools-meta">

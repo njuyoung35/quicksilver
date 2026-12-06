@@ -38,7 +38,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `boot.mjs` | Loads the ClojureScript server through nbb; installs the JS edge |
 | `render.mjs` | Markdown → HTML on the JS edge (markdown-it) |
 | `dev.mjs` | Plain Node dev process (no DSH) |
-| `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror 6, daisyUI/Tailwind |
+| `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror editor filling the main area 6, daisyUI/Tailwind |
 | `client/dist/` | Built client bundle (gitignored; `just client`) |
 | `server/qs/*.cljs` | Server edge: config, fs, http, modules, static, discovery, main |
 | `plugins/qs-workbench/src/qs/` | Core: commands, contributions, spaces, pages, workbench |
@@ -58,8 +58,7 @@ Production default is `/var/lib/qs` (set by the DSH row). Development uses
 
 ## Workbench
 
-`/` serves the installable PWA workbench shell (default space: `monospace`): top bar, Lucide-icon file-explorer tree (inline create/rename, context menus, drag move), CodeMirror
-editor, and a bottom panel (Overview / Console). The titlebar toolbar toggles
+`/` serves the installable PWA workbench shell (default space: `monospace`): top bar, Lucide-icon file-explorer tree (inline create/rename, context menus, drag move), CodeMirror editor filling the main area, and a bottom panel (Overview / Console). The titlebar toolbar toggles
 the left sidebar, right inspector, panel and theme. On phones the sidebars
 become full-width left/right edge-swipe drawers and the panel is off by default. `Ctrl/Cmd+K` opens the page picker,
 `Ctrl+/` the command palette, `Ctrl/Cmd+S` saves.
@@ -97,7 +96,7 @@ Git is initialized in this repository; agent commits use the local identity
 ## UI stack
 
 DOM with **Lit 3 + Zag vanilla**, daisyUI 5 + Tailwind CSS 4 for values, and
-CodeMirror 6 for the text editor. quicksilver declares only semantic tokens;
+CodeMirror editor filling the main area 6 for the text editor. quicksilver declares only semantic tokens;
 concrete values come from the theme libraries. Declarations are EDN rendered
 through a client-side custom-element registry. React/Radix/Preact were removed
 after the Lit renderer reached the first-slice parity (`first-picture` tag).

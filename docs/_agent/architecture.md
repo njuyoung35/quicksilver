@@ -148,8 +148,9 @@ author: deepseek
 
 - 아이콘을 Lucide로 통일: `client/src/icons.js`, command `:icon`, explorer/toolbar/menu.
 - `qs-container`를 flex:1/100%로 보정해 ilhs/main의 빈 우측 공간 제거.
-- 모든 context menu에 `Inspect (Q)` → `developer:toggle-devtools` 자동 추가.
+- 모든 context menu에 `Inspect (Q)` → browser DevTools 시도, `Inspect Quicksilver (Shift+Q)` → app inspector 자동 추가.
 - developer overlay: selector/rect/target/outerHTML 표시.
+- main slot wrapper는 stretch, `qs-texteditor` flex:1로 편집기가 남는 공간을 모두 차지.
 - smoke: Lucide icon count, inspect Q/devtools.
 
 ## 알려진 한계
