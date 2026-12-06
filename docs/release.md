@@ -120,3 +120,19 @@ npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs
 
 Regenerate it with `npm pack --pack-destination release` after any source change
 and bump the version before tapping a new tarball.
+
+
+## Hosted tarball (no GitHub push required)
+
+The running server serves the same package at:
+
+```text
+https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz
+```
+
+```sh
+npx -y https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz help
+```
+
+This route is served from `packages/qs/release` on the server. It is a fallback
+until the GitHub remote and npm publication are updated.

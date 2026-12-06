@@ -58,9 +58,22 @@
     (seq? value) (mapv json-friendly value)
     :else value))
 
+(defn- cli-tarball [cfg]
+  (let [file (path/join (:plugins-dir cfg) ".." "packages" "qs" "release" "njuyoung35-qs-0.1.0.tgz")]
+    (when (node-fs/existsSync file)
+      {:status 200
+       :headers {"content-type" "application/octet-stream"
+                 "content-disposition" "attachment; filename=\"njuyoung35-qs-0.1.0.tgz\""
+                 "cache-control" "public, max-age=3600"}
+       :body (node-fs/readFileSync file)})))
+
 (defn- routes [cfg]
   (into (api/routes cfg)
-        [["GET" "/api/health"
+        [["GET" "/release/qs-cli.tgz"
+          (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
+         ["GET" "/release/qs-cli-0.1.0.tgz"
+          (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
+         ["GET" "/api/health"
     (fn [_req _params]
       (http/json {:ok true
                   :name "quicksilver"

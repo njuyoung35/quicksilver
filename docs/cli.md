@@ -9,8 +9,8 @@ date: 2026-12-06
 The CLI is a self-contained npm package:
 
 ```sh
-# Works from the committed package tarball:
-npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs/release/njuyoung35-qs-0.1.0.tgz help
+# Works from the running Quicksilver host:
+npx -y https://qs.crayfish-hapatonic.ts.net/release/qs-cli.tgz help
 
 # Preferred once npm publication is enabled:
 npx -y @njuyoung35/qs help
