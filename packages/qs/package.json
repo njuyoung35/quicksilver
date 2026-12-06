@@ -1,0 +1,36 @@
+{
+  "name": "@njuyoung35/qs",
+  "version": "0.1.0",
+  "description": "Quicksilver PIM CLI and MCP server",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "qs": "./bin/qs.js",
+    "qs-mcp": "./bin/qs-mcp.js"
+  },
+  "exports": {
+    ".": "./lib/client.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "smoke": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "edn-data": "1.2.3",
+    "zod": "3.25.76"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "author": {
+    "name": "DeepSeek Harness",
+    "email": "deepseek-harness@users.noreply.github.com",
+    "url": "https://github.com/njuyoung35/quicksilver"
+  }
+}

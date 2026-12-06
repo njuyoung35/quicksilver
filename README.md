@@ -30,6 +30,12 @@ just qd new my-plugin            # scaffold plugins/my-plugin
 just qd check plugins/my-plugin  # validate manifests and entry
 ```
 
+## v1 PIM API
+
+The external API, CLI and MCP are documented in [docs/api-v1.md](docs/api-v1.md),
+[docs/cli.md](docs/cli.md) and [docs/mcp.md](docs/mcp.md). The package lives in
+`packages/qs` and exposes `npx -y @njuyoung35/qs`.
+
 ## Layout
 
 | Path | Purpose |

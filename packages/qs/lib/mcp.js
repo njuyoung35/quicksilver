@@ -1,0 +1,130 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import { QsClient } from './client.js'
+
+function spaceOf (client, value) {
+  const space = value || client.defaultSpace
+  if (!space) throw new Error('space is required (QS_SPACE or the space tool argument)')
+  return space
+}
+
+function okay (value) {
+  const structured = typeof value === 'string' ? { edn: value } : value
+  return {
+    content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+    structuredContent: structured,
+  }
+}
+
+function fail (error) {
+  return {
+    isError: true,
+    content: [{ type: 'text', text: `${error.code ? `[${error.code}] ` : ''}${error.message}` }],
+  }
+}
+
+function register (server, client) {
+  server.tool('qs_space_info', 'Read a Quicksilver space: ID, head commit, vocabulary and limits.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.space(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_vocabulary', 'Read the active PIM vocabulary: types, fields, facets, relations and views.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.vocabulary(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_resolve', 'Resolve a qs://space/name/ logical address to a space ID and Ref context.',
+    { uri: z.string(), space: z.string().optional() }, async ({ uri, space }) => {
+      try { return okay(await client.resolve(`{:uri ${JSON.stringify(uri)}${space ? ` :space ${JSON.stringify(space)}` : ''}}`)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_query', 'Query PIM records by types, tags, date and relation constraints.',
+    {
+      space: z.string().optional(),
+      where: z.string().optional().describe('EDN map, e.g. {:types #{:pim/capture}}'),
+      limit: z.number().int().min(1).max(100).optional(),
+      cursor: z.union([z.number(), z.string()]).optional(),
+    }, async ({ space, where, limit, cursor }) => {
+      try {
+        const body = `{:where ${where || '{}'} :limit ${limit || 50}${cursor !== undefined ? ` :cursor ${JSON.stringify(String(cursor))}` : ''}}`
+        return okay(await client.query(spaceOf(client, space), body))
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_get_record', 'Read the current or a specific revision of one PIM record.',
+    { space: z.string().optional(), id: z.string(), revision: z.string().optional() }, async ({ space, id, revision }) => {
+      try { return okay(await client.getRecord(spaceOf(client, space), id, revision)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_changes', 'Read the commit feed, ordered by space sequence.',
+    { space: z.string().optional(), after: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(100).optional() }, async ({ space, after, limit }) => {
+      try { return okay(await client.changes(spaceOf(client, space), after || 0, limit || 50)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_objects', 'Read the current object-index projection: records and pages.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.objects(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_model', 'Read the visible stateful object model and page list.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.model(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_pages', 'List Markdown pages in a space.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.pages(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_page', 'Read one Markdown page and its frontmatter.',
+    { space: z.string().optional(), path: z.string() }, async ({ space, path }) => {
+      try { return okay(await client.page(spaceOf(client, space), path)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_preview', 'Create an immutable preview for record/link operations. The body is an EDN map with :ops.',
+    { space: z.string().optional(), body: z.string() }, async ({ space, body }) => {
+      try { return okay(await client.preview(spaceOf(client, space), body)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_commit', 'Commit a preview. The same operationId and body are idempotent.',
+    {
+      space: z.string().optional(),
+      previewId: z.string(),
+      previewDigest: z.string(),
+      operationId: z.string().optional(),
+    }, async ({ space, previewId, previewDigest, operationId }) => {
+      try {
+        const id = operationId || randomUUID()
+        const body = `{:preview-id #uuid ${JSON.stringify(previewId)} :preview-digest ${JSON.stringify(previewDigest)}}`
+        return okay(await client.commit(spaceOf(client, space), id, body))
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_put_blob', 'Stage bytes by SHA-256. contentBase64 is decoded before upload.',
+    { space: z.string().optional(), contentBase64: z.string(), sha256: z.string().optional() }, async ({ space, contentBase64, sha256 }) => {
+      try {
+        const bytes = Buffer.from(contentBase64, 'base64')
+        return okay(await client.putBlob(spaceOf(client, space), bytes, sha256))
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_get_blob', 'Read staged bytes as base64.',
+    { space: z.string().optional(), sha256: z.string() }, async ({ space, sha256 }) => {
+      try {
+        const bytes = await client.getBlob(spaceOf(client, space), sha256)
+        return okay({ sha256, contentBase64: Buffer.from(bytes).toString('base64'), bytes: bytes.length })
+      } catch (error) { return fail(error) }
+    })
+}
+
+export async function startMcp () {
+  const client = new QsClient()
+  const server = new McpServer({ name: 'quicksilver', version: '0.1.0' })
+  register(server, client)
+  const transport = new StdioServerTransport()
+  await server.connect(transport)
+  console.error(`qs-mcp: connected to ${client.url}`)
+}

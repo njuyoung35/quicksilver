@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Quicksilver — a spaces server (ClojureScript on nbb) hosted as a DSH plugin, serving Markdown spaces including this repository docs/.",
+  "description": "Quicksilver \u2014 a spaces server (ClojureScript on nbb) hosted as a DSH plugin, serving Markdown spaces including this repository docs/.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -61,5 +61,15 @@
     "lucide": "1.88.0",
     "squint-cljs": "0.16.216",
     "tailwindcss": "4.3.5"
+  },
+  "author": {
+    "name": "DeepSeek Harness",
+    "email": "deepseek-harness@users.noreply.github.com",
+    "url": "https://github.com/njuyoung35/quicksilver"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/njuyoung35/quicksilver.git"
   }
 }

@@ -7,6 +7,13 @@ author: deepseek
 
 **구현 순서:** 작업은 주로 이 문서를 기준으로 나아간다. workbench는 뒤로 미루고 **editing & writing**부터 시작한다. tasks, vim mode, embed, transclusion 등은 아직 다루지 않는다. 에디터·선언적 UI는 CodeMirror 6 및 EDN UI 계층 논의가 선행되어야 한다([UI layers](_agent/draft-ui-layers.md)).
 
+## v1 PIM API
+
+- [x] EDN transport, Bearer auth/scopes, space/vocabulary/model/pages reads
+- [x] PIM records, previews, transactions, blobs, query/changes
+- [x] CLI/MCP/skills foundations and package docs
+- [ ] vocabulary mutation/reindex and full date/revision history
+
 ## PIM / records
 
 - [x] PIM vocabulary in monospace (`Library/PIM.md`, `Library/Objects.md`)

@@ -51,6 +51,10 @@ check:
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-mobile
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-objects
 
+# Test the self-contained CLI/MCP package.
+cli-test:
+    cd "{{repo}}/packages/qs" && npm test
+
 # Run the quicksilver CLI (qs ...).
 qs *args:
     cd "{{repo}}" && node bin/qs.mjs {{args}}

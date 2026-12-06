@@ -14,3 +14,6 @@ monospace/
 
 # squint-generated client core
 client/src/generated/
+
+# local API fixture root
+dev/api-test/

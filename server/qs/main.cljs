@@ -2,6 +2,7 @@
   "Server composition: configuration, root initialization, routes, listener."
   (:require [qs.config :as config]
             [qs.discovery :as discovery]
+            [qs.api :as api]
             [qs.commands :as commands]
             [qs.commands.builtin]
             [qs.commands.file]
@@ -58,7 +59,8 @@
     :else value))
 
 (defn- routes [cfg]
-  [["GET" "/api/health"
+  (into (api/routes cfg)
+        [["GET" "/api/health"
     (fn [_req _params]
       (http/json {:ok true
                   :name "quicksilver"
@@ -193,7 +195,21 @@
     (fn [_req {:keys [name path]}]
       (if-let [page (spaces/read-page cfg name path)]
         (http/html (pages/doc-page name page))
-        (http/not-found)))]])
+        (http/not-found)))]
+
+   ;; Clean workbench URL: /{space}/{path}. /s/{space}/... remains canonical
+   ;; for history and backwards compatibility.
+   ["GET" "/:space"
+    (fn [_req {:keys [space]}]
+      (if (spaces/find-space cfg space)
+        (client-index cfg)
+        (http/not-found)))]
+
+   ["GET" "/:space/*path"
+    (fn [_req {:keys [space]}]
+      (if (spaces/find-space cfg space)
+        (client-index cfg)
+        (http/not-found)))]]))
 
 (defn start
   "Initializes the root, binds the listener, and resolves with a JS handle."

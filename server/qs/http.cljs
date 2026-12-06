@@ -15,6 +15,21 @@
    :headers {"content-type" "application/json; charset=utf-8"}
    :body (js/JSON.stringify #js {:error message})})
 
+(defn edn
+  "EDN response; the v1 API speaks application/edn."
+  [body]
+  {:status 200
+   :headers {"content-type" "application/edn; charset=utf-8"}
+   :body (pr-str body)})
+
+(defn edn-error [status code message details]
+  {:status status
+   :headers {"content-type" "application/edn; charset=utf-8"}
+   :body (pr-str (cond-> {:error/code code
+                          :error/message message
+                          :error/retry (if (contains? #{409 429 503} status) :same-request :none)}
+                   details (assoc :error/details details)))})
+
 (defn html [body]
   {:status 200
    :headers {"content-type" "text/html; charset=utf-8"}
@@ -87,6 +102,16 @@
      (let [parts (atom "")]
        (.on req "data" (fn [chunk] (swap! parts str chunk)))
        (.on req "end" (fn [] (resolve @parts)))
+       (.on req "error" reject)))))
+
+(defn read-bytes
+  "Collects the whole request body as a Node Buffer."
+  [req]
+  (js/Promise.
+   (fn [resolve reject]
+     (let [parts (atom [])]
+       (.on req "data" (fn [chunk] (swap! parts conj chunk)))
+       (.on req "end" (fn [] (resolve (js/Buffer.concat (clj->js @parts)))))
        (.on req "error" reject)))))
 
 (defn query

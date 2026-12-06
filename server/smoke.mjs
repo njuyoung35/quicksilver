@@ -2,7 +2,8 @@
  * Server smoke: boots the real qs server on an ephemeral port and checks the
  * workbench payload, command effects/history and PWA routes.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -172,6 +173,67 @@ try {
   check('space config visible in explorer tree', configTree?.pages?.includes('config.md') === true)
 
   check('trash stays hidden', !(notesTree.folders ?? []).some((path) => path.startsWith('.trash')))
+
+  // v1 API: seed a small active vocabulary in the temp notes space.
+  await mkdir(join(root, 'spaces/notes/Library'), { recursive: true })
+  await writeFile(join(root, 'spaces/notes/Library/PIM.md'), [
+    '---', 'qs/doc: pim', '---', '',
+    '```edn',
+    '{:pim/pack 2',
+    ' :pim/types {:pim/capture {:required #{:body}}}',
+    ' :pim/fields {:body {:value :value/text}}',
+    ' :pim/relations {}}',
+    '```', '',
+  ].join('\n'))
+  const api = async (method, path, body, headers = {}) => {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/edn', ...headers },
+      body,
+    })
+    const text = await response.text()
+    return { response, text }
+  }
+  const spacesApi = await api('GET', '/v1/spaces')
+  check('v1 space list', spacesApi.response.status === 200 && spacesApi.response.headers.get('content-type')?.startsWith('application/edn') &&
+    spacesApi.text.includes(':name "notes"'))
+  const spaceApi = await api('GET', '/v1/spaces/notes')
+  check('v1 space info', spaceApi.response.status === 200 && spaceApi.text.includes(':space/name "notes"') && spaceApi.text.includes(':api/version 1'))
+  const vocabularyApi = await api('GET', '/v1/spaces/notes/vocabulary')
+  check('v1 vocabulary', vocabularyApi.response.status === 200 && vocabularyApi.text.includes(':pim/pack 2'))
+  const modelApi = await api('GET', '/v1/spaces/notes/model')
+  check('v1 model read', modelApi.response.status === 200 && modelApi.text.includes(':model-path "Library/Objects.md"'))
+  const pagesApi = await api('GET', '/v1/spaces/notes/pages')
+  check('v1 pages list', pagesApi.response.status === 200 && pagesApi.text.includes('Library/PIM.md'))
+  const pageApi = await api('GET', '/v1/spaces/notes/pages/Library/PIM.md')
+  check('v1 page read', pageApi.response.status === 200 && pageApi.text.includes('qs/doc: pim'))
+  const cleanUrl = await fetch(`${base}/notes`)
+  check('clean space URL', cleanUrl.status === 200 && (await cleanUrl.text()).includes('<qs-workbench'))
+  const missingSpaceApi = await api('GET', '/v1/spaces/not-a-space')
+  check('v1 unknown space', missingSpaceApi.response.status === 404 && missingSpaceApi.text.includes(':not-found'))
+  const previewApi = await api('POST', '/v1/spaces/notes/previews',
+    '{:vocabulary {:id :quicksilver/pim :version 2} :base [] :ops [{:op :record/create :temp-id "t1" :record {:type :pim/capture :fields {:pim/body "api smoke"}}}]}')
+  // console.error("PREVIEW", previewApi.response.status, previewApi.text)
+  const preview = parseEDNString(previewApi.text, { mapAs: 'object', keywordAs: 'string' })
+  check('v1 preview', previewApi.response.status === 201 && Boolean(preview['preview-id']) && Boolean(preview.digest) && preview.items?.[0]?.status === 'new')
+  const operationId = randomUUID()
+  const commitApi = await api('PUT', `/v1/spaces/notes/transactions/${operationId}`,
+    `{:preview-id #uuid "${preview['preview-id']}" :preview-digest "${preview.digest}"}`)
+  const receipt = parseEDNString(commitApi.text, { mapAs: 'object', keywordAs: 'string' })
+  check('v1 commit receipt', commitApi.response.status === 201 && receipt.status === 'committed' && receipt.seq === 1)
+  const recordRef = receipt.items?.[0]?.ref
+  const recordApi = await api('GET', `/v1/spaces/notes/records/${recordRef?.[1]}`)
+  check('v1 record read', recordApi.response.status === 200 && recordApi.text.includes('api smoke'))
+  const queryApi = await api('POST', '/v1/spaces/notes/query', '{:where {:types #{:pim/capture}} :limit 10}')
+  check('v1 query', queryApi.response.status === 200 && queryApi.text.includes(':snapshot-seq 1') && queryApi.text.includes('"api smoke"'))
+  const bytes = Buffer.from('blob smoke')
+  const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
+  const blobApi = await api('PUT', `/v1/spaces/notes/blobs/${digest}`, bytes, { 'content-type': 'application/octet-stream' })
+  check('v1 blob digest', blobApi.response.status === 201 && blobApi.text.includes(digest))
+  const badBlob = await api('PUT', `/v1/spaces/notes/blobs/sha256:${'0'.repeat(64)}`, bytes, { 'content-type': 'application/octet-stream' })
+  check('v1 blob mismatch', badBlob.response.status === 422 && badBlob.text.includes(':digest-mismatch'))
+  const changesApi = await api('GET', '/v1/spaces/notes/changes')
+  check('v1 changes feed', changesApi.response.status === 200 && changesApi.text.includes(':through 1'))
 
   const unknown = await post('does/not-exist')
   check('unknown command fails', unknown.ok === false)
