@@ -180,7 +180,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
              :items [...] :toolbar []}}}
 ```
 
-- `:views`는 view 정의 맵, `:commands`는 command registry 메타데이터(id/title/category/key).
+- `:views`는 view 정의 맵, `:commands`는 command registry 메타데이터(id/title/category/key/icon).
 - `:containers`는 해석된 컨테이너. items는 view + props 병합본이며 `:source`가 view id.
 - `:diagnostics`는 로더/조립 문제.
 

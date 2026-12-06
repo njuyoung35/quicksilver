@@ -8,6 +8,7 @@
 (commands/register!
  {:id "picker/open"
   :title "Go to page"
+  :icon "file-search"
   :category "View"
   :scope "global"
   :key "Mod-K"
@@ -18,6 +19,7 @@
 (commands/register!
  {:id "overlay/close"
   :title "Close overlay"
+  :icon "x"
   :category "View"
   :scope "global"
   :key "Escape"
@@ -29,6 +31,7 @@
 (commands/register!
  {:id "view:toggle-left-sidebar"
   :title "Toggle left sidebar"
+  :icon "panel-left"
   :category "View"
   :scope "global"
   :context []
@@ -38,6 +41,7 @@
 (commands/register!
  {:id "view:toggle-right-sidebar"
   :title "Toggle right sidebar"
+  :icon "panel-right"
   :category "View"
   :scope "global"
   :context []
@@ -47,6 +51,7 @@
 (commands/register!
  {:id "view:toggle-panel"
   :title "Toggle panel"
+  :icon "panel-bottom"
   :category "View"
   :scope "global"
   :context []
@@ -56,8 +61,20 @@
 (commands/register!
  {:id "view:toggle-theme"
   :title "Toggle theme"
+  :icon "sun-moon"
   :category "View"
   :scope "global"
   :context []
   :handler (fn [_ _]
              {:effects [{:effect "theme/toggle"}]})})
+
+(commands/register!
+ {:id "developer:toggle-devtools"
+  :title "Toggle developer tools"
+  :category "Developer"
+  :icon "code"
+  :scope "global"
+  :palette true
+  :context []
+  :handler (fn [_ _]
+             {:effects [{:effect "developer/toggle-devtools"}]})})

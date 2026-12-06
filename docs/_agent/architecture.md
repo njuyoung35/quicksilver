@@ -144,6 +144,14 @@ author: deepseek
 - `when` 문자열 subset parser, context menu shortcut badges, `N`/`Shift+N`/`r`/`Delete`/`M` context bindings.
 - server file ops: create/rename/trash/move, current page path/URL 보정.
 
+## 이번 턴의 변경 (2026-12-06, 17차)
+
+- 아이콘을 Lucide로 통일: `client/src/icons.js`, command `:icon`, explorer/toolbar/menu.
+- `qs-container`를 flex:1/100%로 보정해 ilhs/main의 빈 우측 공간 제거.
+- 모든 context menu에 `Inspect (Q)` → `developer:toggle-devtools` 자동 추가.
+- developer overlay: selector/rect/target/outerHTML 표시.
+- smoke: Lucide icon count, inspect Q/devtools.
+
 ## 알려진 한계
 
 - 프로필의 `@local/quicksilver` DSH 행은 개발 중 **비활성화**되어 있다. 18081은 `just dev` 백그라운드 프로세스가 호스팅하며, 이 프로세스는 세션/컨테이너 수명에 묶인다. DSH로 되돌리려면 행을 다시 켜고 앱을 재시작해 새 모듈을 로드한다.

@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
 import { buildTree } from '../util.js'
+import { icon } from '../icons.js'
 
 const PAGE_RE = /\.(md|markdown)$/i
 
@@ -444,11 +445,11 @@ export class QsExplorer extends QSElement {
   inputRow (depth, label) {
     return html`
       <div class="qs-tree-row qs-tree-edit" style=${`padding-left:${depth * 12 + 8}px`}>
-        <span class="qs-tree-glyph">${label}</span>
+        ${icon(label, { size: 14, className: 'qs-tree-icon' })}
         <input
           class="qs-tree-input"
           .value=${this._edit?.value ?? ''}
-          aria-label=${label}
+          aria-label=${this._edit?.mode === 'rename' ? 'Rename' : 'Name'}
           @input=${(event) => { if (this._edit) this._edit.value = event.target.value }}
           @keydown=${(event) => this.onEditKeyDown(event)}
           @blur=${() => { if (this._edit) this.submitEdit() }}
@@ -478,7 +479,8 @@ export class QsExplorer extends QSElement {
         @dragstart=${(event) => this.onDragStart(event, node)}
         @dragend=${() => this.onDragEnd()}
       >
-        <span class="qs-tree-glyph">·</span>
+        <span class="qs-tree-caret"></span>
+        ${icon('file-text', { size: 14, className: 'qs-tree-icon' })}
         <span class="qs-tree-label">${node.name.replace(PAGE_RE, '')}</span>
       </button>
     `
@@ -509,13 +511,14 @@ export class QsExplorer extends QSElement {
           @drop=${(event) => this.onDrop(event, node)}
           @dragleave=${() => { if (this._dropTarget === node.path) { this._dropTarget = null; this.requestUpdate() } }}
         >
-          <span class="qs-tree-glyph">${hasChildren ? (open ? '▾' : '▸') : '·'}</span>
+          <span class="qs-tree-caret">${hasChildren ? icon(open ? 'chevron-down' : 'chevron-right', { size: 13 }) : nothing}</span>
+          ${icon(open ? 'folder-open' : 'folder', { size: 14, className: 'qs-tree-icon' })}
           <span class="qs-tree-label">${node.name}</span>
           ${node.empty ? html`<span class="qs-tree-badge">empty</span>` : null}
         </button>
         ${hasChildren && open ? node.children.map((child) => this.nodeRow(child, depth + 1)) : nothing}
         ${this._edit && (this._edit.mode === 'create-page' || this._edit.mode === 'create-folder') && this._edit.parent === node.path
-          ? this.inputRow(depth + 1, this._edit.mode === 'create-folder' ? '▸' : '+')
+          ? this.inputRow(depth + 1, this._edit.mode === 'create-folder' ? 'folder-plus' : 'file-plus')
           : nothing}
       </div>
     `
@@ -523,7 +526,7 @@ export class QsExplorer extends QSElement {
 
   nodeRow (node, depth) {
     if (this._edit?.mode === 'rename' && this._edit.path === node.path) {
-      return this.inputRow(depth, node.type === 'folder' ? '▸' : '·')
+      return this.inputRow(depth, node.type === 'folder' ? 'folder' : 'pencil')
     }
     if (node.type === 'page') return this.pageRow(node, depth)
     if (!this.showEmptyFolders && node.empty) return nothing
@@ -565,6 +568,7 @@ export class QsExplorer extends QSElement {
           <span class="qs-explorer-count">${pages.length}</span>
         </div>
         <label class="qs-tree-filter">
+          ${icon('search', { size: 13, className: 'qs-tree-search-icon' })}
           <input
             type="search"
             placeholder="Filter pages"
@@ -573,7 +577,7 @@ export class QsExplorer extends QSElement {
             @keydown=${(event) => this.onFilterKeyDown(event)}
           />
         </label>
-        ${this._moveSource ? html`<div class="qs-tree-hint">Move <strong>${this._moveSource}</strong> → folder · Esc cancel</div>` : nothing}
+        ${this._moveSource ? html`<div class="qs-tree-hint">${icon('move', { size: 13 })} Move <strong>${this._moveSource}</strong> → folder · Esc cancel</div>` : nothing}
         <div
           class="qs-tree-body ${this._dropTarget === '' ? 'is-drop-target' : ''}"
           role="tree"
@@ -585,7 +589,7 @@ export class QsExplorer extends QSElement {
           @dragover=${(event) => this.onRootDragOver(event)}
           @drop=${(event) => this.onRootDrop(event)}
         >
-          ${rootEdit ? this.inputRow(0, this._edit.mode === 'create-folder' ? '▸' : '+') : nothing}
+          ${rootEdit ? this.inputRow(0, this._edit.mode === 'create-folder' ? 'folder-plus' : 'file-plus') : nothing}
           ${filtered
             ? filtered.map((node) => this.pageRow(node, 0))
             : tree.map((node) => this.nodeRow(node, 0))}

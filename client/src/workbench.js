@@ -5,6 +5,7 @@ import * as api from './api.js'
 import { parseRoute } from './util.js'
 import { tagFor } from './registry.js'
 import { evaluateWhen } from './when.js'
+import { icon } from './icons.js'
 
 function px (value, fallback) {
   const number = Number(value)
@@ -157,7 +158,7 @@ export class QsContainer extends LitElement {
           class="qs-tab-close"
           title="Close panel"
           @click=${() => this.dispatchEvent(new CustomEvent('qs-command', { bubbles: true, detail: { command: 'view:toggle-panel', args: {} } }))}
-        >×</button>
+        >${icon('x', { size: 12 })}</button>
       </div>
       <div class="qs-bhs-body">${active ? this.itemView(active) : nothing}</div>
     `
@@ -468,6 +469,7 @@ export class QsWorkbench extends LitElement {
           command: command.id,
           title: entry.title ?? command.title ?? command.id,
           key: this.effectiveShortcut(command.id, view, target),
+          icon: entry.icon ?? command.icon ?? 'circle',
           danger: Boolean(entry.danger),
           disabled: Boolean(entry.disabled),
           args: this.targetArgs(target),
@@ -475,6 +477,8 @@ export class QsWorkbench extends LitElement {
       }
     }
     while (items.length > 0 && items[items.length - 1].separator) items.pop()
+    items.push({ separator: true })
+    items.push({ command: 'developer:toggle-devtools', title: 'Inspect', key: 'Q', icon: 'code', args: {} })
     return items
   }
 
@@ -486,6 +490,7 @@ export class QsWorkbench extends LitElement {
     const items = this.buildMenuItems(view, target)
     if (items.length === 0) return
     this._menuAnchor = detail.anchor ?? document.activeElement
+    this._inspectAnchor = detail.anchor ?? document.activeElement
     this.store.update({
       explorerSelection: target,
       contextMenu: {
@@ -515,6 +520,41 @@ export class QsWorkbench extends LitElement {
 
   clearExplorerMenu () {
     if (this.store.state.contextMenu) this.closeContextMenu()
+  }
+
+  domPath (element) {
+    if (!element) return ''
+    const parts = []
+    let node = element
+    while (node && node.nodeType === 1 && parts.length < 8) {
+      let part = node.tagName.toLowerCase()
+      if (node.id) part += `#${node.id}`
+      else if (node.classList?.length) part += `.${[...node.classList].slice(0, 3).join('.')}`
+      parts.unshift(part)
+      node = node.parentElement
+    }
+    return parts.join(' > ')
+  }
+
+  toggleDeveloperTools () {
+    if (this.store.state.devtools) {
+      this.store.update({ devtools: null })
+      return
+    }
+    const element = this._inspectAnchor ?? document.activeElement
+    this._inspectAnchor = null
+    if (!element || element === document.body) return
+    const rect = element.getBoundingClientRect?.()
+    this.store.update({
+      devtools: {
+        tag: element.tagName?.toLowerCase?.() ?? '',
+        classes: [...(element.classList ?? [])].join(' '),
+        path: this.domPath(element),
+        target: this.store.state.explorerSelection,
+        rect: rect ? { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) } : null,
+        html: String(element.outerHTML ?? '').slice(0, 12000),
+      },
+    })
   }
 
   buildShortcuts () {
@@ -633,6 +673,13 @@ export class QsWorkbench extends LitElement {
         this.cancelActive()
         return
       }
+    }
+    if (menu && event.key.toLowerCase() === 'q' &&
+        !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      void this.executeCommand('developer:toggle-devtools')
+      return
     }
     if (this.isEditableTarget(event.target) &&
         !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -765,6 +812,9 @@ export class QsWorkbench extends LitElement {
           view?.beginMove?.(effect)
           break
         }
+        case 'developer/toggle-devtools':
+          this.toggleDeveloperTools()
+          break
         case 'history/push':
           if (effect.url && effect.url !== window.location.pathname) window.history.pushState({}, '', effect.url)
           break
@@ -983,7 +1033,7 @@ export class QsWorkbench extends LitElement {
                   aria-label="Inspector"
                   ?inert=${!state.rightDrawerOpen}
                 >
-                  <button class="qs-drawer-close" type="button" aria-label="Close inspector" @click=${() => this.setRightDrawer(false)}>×</button>
+                  <button class="qs-drawer-close" type="button" aria-label="Close inspector" @click=${() => this.setRightDrawer(false)}>${icon('x', { size: 14 })}</button>
                   ${rightDrawerContainers.includes('rhs') ? html`<aside class="qs-rhs">${containerEl(rhs)}</aside>` : nothing}
                 </div>`
             : nothing}
@@ -1010,7 +1060,7 @@ export class QsWorkbench extends LitElement {
                 aria-controls="qs-drawer"
                 aria-expanded=${state.drawerOpen ? 'true' : 'false'}
                 @click=${() => this.setDrawer(!state.drawerOpen)}
-              >☰</button>`
+              >${icon('menu', { size: 18 })}</button>`
             : nothing}
           ${containerEl(titlebar)}
         </header>
@@ -1034,6 +1084,21 @@ export class QsWorkbench extends LitElement {
                   <qs-container .container=${overlay} .store=${this.store} .activeView=${state.overlay}></qs-container>
                 </div>
               </div>`
+          : nothing}
+        ${state.devtools
+          ? html`<aside class="qs-devtools" role="dialog" aria-label="Developer tools">
+              <header class="qs-devtools-head">
+                <span class="qs-devtools-title">Developer tools</span>
+                <button type="button" class="qs-devtools-close" aria-label="Close developer tools" @click=${() => this.store.update({ devtools: null })}>${icon('x', { size: 14 })}</button>
+              </header>
+              <dl class="qs-devtools-meta">
+                <dt>tag</dt><dd>${state.devtools.tag}${state.devtools.classes ? `.${state.devtools.classes.split(' ').join('.')}` : ''}</dd>
+                <dt>selector</dt><dd>${state.devtools.path}</dd>
+                <dt>rect</dt><dd>${state.devtools.rect ? `${state.devtools.rect.width}×${state.devtools.rect.height} at ${state.devtools.rect.x},${state.devtools.rect.y}` : '—'}</dd>
+                <dt>target</dt><dd>${state.devtools.target ? `${state.devtools.target.kind} ${state.devtools.target.path}` : '—'}</dd>
+              </dl>
+              <pre class="qs-devtools-html">${state.devtools.html}</pre>
+            </aside>`
           : nothing}
         ${state.contextMenu
           ? html`<qs-context-menu .state=${state.contextMenu} .store=${this.store}></qs-context-menu>`

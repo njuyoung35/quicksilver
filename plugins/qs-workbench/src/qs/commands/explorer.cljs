@@ -216,6 +216,7 @@
 (commands/register!
  {:id "explorer:new-page"
   :title "New page"
+  :icon "file-plus"
   :category "Explorer"
   :scope "global"
   :palette true
@@ -226,6 +227,7 @@
 (commands/register!
  {:id "explorer:new-folder"
   :title "New folder"
+  :icon "folder-plus"
   :category "Explorer"
   :scope "global"
   :palette true
@@ -236,6 +238,7 @@
 (commands/register!
  {:id "explorer:rename"
   :title "Rename"
+  :icon "pencil"
   :category "Explorer"
   :scope "global"
   :palette false
@@ -246,6 +249,7 @@
 (commands/register!
  {:id "explorer:delete"
   :title "Move to trash"
+  :icon "trash-2"
   :category "Explorer"
   :scope "global"
   :palette false
@@ -257,6 +261,7 @@
 (commands/register!
  {:id "explorer:move-page"
   :title "Move to…"
+  :icon "folder-input"
   :category "Explorer"
   :scope "global"
   :palette false

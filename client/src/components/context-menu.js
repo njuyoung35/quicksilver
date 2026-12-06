@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { icon } from '../icons.js'
 
 /**
  * Generic command context menu. Its items are built by the workbench from a
@@ -121,7 +122,7 @@ export class QsContextMenu extends QSElement {
                 aria-keyshortcuts=${item.key ?? nothing}
                 @click=${() => this.run(item)}
               >
-                <span class="qs-context-label">${item.title ?? item.command}</span>
+                <span class="qs-context-main">${icon(item.icon ?? 'circle', { size: 14, className: 'qs-context-icon' })}<span class="qs-context-label">${item.title ?? item.command}</span></span>
                 ${item.key ? html`<kbd class="qs-context-shortcut">${item.key}</kbd>` : nothing}
               </button>`)}
         ${(state.items ?? []).length === 0 ? html`<p class="qs-context-empty">No actions</p>` : nothing}

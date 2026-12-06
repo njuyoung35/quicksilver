@@ -2,6 +2,7 @@ import { html } from 'lit'
 import * as menu from '@zag-js/menu'
 import { VanillaMachine, normalizeProps, spreadProps } from '@zag-js/vanilla'
 import { QSElement } from '../base.js'
+import { icon } from '../icons.js'
 
 let sequence = 0
 
@@ -79,7 +80,7 @@ export class QsTitlebarSpaceSwitcher extends QSElement {
     return html`
       <button data-part="trigger" type="button" class="btn btn-ghost btn-sm gap-1">
         <span class="font-medium">${state?.space ?? 'space'}</span>
-        <span class="qs-caret">▾</span>
+        <span class="qs-caret">${icon('chevron-down', { size: 13 })}</span>
       </button>
       <div data-part="positioner" class="qs-menu-positioner">
         <div data-part="content" class="qs-menu">

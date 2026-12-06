@@ -150,6 +150,7 @@
  {:id "navigation/open-page"
   :title "Open page"
   :category "Navigation"
+  :icon "file-text"
   :scope "navigation"
   :palette false
   :cancelable true
@@ -161,6 +162,7 @@
  {:id "editor/save"
   :title "Save page"
   :category "Editor"
+  :icon "save"
   :scope "editor"
   :key "Mod-S"
   :cancelable true

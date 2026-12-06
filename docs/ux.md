@@ -62,6 +62,8 @@ author: deepseek
 - `N` 새 페이지, `Shift+N` 새 폴더, `r` rename, `Delete` trash 이동, `M` move 모드. 모두 explorer focus 또는 explorer context menu가 활성일 때만 동작한다.
 - 우클릭/ContextMenu/Shift+F10으로 EDN 선언 메뉴를 연다. 메뉴 항목은 command wrapper이며 우측에 유효 shortcut을 연한 색으로 표시한다.
 - 메뉴가 열리면 메뉴가 최상위 focus scope가 되고, 닫으면 anchor item으로 포커스가 돌아간다.
+- 모든 context menu 하단에는 `Inspect (Q)`가 있다. 누르면 developer overlay가 열려 선택한 element의 selector/rect/target/outerHTML을 보여준다.
+- explorer item 아이콘은 Lucide(folder/file/chevron)로 표시하고, toolbar/메뉴도 같은 Lucide 아이콘 체계를 쓴다.
 - 페이지는 드래그로 폴더/root에 이동할 수 있다. 삭제는 확인 후 `.trash`로 이동한다.
 - filter input에 포커스가 있으면 `N`/`r`은 command가 아니라 텍스트 입력이다.
 

@@ -71,7 +71,9 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 - `N`/`Shift-N`/`r`/`Delete`/`M`은 explorer 컨텍스트에서만 동작한다. 메뉴가 열려 있으면 메뉴 scope가 anchor target으로 view bindings를 위임하고, filter input에 포커스가 있으면 단일 키 binding은 꺼진다.
 - command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 또는 `:` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `view:toggle-panel`.
 - view container `:slots`가 아이템 배치와 toolbar 상대 위치를 소유한다. 예: titlebar `:toolbar {:position :end}`, ilhs `{:position :top}`, lhs `{:position :bottom}`.
-- toolbar 버튼은 `:ui/icon-button` view로 정의되고 `:icon`(sidebar-left/right, panel-bottom, save, theme)을 쓴다. 데스크톱 전용 토글은 모바일 CSS에서 숨긴다.
+- toolbar 버튼과 explorer item은 `client/src/icons.js`의 **Lucide** 렌더러를 쓴다. command의 `:icon`은 Lucide 이름(또는 kebab alias)이며, `:ui/icon-button`/context menu/explorer가 같은 아이콘 체계를 사용한다.
+- view container는 `flex:1`로 `aside`/`qs-main`을 가득 채운다. `qs-container`, `qs-slot-stack`, `qs-slot-items`가 width/height 100%를 유지한다.
+- 모든 우클릭 context menu에는 `developer:toggle-devtools` (`Inspect`, `Q`)가 자동으로 붙는다. developer overlay는 선택 element의 selector, rect, target, outerHTML을 보여준다. 데스크톱 전용 토글은 모바일 CSS에서 숨긴다.
 - 편집기/워크벤치의 저장·열기·space 전환·팔레트/피커·테마·Dock은 모두 command 호출이다.
 - `:context` 메타데이터로 필요한 client context만 보낸다(팔레트/토글에는 text를 싣지 않는다). `:scope`로 shortcut 범위를 판정한다(예: `editor/save`는 editor에서만).
 - bootstrap/popstate는 `push:false`로 history를 replace하고, 사용자 이동은 push한다. save는 `save/applied`로 현재 space/path/text와 일치할 때만 반영한다.

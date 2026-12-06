@@ -100,6 +100,11 @@ context keys such as `view.explorer.visible`, `focusedView`,
 `explorer.target.kind`, `menu.open`. A view's bindings are active only while
 that view (or its owned menu) is in the focus scope stack.
 
+Commands may declare `:icon "file-plus"` (Lucide name or kebab alias). Menus,
+toolbar buttons and explorer rows render through the same Lucide helper.
+Every context menu automatically gets `Inspect (Q)` →
+`developer:toggle-devtools`.
+
 ## API 네임스페이스 (목표)
 
 Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 EDN 또는 `Promise`/`future`.

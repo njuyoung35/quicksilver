@@ -79,6 +79,8 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.
 - 클라이언트는 `:containers`(해석됨)와 `:commands`(registry)를 받아 레이아웃 모드만 렌더한다. 선택과 context menu만 store에 두고 focus/input/visible/hover는 DOM/이벤트에서 derive한다.
+- UI icon은 `client/src/icons.js`의 Lucide renderer 하나를 사용한다. view container는 `flex:1`/100%로 aside·main을 채운다.
+- 모든 context menu는 `developer:toggle-devtools` Inspect 항목을 자동 포함하고, developer overlay가 선택 element의 outerHTML/selector/rect를 보여준다.
 - shortcut은 focus scope stack(menu → view → container → app)을 위에서 아래로 평가한다. context menu는 owner view bindings를 anchor target으로 위임한다. 컨테이너 `:slots`가 item 배치와 toolbar 상대 위치(`start/end/top/bottom`)를 정의한다.
 - 기기/로컬·실행 오버레이는 클라이언트가 적용한다.
 - 깨진 정의는 `:diagnostics`로 보고하고 나머지는 계속 조립한다.

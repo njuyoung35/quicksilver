@@ -58,7 +58,7 @@ Production default is `/var/lib/qs` (set by the DSH row). Development uses
 
 ## Workbench
 
-`/` serves the installable PWA workbench shell (default space: `monospace`): top bar, file-explorer tree (inline create/rename, context menus, drag move), CodeMirror
+`/` serves the installable PWA workbench shell (default space: `monospace`): top bar, Lucide-icon file-explorer tree (inline create/rename, context menus, drag move), CodeMirror
 editor, and a bottom panel (Overview / Console). The titlebar toolbar toggles
 the left sidebar, right inspector, panel and theme. On phones the sidebars
 become full-width left/right edge-swipe drawers and the panel is off by default. `Ctrl/Cmd+K` opens the page picker,
