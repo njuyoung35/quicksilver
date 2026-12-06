@@ -1,4 +1,4 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
@@ -55,8 +55,8 @@ function register (server, client) {
     })
 
   server.tool('qs_get_record', 'Read the current or a specific revision of one PIM record.',
-    { space: z.string().optional(), id: z.string(), revision: z.string().optional() }, async ({ space, id, revision }) => {
-      try { return okay(await client.getRecord(spaceOf(client, space), id, revision)) } catch (error) { return fail(error) }
+    { space: z.string().optional(), id: z.string(), revision: z.string().optional(), atSeq: z.number().int().min(0).optional() }, async ({ space, id, revision, atSeq }) => {
+      try { return okay(await client.getRecord(spaceOf(client, space), id, revision, atSeq)) } catch (error) { return fail(error) }
     })
 
   server.tool('qs_changes', 'Read the commit feed, ordered by space sequence.',
@@ -120,10 +120,46 @@ function register (server, client) {
     })
 }
 
+
+function resourceText (value) {
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+}
+
+function registerResources (server, client) {
+  server.registerResource(
+    'qs-spaces',
+    'qs://spaces',
+    { title: 'Quicksilver spaces', description: 'Registered spaces', mimeType: 'application/json' },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: resourceText(await client.spaces()) }] }),
+  )
+
+  server.registerResource(
+    'qs-space',
+    new ResourceTemplate('qs://space/{space}', { list: undefined }),
+    { title: 'Quicksilver space', description: 'Space metadata and vocabulary', mimeType: 'application/json' },
+    async (uri, { space }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: resourceText(await client.space(space)) }] }),
+  )
+
+  server.registerResource(
+    'qs-record',
+    new ResourceTemplate('qs://space/{space}/record/{recordId}', { list: undefined }),
+    { title: 'PIM record', description: 'Current PIM record', mimeType: 'application/json' },
+    async (uri, { space, recordId }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: resourceText(await client.getRecord(space, recordId)) }] }),
+  )
+
+  server.registerResource(
+    'qs-page',
+    new ResourceTemplate('qs://space/{space}/page/{path}', { list: undefined }),
+    { title: 'Markdown page', description: 'One Markdown page', mimeType: 'application/json' },
+    async (uri, { space, path }) => ({ contents: [{ uri: uri.href, mimeType: 'application/json', text: resourceText(await client.page(space, path)) }] }),
+  )
+}
+
 export async function startMcp () {
   const client = new QsClient()
   const server = new McpServer({ name: 'quicksilver', version: '0.1.0' })
   register(server, client)
+  registerResources(server, client)
   const transport = new StdioServerTransport()
   await server.connect(transport)
   console.error(`qs-mcp: connected to ${client.url}`)

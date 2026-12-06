@@ -91,7 +91,7 @@ All success bodies are EDN unless noted.
 | `GET /v1/spaces/{space}/pages` | Markdown page list | read |
 | `GET /v1/spaces/{space}/pages/*path` | one page and frontmatter | read |
 | `GET /v1/spaces/{space}/vocabulary` | active PIM types/fields/facets/relations/views | read |
-| `GET /v1/spaces/{space}/records/{id}` | current record; `?revision=` | read |
+| `GET /v1/spaces/{space}/records/{id}` | current record; `?revision=` or `?at-seq=` | read |
 | `POST /v1/spaces/{space}/query` | snapshot query | read |
 | `GET /v1/spaces/{space}/changes?after=&limit=` | commit feed | read |
 | `GET /v1/spaces/{space}/objects` | read-only object-index projection | read |
@@ -144,8 +144,11 @@ and commit.
  :cursor 0}
 ```
 
-Returns `{:snapshot-seq N :items [...] :cursor ...}`. Date-axis filtering is
-reserved for the next slice; type/tag filters are implemented now.
+Returns `{:snapshot-seq N :items [...] :cursor ...}`. Type/tag filters and a
+basic date axis are implemented: `{:date {:axis :refer-at|:occurred|:recorded-at
+:from "YYYY-MM-DD" :until "YYYY-MM-DD"}}`. Partial month/year values compare at
+their stated precision. Cursor expiry and index-aware pagination remain future
+work.
 
 ### Blob
 
@@ -215,7 +218,7 @@ Errors are:
 ```
 
 Important codes: `:authentication-required`, `:forbidden`, `:not-found`,
-`:validation-failed`, `:digest-mismatch`, `:revision-conflict`,
+`:validation-failed`, `:digest-mismatch`, `:missing-blob`, `:revision-conflict`,
 `:operation-id-reused`, `:preview-expired`, `:vocabulary-changed`,
 `:limit-exceeded`. If an uncertain write is retried, reuse the same operation ID
 and inspect the receipt; do not generate a new operation for the same intent.
@@ -242,8 +245,8 @@ Implemented now:
 Not yet implemented (explicitly blocked, not simulated):
 
 - vocabulary mutation/version migration and reindex;
-- date-axis query/cursor expiry;
-- revision-at-sequence reads, tombstone history browsing;
+- cursor expiry/index-aware pagination;
+- full tombstone history browsing beyond the current revision and `at-seq`;
 - atomic blob/DB crash recovery beyond the file-backed receipt/state order;
 - page content read/write through `/v1` (the existing `/api` JSON surface is for
   the workbench);

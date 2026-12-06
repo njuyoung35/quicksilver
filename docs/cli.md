@@ -39,7 +39,7 @@ qs spaces
 qs space monospace
 qs vocab --space monospace
 qs resolve qs://space/monospace/Library/PIM.md
-qs records get <record-id>
+qs records get <record-id> [--revision rev | --at-seq N]
 qs records query --type pim/capture
 qs records query --tag role/scratch
 qs records query --body '{:where {:types #{:pim/task}} :limit 20}'

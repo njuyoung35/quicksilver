@@ -224,8 +224,24 @@ try {
   const recordRef = receipt.items?.[0]?.ref
   const recordApi = await api('GET', `/v1/spaces/notes/records/${recordRef?.[1]}`)
   check('v1 record read', recordApi.response.status === 200 && recordApi.text.includes('api smoke'))
+  const oldRevision = receipt.items?.[0]?.revision
+  const patchPreviewApi = await api('POST', '/v1/spaces/notes/previews',
+    `{:vocabulary {:id :quicksilver/pim :version 2} :base [{:ref ${JSON.stringify(recordRef)} :revision ${JSON.stringify(oldRevision)}}] :ops [{:op :record/patch :ref ${JSON.stringify(recordRef)} :set-fields {:pim/body "api smoke v2"}}]}`)
+  const patchPreview = parseEDNString(patchPreviewApi.text, { mapAs: 'object', keywordAs: 'string' })
+  check('v1 patch preview', patchPreviewApi.response.status === 201 && patchPreview.items?.[0]?.status === 'changed')
+  const patchCommitApi = await api('PUT', `/v1/spaces/notes/transactions/${randomUUID()}`,
+    `{:preview-id #uuid "${patchPreview['preview-id']}" :preview-digest "${patchPreview.digest}"}`)
+  const patchReceipt = parseEDNString(patchCommitApi.text, { mapAs: 'object', keywordAs: 'string' })
+  check('v1 patch commit', patchCommitApi.response.status === 201 && patchReceipt.seq === 2)
+  const oldRead = await api('GET', `/v1/spaces/notes/records/${recordRef?.[1]}?at-seq=1`)
+  check('v1 record at-seq', oldRead.response.status === 200 && oldRead.text.includes('api smoke') && !oldRead.text.includes('api smoke v2'))
+  const newRead = await api('GET', `/v1/spaces/notes/records/${recordRef?.[1]}`)
+  check('v1 record current after patch', newRead.response.status === 200 && newRead.text.includes('api smoke v2'))
+  const oldChanges = await api('GET', '/v1/spaces/notes/changes?through=1')
+  check('v1 changes through', oldChanges.response.status === 200 && oldChanges.text.includes(':through 1') && !oldChanges.text.includes(':seq 2'))
+
   const queryApi = await api('POST', '/v1/spaces/notes/query', '{:where {:types #{:pim/capture}} :limit 10}')
-  check('v1 query', queryApi.response.status === 200 && queryApi.text.includes(':snapshot-seq 1') && queryApi.text.includes('"api smoke"'))
+  check('v1 query', queryApi.response.status === 200 && queryApi.text.includes(':snapshot-seq 2') && queryApi.text.includes('api smoke v2'))
   const bytes = Buffer.from('blob smoke')
   const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`
   const blobApi = await api('PUT', `/v1/spaces/notes/blobs/${digest}`, bytes, { 'content-type': 'application/octet-stream' })
@@ -233,7 +249,7 @@ try {
   const badBlob = await api('PUT', `/v1/spaces/notes/blobs/sha256:${'0'.repeat(64)}`, bytes, { 'content-type': 'application/octet-stream' })
   check('v1 blob mismatch', badBlob.response.status === 422 && badBlob.text.includes(':digest-mismatch'))
   const changesApi = await api('GET', '/v1/spaces/notes/changes')
-  check('v1 changes feed', changesApi.response.status === 200 && changesApi.text.includes(':through 1'))
+  check('v1 changes feed', changesApi.response.status === 200 && changesApi.text.includes(':through 2'))
 
   const unknown = await post('does/not-exist')
   check('unknown command fails', unknown.ok === false)

@@ -1,96 +1,61 @@
 ---
-title: PIM import API notes
-author: deepseek
+title: PIM import API
+author: DeepSeek Harness
 date: 2026-12-06
-status: blocked-on-upstream
+status: implemented subset
 ---
 
-# PIM import API notes
+# PIM import API
 
-The API contract will be supplied by the source machine. This page records the
-server-side constraints so the eventual contract can be implemented without
-rework.
+The extension report defines material transfer and object-model operations. The
+implemented contract is in [API v1](api-v1.md); this page records the import
+workflow and the intentionally open parts.
 
-The API is not only file I/O. Uploaded bytes must become PIM records, and the
-source machine may need to create, classify, relate and correct objects. The
-incoming report should define both the material-transfer surface and the
-object-model operation surface.
-
-## Two surfaces
-
-### Material/file surface
-
-- upload archives, files or chunks;
-- manifest/checksum verification;
-- content-addressed storage under `.qs/materials`;
-- extraction status and source coverage.
-
-### Object-model surface
-
-The source machine may send records and operations rather than only files:
-
-- create/append a PIM record with a stable `:ref`;
-- classify an existing record (type/tags/format/placement);
-- add/remove a typed relation;
-- attach a material to an artifact/message/task;
-- correct a record under an existing revision;
-- query records by type, period, source, relation and triage state;
-- submit an import batch whose records reference uploaded materials.
-
-The contract must say whether these are separate endpoints or one batch
-operation. In either case the server applies the same validation before commit.
-
-## Invariants
-
-- staging path is always under `<space>/.qs/imports/<job>/`;
-- no upload path may escape that directory;
-- a job is not visible as PIM data until commit;
-- checksum and byte size are verified before extraction;
-- commit is idempotent by import job/source key;
-- provenance fields are append-only;
-- every import produces a human-readable report.
-
-## Candidate resource shape (not implemented)
+## Material flow
 
 ```text
-POST   /api/spaces/:space/imports        create job / receive manifest
-PUT    /api/spaces/:space/imports/:id/... upload content or chunks
-POST   /api/spaces/:space/imports/:id/commit
-GET    /api/spaces/:space/imports/:id
-
-# object-model operations — shape is illustrative only
-POST   /api/spaces/:space/pim/records    append or batch-upsert records
-GET    /api/spaces/:space/pim/records    query by type/ref/time/relation
-POST   /api/spaces/:space/pim/classify   propose a classification
-POST   /api/spaces/:space/pim/relations  add/remove a typed relation
+source bytes
+  → PUT /v1/spaces/{space}/blobs/{sha256}
+  → 201/200 verified blob
+  → preview records that reference sha256:…
+  → commit preview into a transaction receipt
 ```
 
-Names, auth, chunking and archive semantics must follow the upstream document.
-No endpoint is implemented from this sketch.
+`PUT` checks the URL digest against the received bytes. A mismatch is `422`;
+a preview that references an unstaged blob reports `:missing-blobs`, and commit
+refuses with `:missing-blob`.
 
-## Manifest fields needed
+## Object-model flow
 
-```clojure
-{:import/id "..."
- :source/machine "..."
- :source/path "..."
- :source/bytes 123
- :source/sha256 "..."
- :source/mtime "..."
- :source/format :pim/format-hint
- :bundle/coverage :unknown}
-```
+1. Read `/vocabulary` and `/model`.
+2. Create a preview with `:ops` (`:record/create`, `:record/patch`,
+   `:record/tombstone`, `:link/add`, `:link/remove`).
+3. Inspect `:items`, `:missing-blobs`, and warnings.
+4. Stage missing blobs.
+5. Commit with `:preview-id` and `:preview-digest`.
+6. Re-read `/records/{id}` and `/changes` for evidence.
 
-## Open questions
+Create operations use stable `:source-key`/provenance fields in `:meta`; the
+server stores them, but the provider adapter that turns source exports into
+these ops is not implemented here. That adapter belongs to the source machine
+or the future import runner.
 
-- Is the upload an archive, a directory tree, or file-by-file?
-- Is a manifest generated on the source machine?
-- Does the API need resumable chunks?
-- Should commit write records directly or only stage for review?
-- Which fields identify the same record across devices?
-- Does the source machine send PIM records, provider-native records, or both?
-- Are object-model operations part of the import job or a long-lived API?
-- How are relation removals, corrections and revision conflicts represented?
-- Can a batch succeed partially, or is it all-or-nothing?
-- Does the source machine need read access to the adopted object model before
-  sending records?
+## Implemented guarantees
+
+- immutable previews with digest and expiry;
+- idempotent transaction IDs and receipt replay;
+- preview base/revision conflict detection;
+- vocabulary type/required-field validation;
+- `at-seq` historical record reads and `through` change feeds;
+- content-addressed blob reads/writes.
+
+## Open
+
+- archive extraction job/HTTP endpoint, path traversal policy and quotas;
+- provider-specific manifest → PIM op adapter;
+- full byte/DB crash-recovery journal;
+- vocabulary migration/reindex.
+
+The extension report's `:migration`, `:meta` and provenance structures are
+represented in the record/meta contract, but full archival importer semantics
+remain the next slice.

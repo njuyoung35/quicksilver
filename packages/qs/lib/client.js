@@ -54,9 +54,11 @@ export class QsClient {
   space (space) { return this.edn('GET', this.spacePath(space)) }
   vocabulary (space) { return this.edn('GET', this.spacePath(space, '/vocabulary')) }
   resolve (body) { return this.edn('POST', '/v1/resolve', body) }
-  getRecord (space, id, revision) {
-    const suffix = revision ? `?revision=${encodeURIComponent(revision)}` : ''
-    return this.edn('GET', this.spacePath(space, `/records/${encodeURIComponent(id)}${suffix}`))
+  getRecord (space, id, revision, atSeq) {
+    const query = revision
+      ? `?revision=${encodeURIComponent(revision)}`
+      : atSeq !== undefined ? `?at-seq=${encodeURIComponent(atSeq)}` : ''
+    return this.edn('GET', this.spacePath(space, `/records/${encodeURIComponent(id)}${query}`))
   }
   query (space, body) { return this.edn('POST', this.spacePath(space, '/query'), body) }
   changes (space, after = 0, limit = 50) {

@@ -85,9 +85,9 @@ Rules:
 | 1 | PIM vocabulary in monospace | done | PIM page + object model |
 | 2 | external data root | done | `/var/lib/qs/spaces/monospace` |
 | 3 | import staging layout | done | `.qs/imports` + backup |
-| 4 | transfer/object API contract | **blocked** | report must cover file I/O and object-model operations |
-| 5 | PIM record store | next | append-only `.qs/pim/records.edn` |
-| 6 | record validation | next | required fields/facets/relations |
+| 4 | transfer/object API | implemented subset | blobs, previews, transactions, record ops |
+| 5 | PIM record store | done | `.qs/pim/state.edn` + append-only commits |
+| 6 | record validation | done (basic) | required fields at preview/commit |
 | 7 | PIM views | next | inbox, atlas, calendar, today, efforts, archive |
 | 8 | format classification | later | format namespace and ambiguity policy |
 | 9 | materials/source manifest | later | hash-addressed files, source ranges |
@@ -97,9 +97,9 @@ Rules:
 
 ## 5. Import pipeline
 
-The API is intentionally not guessed. It must cover both material transfer and
-object-model operations (records, classification, relations, corrections), not
-only file upload. The filesystem/storage side is ready:
+The API contract arrived and is implemented as the v1 EDN API. It covers
+material transfer and object-model operations. The provider-specific importer
+and archive runner remain future work:
 
 1. **stage** — receive an upload into `.qs/imports/<job>/incoming/`.
 2. **manifest** — require a manifest with source path, size, sha256, mtime and

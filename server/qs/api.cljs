@@ -100,7 +100,7 @@
                     (fn []
                       (authorized cfg req :space/read
                                   (fn [_]
-                                    (result-response (pim/get-record cfg space id (http/query req "revision"))))))))]
+                                    (result-response (pim/get-record cfg space id (http/query req "revision") (when-let [value (http/query req "at-seq")] (js/parseInt value 10)))))))))]
 
    ["POST" "/v1/spaces/:space/query"
     (fn [req {:keys [space]}]
@@ -122,7 +122,8 @@
                                   (fn [_]
                                     (http/edn (pim/changes cfg space
                                                            (int-param req "after" 0)
-                                                           (int-param req "limit" 50))))))))]
+                                                           (int-param req "limit" 50)
+                                                           (int-param req "through" nil))))))))]
 
    ["GET" "/v1/spaces/:space/model"
     (fn [req {:keys [space]}]

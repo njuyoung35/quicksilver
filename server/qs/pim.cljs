@@ -159,6 +159,20 @@
 (defn- sha256-buffer [buffer]
   (str "sha256:" (.toString (.digest (.update (crypto/createHash "sha256") buffer)) "hex")))
 
+(defn- canonical-edn [value]
+  (cond
+    (map? value)
+    (str "{" (str/join " " (sort (map (fn [[key item]]
+                                        (str (canonical-edn key) " " (canonical-edn item)))
+                                      value))) "}")
+    (set? value)
+    (str "#{" (str/join " " (sort (map canonical-edn value))) "}")
+    (vector? value)
+    (str "[" (str/join " " (map canonical-edn value)) "]")
+    (instance? js/Date value)
+    (str "#inst \"" (.toISOString value) "\"")
+    :else (pr-str value)))
+
 (defn- sha256-string [text]
   (sha256-buffer (js/Buffer.from (str text) "utf8")))
 
@@ -251,7 +265,7 @@
     (let [vocab (vocabulary cfg space)
           ops (:ops request)
           base-vocab (:vocabulary request)
-          digest (sha256-string (pr-str request))
+          digest (sha256-string (canonical-edn request))
           validations (mapv #(validate-op vocab %1 %2) ops (range))
           invalid (first (remove :ok validations))]
       (cond
@@ -408,6 +422,16 @@
 
       {:error {:status 400 :code :invalid-request :message (str "unknown op: " (:op op))}})))
 
+(defn- invalid-patch-op [state vocab op]
+  (when (= :record/patch (:op op))
+    (let [ref (parse-ref (:space-id state) (:ref op))
+          entry (when ref (record-entry state ref))
+          fields (merge (get-in entry [:record :fields] {}) (or (:set-fields op) {}))
+          fields (apply dissoc fields (or (:unset-fields op) []))
+          type (or (:set-type op) (get-in entry [:record :type]))]
+      (when (seq (missing-required vocab type fields))
+        {:op op :ref ref :missing (missing-required vocab type fields)}))))
+
 (defn- base-ok? [state base op]
   (let [ref (parse-ref (:space-id state) (:ref op))
         key (when ref (entry-key ref))
@@ -435,10 +459,22 @@
 
               :else
               (let [state (state cfg space)
+                    missing (missing-blobs root (:request preview))
+                    vocab (vocabulary cfg space)
+                    invalid-patch (some #(invalid-patch-op state vocab %) (:ops (:request preview)))
                     base (base-map (:request preview))
                     invalid-base (first (remove #(base-ok? state base %) (:ops (:request preview))))]
-                (if invalid-base
+                (cond
+                  (seq missing)
+                  {:ok false :status 409 :code :missing-blob :message "preview references missing blobs" :details {:blobs missing}}
+
+                  invalid-patch
+                  {:ok false :status 422 :code :validation-failed :message (str "missing required fields: " (str/join ", " (sort (map name (:missing invalid-patch))))) :details {:ref (:ref invalid-patch)}}
+
+                  invalid-base
                   {:ok false :status 409 :code :revision-conflict :message "base revision conflict" :details {:ref (:ref invalid-base)}}
+
+                  :else
                   (let [next-seq (inc (or (:head-seq state) 0))
                         applied (reduce (fn [{:keys [state temp-map items] :as acc} op]
                                           (if (:error acc)
@@ -480,34 +516,92 @@
                                        {:seq next-seq
                                         :committed-at committed-at
                                         :transaction-id transaction-id
-                                        :changed (vec (keep #(when (:ref %) {:ref (:ref %) :revision (:revision %) :state :active}) items))}))
+                                        :changed (vec (keep #(when (:ref %) {:ref (:ref %) :revision (:revision %) :state :active}) items))
+                                        :entries (vec (keep (fn [item]
+                                                              (when (:ref item)
+                                                                (get-in next-state [:records (entry-key (parse-ref (:space-id state) (:ref item)))])))
+                                                            items))}))
                         (write-edn! (transaction-path root transaction-id) receipt)
                         {:ok true :status 201 :body receipt})))))))
           {:ok false :status 404 :code :not-found :message "preview not found"})))
     {:ok false :status 404 :code :not-found :message "unknown space"}))
 
-(defn get-record [cfg space record-id revision]
+(defn- record-from-history [commits ref revision at-seq]
+  (some (fn [commit]
+          (when (or (nil? at-seq) (<= (:seq commit) at-seq))
+            (let [entry (some #(when (= ref (get-in % [:record :ref])) %) (:entries commit))]
+              (when (and entry (or (nil? revision) (= revision (get-in entry [:record :revision]))))
+                (assoc entry :history-seq (:seq commit))))))
+        (reverse commits)))
+
+(defn get-record [cfg space record-id revision at-seq]
   (let [state (state cfg space)
         sid (:space-id state)
-        key (str sid "/" record-id)
-        entry (get-in state [:records key])]
-    (if (or (nil? entry) (= :tombstoned (get-in entry [:version :state])))
-      {:ok false :status 404 :code :not-found :message "record not found"}
-      (if (and revision (not= revision (get-in entry [:record :revision])))
-        {:ok false :status 404 :code :not-found :message "revision not found"}
-        {:ok true :body entry}))))
+        ref [sid record-id]
+        key (entry-key ref)
+        current (get-in state [:records key])
+        commits (read-lines (commits-file (spaces/space-root cfg space)))]
+    (cond
+      (and revision at-seq)
+      {:ok false :status 400 :code :invalid-request :message "revision and at-seq are mutually exclusive"}
+
+      current
+      (cond
+        (and at-seq (< at-seq (:head-seq state)))
+        (or (some-> (record-from-history commits ref revision at-seq)
+                    (as-> entry {:ok true :body entry}))
+            {:ok false :status 404 :code :not-found :message "record not found at sequence"})
+
+        (and revision (not= revision (get-in current [:record :revision])))
+        (or (some-> (record-from-history commits ref revision at-seq)
+                    (as-> entry {:ok true :body entry}))
+            {:ok false :status 404 :code :not-found :message "revision not found"})
+
+        :else
+        {:ok true :body current})
+
+      :else
+      (or (some-> (record-from-history commits ref revision at-seq)
+                  (as-> entry {:ok true :body entry}))
+          {:ok false :status 404 :code :not-found :message "record not found"}))))
 
 (defn- tags-of [entry]
   (let [tags (get-in entry [:record :fields :pim/tags])
         tags (or tags (get-in entry [:record :fields :tags]) #{})]
     (if (set? tags) tags (set tags))))
 
+(defn- date-string [value]
+  (cond
+    (instance? js/Date value) (subs (.toISOString value) 0 10)
+    (string? value) value
+    (map? value) (or (:value value) (:from value) (:label value))
+    :else nil))
+
+(defn- entry-date [entry axis]
+  (case (normalize-key axis)
+    :recorded-at (get-in entry [:record :recorded-at])
+    :refer-at (get-in entry [:meta :refer-at :value])
+    :occurred (or (get-in entry [:record :fields :pim/occurred])
+                  (get-in entry [:record :fields :occurred]))
+    nil))
+
+(defn- date-matches? [value {:keys [from until]}]
+  (let [value (date-string value)]
+    (and value
+         (or (nil? from) (>= (compare (subs value 0 (min 10 (count value))) from) 0)
+             (str/starts-with? from value))
+         (or (nil? until) (< (compare (subs value 0 (min 10 (count value))) until) 0)
+             (str/starts-with? until value)))))
+
 (defn- record-matches? [entry where]
   (let [type (normalize-key (get-in entry [:record :type]))
         types (set (map normalize-key (:types where)))
-        tags (set (:tags-all where))]
+        tags (set (:tags-all where))
+        date (:date where)
+        axis (or (:axis date) :recorded-at)]
     (and (or (empty? types) (contains? types type))
-         (or (empty? tags) (every? #(contains? (tags-of entry) %) tags)))))
+         (or (empty? tags) (every? #(contains? (tags-of entry) %) tags))
+         (or (nil? date) (date-matches? (entry-date entry axis) date)))))
 
 (defn query [cfg space request]
   (let [state (state cfg space)
@@ -526,17 +620,18 @@
      :items items
      :cursor (when (= (count items) limit) next-offset)}))
 
-(defn changes [cfg space after limit]
+(defn changes [cfg space after limit through]
   (let [state (state cfg space)
         head (:head-seq state)
-        after (max 0 (min (or after 0) head))
+        through (max 0 (min (or through head) head))
+        after (max 0 (min (or after 0) through))
         limit (min (or limit 50) max-page-size)
         commits (->> (read-lines (commits-file (spaces/space-root cfg space)))
-                     (filter #(> (:seq %) after))
+                     (filter #(and (> (:seq %) after) (<= (:seq %) through)))
                      vec)
         page (take limit commits)
         next-after (if (seq page) (:seq (last page)) after)]
-    {:through head :next-after next-after :commits (vec page)}))
+    {:through through :next-after next-after :commits (vec page)}))
 
 (defn vocabulary-response [cfg space]
   (let [vocab (vocabulary cfg space)]

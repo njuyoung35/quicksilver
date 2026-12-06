@@ -12,7 +12,7 @@ usage:
   qs spaces
   qs space [name]
   qs vocab [--space name]
-  qs records get <id> [--revision rev] [--space name]
+  qs records get <id> [--revision rev | --at-seq N] [--space name]
   qs records query [--body EDN | --file FILE | --type TYPE] [--tag TAG] [--space name]
   qs preview --file ops.edn [--space name]
   qs commit <preview-id> <preview-digest> [--operation-id uuid] [--space name]
@@ -117,7 +117,7 @@ async function main (argv) {
     const c = client(flags)
     if (sub === 'get') {
       if (!positional[0]) throw new QsError('usage: qs records get <id>')
-      return print(await c.getRecord(flags.space, positional[0], flags.revision))
+      return print(await c.getRecord(flags.space, positional[0], flags.revision, flags['at-seq']))
     }
     if (sub === 'query') {
       let body = typeof flags.body === 'string' ? flags.body : typeof flags.file === 'string' ? await readFile(flags.file, 'utf8') : null
