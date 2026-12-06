@@ -4,7 +4,8 @@
   A plugin directory holds `plugin.edn` and lists:
   - `:view-containers` — layout regions and their sizes/rules
   - `:views` — views and their placements into containers
-  - `:modules` — legacy feature modules (host-facing)
+  - `:modules` — feature modules; code modules use `*.mod.cljc` and are
+    loaded at boot (self-contained manifest), EDN module definitions remain data.
 
   Broken definitions are reported as diagnostics instead of failing the server."
   (:require [clojure.string :as str]

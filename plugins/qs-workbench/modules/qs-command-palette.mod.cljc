@@ -11,6 +11,8 @@
  {:qs/module 1
   :id "qs-command-palette"
   :title "Command palette"
+  :version "0.1.0"
+  :api 1
   :plugin-id "qs-workbench"
   :views
   [{:qs/view 1

@@ -56,6 +56,10 @@ const workbench = {
   provenance: { config: {} },
   views: {},
   commands,
+  'input-prefixes': [{
+    id: 'command-namespaces', prefix: '/', mode: 'namespace', source: 'command-namespaces',
+    placeholder: 'Find a command namespace', commit: '{namespace}: ', hint: 'Enter inserts a namespace',
+  }],
   containers: {
     titlebar: {
       id: 'titlebar', region: 'titlebar', layout: 'row', size: { height: 48 }, rules: { toolbar: true },
@@ -259,14 +263,16 @@ const overlayClosed = root?.querySelector('.qs-overlay-panel') === null
 // Shortcut scope: editor/save only runs when the editor has focus.
 const saveBefore = commandRequests.filter((request) => request.id === 'editor/save').length
 const editorContent = root?.querySelector('.cm-content')
-editorContent?.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+const saveEvent = new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true })
+editorContent?.dispatchEvent(saveEvent)
 await new Promise((resolve) => setTimeout(resolve, 250))
+const savePrevented = saveEvent.defaultPrevented
 const saveAfterEditor = commandRequests.filter((request) => request.id === 'editor/save').length
 document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
 await new Promise((resolve) => setTimeout(resolve, 250))
 const saveAfterBody = commandRequests.filter((request) => request.id === 'editor/save').length
 checks.push(
-  ['editor-scoped save runs in editor', saveAfterEditor === saveBefore + 1],
+  ['editor-scoped save runs in editor', saveAfterEditor === saveBefore + 1 && savePrevented],
   ['editor-scoped save is not global', saveAfterBody === saveAfterEditor],
 )
 
@@ -313,6 +319,22 @@ checks.push(
   ['overlay closes on Escape', overlayClosed],
 )
 
+// Command palette namespace prefix and completion.
+await root.executeCommand('palette/open')
+await new Promise((resolve) => setTimeout(resolve, 250))
+const paletteInput = root?.querySelector('qs-command-palette input')
+paletteInput.value = '/ed..'
+paletteInput.dispatchEvent(new window.Event('input', { bubbles: true }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+const namespaceMode = root?.querySelector('.qs-overlay-mode')?.textContent?.includes('Namespaces') === true
+const namespaceSuggestion = root?.querySelector('.qs-overlay-item')?.textContent?.includes('editor') === true
+paletteInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 250))
+const committed = paletteInput.value === 'editor: '
+const editorCommands = [...root?.querySelectorAll('.qs-overlay-item') ?? []].map((item) => item.textContent.replace(/\s+/g, ' ').trim())
+paletteInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+await new Promise((resolve) => setTimeout(resolve, 200))
+
 // Explorer context menu and focus-stack shortcut resolution.
 const pageRow = root?.querySelector('[data-qs-kind="page"][data-qs-path="adr.md"]')
 pageRow?.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 300 }))
@@ -355,6 +377,8 @@ await new Promise((resolve) => setTimeout(resolve, 150))
 const newPageAfterFilter = commandRequests.filter((request) => request.id === 'explorer:new-page').length
 
 checks.push(
+  ['palette namespace prefix mode', namespaceMode && namespaceSuggestion],
+  ['namespace completion inserts editor:', committed && editorCommands.some((text) => text.includes('Save page'))],
   ['explorer icons rendered', treeIcons > 0],
   ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r') && pageMenuText.includes('Inspect Q') && pageMenuText.includes('Inspect Quicksilver Shift-Q')],
   ['Shift+Q opens Quicksilver inspector', devtools !== null],

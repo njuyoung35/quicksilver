@@ -45,7 +45,7 @@ just qd check plugins/my-plugin  # validate manifests and entry
 | `plugins/<name>/` | Plugins (DSH bundles); `view-containers/` + `views/` + optional `.clj*` modules |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
-| `docs/` | Documentation, hosted as the `docs` space; `docs/_agent/` is agent-authored |
+| `docs/` | Documentation, hosted as the `docs` space; terminology is in `docs/terminology.md`; `docs/_agent/` is agent-authored |
 | `monospace/` | Experimental ACE space (`+`, `atlas`, `calendar`, `effort`, `x`) |
 | `bundle-docs/` | DSH bundle detail documents (image-only) |
 | `dev/seed/`, `dev/qs-root/` | Sample space and the dev server root |

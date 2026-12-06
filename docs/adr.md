@@ -123,6 +123,12 @@ author: deepseek
 
 **근거.** 전역 focus/input/hover 상태 동기화 버그를 피하고, 메뉴가 닫히면 자연스럽게 하위 scope로 우선순위가 돌아간다. 사용자는 VS Code식 `view.explorer.visible`/`focusedView`/when 문자열과 같은 멘탈 모델을 유지한다.
 
+## ADR-0017 — `*.mod.cljc` modules vs `src/qs` core
+
+**결정.** `plugins/qs-workbench/src/qs`는 core source다. command palette, page picker, input prefix, mobile처럼 선택적으로 켜지는 기능은 `plugins/*/modules/*.mod.cljc` module로 두고, 각 module이 `:qs/module 1`, `:id`, `:version`, `:api`를 포함한 자기 완결 manifest를 소유한다. view/command/prefix는 module이 등록하되, 브라우저 Lit renderer는 client source에 남긴다. EDN은 선언 데이터, module은 기능 단위, plugin/package는 배포 단위로 구분한다.
+
+**근거.** core에는 실행에 항상 필요한 기능만 남기고, module은 자기 contribution과 manifest를 함께 가지므로 활성화/비활성화와 확장이 명확해진다. 용어 구분은 `docs/terminology.md`에 둔다.
+
 ## 미결
 
 - 플러그인 capability 협상과 버전 규약

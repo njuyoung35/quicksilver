@@ -75,6 +75,7 @@ quicksilver는 **space(마크다운 디렉토리)** 를 호스팅하는 서버�
 ## view/container 조립
 
 - `plugins/<name>/plugin.edn`의 `:view-containers`/`:views` EDN과 `:modules`의 `.clj*` code module을 읽는다. code module은 부팅 시 로드되어 `qs.contributions`/`qs.commands`에 등록한다.
+- command palette, page picker, input prefix, mobile은 `modules/*.mod.cljc` module이다. `src/qs` core source와 구분한다.
 - `plugins/qs-workbench/src/qs/`가 core(command/contributions/spaces/pages/workbench)이며 부팅 시 classpath에 먼저 추가된다. `server/qs/`에는 HTTP/config/fs/modules/static만 남는다.
 - view container는 region/layout/size/rules를, view는 type/props/config/placements를 정의한다.
 - `GET /api/workbench?space=…`가 placement를 컨테이너 슬롯에 조립하고 config 레이어(정의 기본값 → server.edn → space.edn → users.edn)를 적용해 **workbench EDN**을 반환한다.

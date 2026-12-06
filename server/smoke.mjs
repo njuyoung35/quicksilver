@@ -49,6 +49,8 @@ try {
   const commandIds = (workbench.commands ?? []).map((command) => command.id)
   check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save') && commandIds.includes('view:toggle-left-sidebar') && commandIds.includes('developer:toggle-devtools') && commandIds.includes('developer:open-browser-devtools'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
+  check('input prefix module', (workbench['input-prefixes'] ?? []).some((prefix) => prefix.prefix === '/' && prefix.mode === 'namespace'))
+  check('page picker module', commandIds.includes('picker/open') && Boolean(workbench.views?.['page-picker']))
   check('container toolbar slot', workbench.containers?.titlebar?.slots?.toolbar?.position === 'end')
   const toggle = await post('view:toggle-left-sidebar')
   check('view toggle command', toggle.ok === true && (toggle.effects ?? []).some((effect) => effect.effect === 'view/toggle' && effect.target === 'left'))

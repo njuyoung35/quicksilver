@@ -100,7 +100,7 @@ author: deepseek
 
 - module을 `.edn`에서 `.clj*`로 확장: `plugin.edn :modules`의 code module을 부팅 시 로드.
 - `qs.contributions`로 view/container를, `qs.commands/register!`로 command를 programmatic 등록.
-- command palette를 `modules/qs-command-palette.cljc`로 이동: 자기 view/placement와 `palette/open`(Ctrl-/)를 직접 등록.
+- command palette를 `modules/qs-command-palette.mod.cljc`로 이동: 자기 view/placement와 `palette/open`(Ctrl-/)를 직접 등록.
 - `qs.cancellation` 프로토콜(`CancellationToken`/`CancellationTokenSource`), `/api/commands/cancel`, 클라이언트 abort.
 - command 실행에 requestId 토큰을 전달하고, 페이지/space handler가 협력적으로 취소 확인.
 
@@ -152,6 +152,15 @@ author: deepseek
 - developer overlay: selector/rect/target/outerHTML 표시.
 - main slot wrapper는 stretch, `qs-texteditor` flex:1로 편집기가 남는 공간을 모두 차지.
 - smoke: Lucide icon count, inspect Q/devtools.
+
+## 이번 턴의 변경 (2026-12-06, 18차)
+
+- code module 파일을 `*.mod.cljc`로 rename하고 self-contained manifest(`:version`, `:api`)를 요구.
+- page picker를 `views/`에서 `modules/qs-page-picker.mod.cljc`로 이동; command palette/input prefix도 modules.
+- `qs-workbench/src/qs` = core source, `modules/` = feature modules 용어 정리.
+- command palette `/` namespace mode, `:`/`/` separator, `editor: ` 삽입.
+- `modules/qs-input-prefixes.mod.cljc` + `client/src/input-prefix.js` 공통 prefix 처리.
+- `Ctrl/Cmd+S` editor-scoped save 문서/스모크 강화.
 
 ## 알려진 한계
 

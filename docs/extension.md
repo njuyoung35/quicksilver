@@ -127,7 +127,9 @@ Clojure 네임스페이스로 노출한다. 인자는 EDN 데이터, 반환은 E
 | `qs.events` | 로그/수명주기 이벤트 구독 | 설계 |
 | `qs.disposables` | 해제 스택 | 설계 |
 
-## Code modules (.cljc / .cljs)
+## Code modules (.mod.cljc)
+
+용어는 [terminology.md](terminology.md)를 따른다. core source와 module을 구분한다.
 
 module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파일을 넣으면 부팅 시 로드되고, 코드가 자기 manifest(views/containers)와 command를 직접 등록한다.
 
@@ -139,6 +141,9 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
 (contributions/register!
  {:qs/module 1
   :id "my-view"
+  :title "My view"
+  :version "0.1.0"
+  :api 1
   :views [{:qs/view 1 :id "my-view" :title "My view" :type :view/console
            :placements [{:container "bhs" :slot :items :order 50}]}]})
 
@@ -147,9 +152,11 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`에 `.clj*` 파
   :handler (fn [_ _] {:effects [{:effect "overlay/open" :view "my-view"}]})})
 ```
 
-- `qs-workbench/modules/qs-command-palette.cljc`가 이 방식의 첫 사례다. command palette가 자기 view/placement와 `palette/open` 단축키를 스스로 등록한다.
+- `qs-workbench/modules/qs-command-palette.mod.cljc`, `qs-page-picker.mod.cljc`, `qs-input-prefixes.mod.cljc`가 이 방식의 사례다. 각 module은 자기 view/command/prefix를 자기 manifest와 함께 등록한다.
+- 코드 module 파일은 `*.mod.cljc` 규칙을 쓰고, `plugins/qs-workbench/src/qs`는 core source다. package/plugin/module/view/EDN 용어는 `docs/terminology.md`를 따른다.
+- input prefix는 module의 `:input-prefixes`로 선언한다. `qs-workbench/modules/qs-input-prefixes.mod.cljc`가 `/` namespace prefix를 제공하고, 공통 client 해석기는 `client/src/input-prefix.js`에 있다.
 - overlay 컨테이너 스키마는 별도 EDN(`view-containers/overlay.edn`)으로 유지한다.
-- **`.cljc` vs `.cljs` vs `.clj`**: 이 서버는 nbb(ClojureScript)에서 실행된다. `.cljs`는 항상 실행되고, `.cljc`는 JVM 전용 코드가 없으면 그대로 실행된다. `.clj`는 JVM Clojure라서 이 런타임에서는 로드되지 않는다. 공유 가능한 module은 `.cljc`, JS interop이 필요하면 `.cljs`를 쓴다.
+- **module 파일은 `*.mod.cljc`**: 이 서버는 nbb(ClojureScript)에서 실행된다. core source는 `.cljc`/`.cljs`를 쓸 수 있지만, module convention은 `.mod.cljc`다. `.clj`는 JVM 전용이라 이 런타임에서 로드되지 않는다.
 - host plugin activation(설치된 플러그인의 `activate` 호출)은 후속이며, 현재 `plugins/`의 module 파일은 부팅 시 로드된다.
 
 ## Command registry (구현)

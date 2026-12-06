@@ -30,9 +30,11 @@ plugins/qs-workbench/
   views/
     page-name.edn  space-switcher.edn  save-button.edn ...
     explorer.edn   overview.edn        console.edn
-    texteditor.edn  page-picker.edn
+    texteditor.edn
   modules/
-    qs-command-palette.cljc     ; code module: view + command + shortcut
+    qs-command-palette.mod.cljc     ; code module: view + command + shortcut
+    qs-input-prefixes.mod.cljc      ; / namespace prefix
+    qs-page-picker.mod.cljc         ; picker view + picker/open
   index.js
 ```
 
@@ -74,8 +76,8 @@ module은 `.edn`에 한정되지 않는다. `plugin.edn :modules`의 `.clj*` 파
 
 - `qs.contributions/register!` — view/container manifest. `:devices`를 추가로 기여할 수 있다(예: `@qs/mobile`의 `{:mobile {...}}`).
 - `qs.commands/register!` — command + shortcut + handler.
-- `.cljc`는 nbb(ClojureScript)에서 JVM 전용 코드가 없으면 실행된다. `.cljs`는 JS interop용. `.clj`는 JVM 전용이라 현재 로드 대상이 아니다.
-- command palette module(`qs-command-palette.cljc`)이 자기 view와 `Ctrl-/`를 직접 등록한다.
+- module 코드는 `*.mod.cljc` convention을 쓴다. core source는 `.cljc`/`.cljs`; `.clj`는 JVM 전용이라 현재 로드 대상이 아니다.
+- command palette/picker/input-prefix module이 각자의 view/command/prefix를 직접 등록한다. module 파일은 `*.mod.cljc`이고 `:qs/module 1`, `:id`, `:version`, `:api`를 포함한다.
 
 ## 4. view 스키마
 
@@ -233,7 +235,7 @@ view/container의 `:config :properties`. 현재 스키마는 `explorer/show-empt
 - `qd module check <file>`: view/container/module 단일 파일 검증.
 - 구현: 로더(`qs.modules`), 조립(`qs.workbench`), `/api/workbench`, Lit 렌더러, explorer, resize, palette/picker.
 - command registry: `plugins/qs-workbench/src/qs/commands.cljc`, UI 명령 `.../commands/ui.cljc`(CLJC), navigation/editor 명령 `.../commands/builtin.cljs`, `POST /api/commands`, client effect applier.
-- code module: `plugins/qs-workbench/modules/qs-command-palette.cljc` (view/placement + `palette/open` 자체 등록), `qs.contributions`.
+- code module: `plugins/qs-workbench/modules/qs-command-palette.mod.cljc` (view/placement + `palette/open` 자체 등록), `qs.contributions`.
 - cancellation: `qs.cancellation` + `POST /api/commands/cancel` + client abort. `just smoke`가 overlay flow를 검증.
 - `plugins/hello`는 legacy `:modules` 예제로 유지.
 - `qd new` 템플릿은 아직 이전 레이아웃(후속).

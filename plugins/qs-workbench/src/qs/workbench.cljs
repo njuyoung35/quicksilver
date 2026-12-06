@@ -194,4 +194,5 @@
                    (fn [problems]
                      (vec (concat (modules/diagnostics plugins) problems))))
            :commands (commands/metadata)
-           :devices (contributions/devices))))
+           :devices (contributions/devices)
+           :input-prefixes (contributions/input-prefixes))))

@@ -2,7 +2,9 @@
  :id "qs-workbench"
  :title "Quicksilver workbench"
  :version "0.1.0"
- :modules ["modules/qs-command-palette.cljc"]
+ :modules ["modules/qs-command-palette.mod.cljc"
+           "modules/qs-input-prefixes.mod.cljc"
+           "modules/qs-page-picker.mod.cljc"]
  :view-containers ["view-containers/titlebar.edn"
                    "view-containers/lhs.edn"
                    "view-containers/ilhs.edn"
@@ -24,5 +26,4 @@
          "views/texteditor.edn"
          "views/statusbar-space.edn"
          "views/statusbar-save-state.edn"
-         "views/rhs-aux.edn"
-         "views/page-picker.edn"]}
+         "views/rhs-aux.edn"]}

@@ -2,4 +2,4 @@
  :id "qs-mobile"
  :title "Mobile layout"
  :version "0.1.0"
- :modules ["modules/qs-mobile.cljc"]}
+ :modules ["modules/qs-mobile.mod.cljc"]}

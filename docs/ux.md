@@ -56,6 +56,14 @@ author: deepseek
 - 왼쪽 토글은 `lhs`+`ilhs`, 오른쪽 토글은 `rhs` Inspector, panel 토글은 `bhs`를 접고 편다. 명령 이름은 `view:toggle-left-sidebar`, `view:toggle-right-sidebar`, `view:toggle-panel`, `view:toggle-theme`.
 - 모바일에서는 이 toolbar 토글을 숨기고 edge swipe drawer를 쓴다. toolbar 버튼은 40px 터치 타깃과 동일한 아이콘 체계를 따른다.
 
+## Command palette
+
+- 그냥 입력하면 command id/title/category를 검색한다.
+- `/`로 시작하면 command namespace 목록으로 전환된다. `/ed..`처럼 입력하면 `editor`가 추천되고, `↑/↓` + `Enter`/`Tab`으로 `editor: `를 삽입한다.
+- `editor: `, `view:`처럼 `:`를 namespace 구분자로 써도 같은 namespace filter가 된다. `/`도 동일하게 취급한다.
+- `Esc`: namespace mode에서는 prefix를 지우고, 일반 mode에서는 palette를 닫는다.
+- prefix 정의는 module이 소유하므로 이후 `@`, `^` 같은 prefix를 추가할 수 있다.
+
 ## Explorer 상호작용
 
 - 트리는 파일 탐색기처럼 동작한다. `↑/↓/Home/End`로 포커스 이동, `→/←`로 폴더 확장/축소, `Enter`로 페이지 열기/폴더 토글.

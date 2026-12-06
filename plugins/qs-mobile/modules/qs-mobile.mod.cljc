@@ -6,6 +6,8 @@
  {:qs/module 1
   :id "qs-mobile"
   :title "Mobile workbench"
+  :version "0.1.0"
+  :api 1
   :devices
   {:mobile
    {:breakpoint 768

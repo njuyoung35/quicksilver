@@ -19,9 +19,10 @@ plugins/qs-workbench/
     rhs.edn       bhs.edn  statusbar.edn  overlay.edn
   views/
     page-name.edn  space-switcher.edn  explorer.edn ...
-    page-picker.edn
   modules/
-    qs-command-palette.cljc  # view + palette/open command/shortcut
+    qs-command-palette.mod.cljc  # view + palette/open command/shortcut
+    qs-page-picker.mod.cljc      # picker view + picker/open
+    qs-input-prefixes.mod.cljc   # / namespace prefix
   index.js
 ```
 
@@ -30,7 +31,9 @@ plugins/qs-workbench/
 ```clojure
 {:qs/plugin 1
  :id "qs-workbench"
- :modules ["modules/qs-command-palette.cljc"]
+ :modules ["modules/qs-command-palette.mod.cljc"
+           "modules/qs-page-picker.mod.cljc"
+           "modules/qs-input-prefixes.mod.cljc"]
  :view-containers ["view-containers/titlebar.edn" ...]
  :views ["views/explorer.edn" ...]}
 ```
@@ -65,6 +68,6 @@ A view declares what it is and where it goes:
 - Commands open overlays via effects (`:overlay/open`); register them in CLJC with `qs.commands/register!`.
 - The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
 - Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
-- `modules/qs-command-palette.cljc` registers its own view/placement and `palette/open` (Ctrl-/). Long handlers receive a cancellation token (`:token ctx`).
+- `modules/qs-command-palette.mod.cljc` registers its own view/placement and `palette/open` (Ctrl-/). Long handlers receive a cancellation token (`:token ctx`).
 - `plugins/qs-mobile/` contributes `:devices {:mobile {...}}` for full-width left/right drawers, hidden sidebars and dock-off default. Device rules are EDN in a code module.
 - Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.

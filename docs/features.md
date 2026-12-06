@@ -36,8 +36,10 @@ author: deepseek
 - [x] explorer v2 (inline create/rename, trash, drag move, EDN context menus)
 - [x] Lucide icon system
 - [x] developer inspector (Inspect Q browser attempt / Shift+Q Quicksilver inspector)
+- [x] command palette namespace prefix (`/`, `:`), shortcut persistence
+- [x] editor `Ctrl/Cmd+S` scoped save
 - [x] command registry (`qs.commands/register!`, `/api/commands`)
-- [x] code modules (`.cljc`/`.cljs`가 view/command를 programmatic 등록)
+- [x] code modules (`modules/*.mod.cljc`, self-contained manifest)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)
 - [x] PWA (manifest/service worker, standalone)
 - [x] mobile layout (`@qs/mobile`: drawer, bhs off, swipe)

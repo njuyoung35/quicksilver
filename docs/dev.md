@@ -48,10 +48,10 @@ just dev                    # http://127.0.0.1:18081/
 
 ## Plugins, views, view containers
 
-- **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view/module 목록을 담는다.
+- 용어 구분은 `docs/terminology.md`를 따른다. **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view/module 목록을 담는다.
 - **view container** = `view-containers/<region>.edn`. region/layout/size/rules(`:qs/container`).
 - **view** = `views/<name>.edn` 또는 code module이 등록한 view. type/props/config/placements(`:qs/view`).
-- **module** = `.edn` 또는 `.clj*`. `.clj*` module은 부팅 시 로드되어 `qs.contributions/register!`·`qs.commands/register!`를 호출한다. command palette는 `modules/qs-command-palette.cljc`가 자기 view/shortcut까지 등록한다.
+- **module** = 자기 완결 manifest(`:qs/module 1`, `:id`, `:version`, `:api`)를 가진 기능 단위. 코드 module은 `modules/<name>.mod.cljc`이며 부팅 시 로드되어 `qs.contributions/register!`·`qs.commands/register!`를 호출한다. command palette/page picker/input prefix/mobile이 module이다. `plugins/qs-workbench/src/qs`는 module이 아니라 core source다. 자세한 용어는 `docs/terminology.md`.
 - 서버는 `/api/workbench?space=<name>`에서 둘을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
 - config 파일: `<root>/server.edn`, `<space>/space.edn`, `<root>/users.edn` (기기/실행 레이어는 클라이언트).
 - 진단은 응답의 `:diagnostics`에 담긴다(깨진 module이 서버를 죽이지 않는다).
@@ -63,12 +63,14 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 ## Commands
 
 - `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `plugins/qs-workbench/src/qs/commands/ui.cljc`, navigation/editor 명령은 `.../commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
-- code module은 `modules/<name>.cljc`에서 `qs.contributions/register!`(view/container)와 `qs.commands/register!`를 호출한다. `plugin.edn :modules`에 나열한다.
+- code module은 `modules/<name>.mod.cljc`에서 자기 manifest와 `qs.contributions/register!`(view/container/input-prefixes), `qs.commands/register!`를 함께 등록한다. `plugin.edn :modules`에 나열한다. UI renderer(Lit)는 client source에 남고 module은 view/command/prefix semantics를 소유한다.
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
-- `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다.
+- `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다. **module 파일은 `.mod.cljc` 규칙**을 쓰고, core source는 일반 `.cljc`/`.cljs`다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
 - explorer는 `:menus`/`:keybindings`를 view EDN에 선언하고, 클라이언트가 **focus scope stack**으로 해석한다. 메뉴는 `explorer:new-page`, `explorer:rename`, `explorer:delete`, `explorer:move-page`를 호출한다.
 - `N`/`Shift-N`/`r`/`Delete`/`M`은 explorer 컨텍스트에서만 동작한다. 메뉴가 열려 있으면 메뉴 scope가 anchor target으로 view bindings를 위임하고, filter input에 포커스가 있으면 단일 키 binding은 꺼진다.
+- `editor/save`는 `:key "Mod-S"`, `:scope "editor"`다. root keydown capture가 브라우저 저장을 막고 현재 editor text를 command context로 보낸다. editor 밖에서는 실행되지 않는다.
+- command palette는 `/`로 시작하면 command namespace를 찾고, `Enter`/`Tab`으로 `editor: ` 같은 namespace prefix를 삽입한다. `:`와 `/` 모두 namespace 구분자로 검색한다. prefix 정의는 `modules/qs-input-prefixes.mod.cljc`의 `:input-prefixes`에 있고, 공통 해석은 `client/src/input-prefix.js`가 맡는다.
 - command ID는 **네임스페이스 문법**을 강제한다(`register!`가 `/` 또는 `:` 없는 id를 거부). 예: `editor/save`, `navigation/open-page`, `navigation/switch-space`, `palette/open`, `view:toggle-panel`.
 - view container `:slots`가 아이템 배치와 toolbar 상대 위치를 소유한다. 예: titlebar `:toolbar {:position :end}`, ilhs `{:position :top}`, lhs `{:position :bottom}`.
 - toolbar 버튼과 explorer item은 `client/src/icons.js`의 **Lucide** 렌더러를 쓴다. command의 `:icon`은 Lucide 이름(또는 kebab alias)이며, `:ui/icon-button`/context menu/explorer가 같은 아이콘 체계를 사용한다.
@@ -91,7 +93,7 @@ curl -X POST -H 'content-type: application/json' \
 
 ## Mobile layout
 
-- `plugins/qs-mobile/`가 `modules/qs-mobile.cljc`에서 `:devices {:mobile {...}}`를 등록한다.
+- `plugins/qs-mobile/`가 `modules/qs-mobile.mod.cljc`에서 `:devices {:mobile {...}}`를 등록한다.
 - `hide-containers`, `breakpoint`, `drawer.containers/width/edge-width`를 EDN으로 조정한다.
 - 클라이언트는 viewport가 breakpoint 이하이거나 mobile UA이면 `qs-mobile` 셸로 전환한다.
   - lhs/ilhs는 왼쪽 drawer(중앙 로우 전체 폭), rhs는 오른쪽 Inspector drawer. bhs는 숨김.
@@ -162,7 +164,7 @@ just qd check plugins/hello
 3. 새 view는 `:qs/view 1`, `:id`/`:title`/`:type`, `:placements`를 갖는다.
 4. `qd plugin check plugins/<name>`과 `qd module check <file.edn>`으로 검증한다.
 5. 로더는 `/api/workbench`에서 컨테이너/뷰를 조립한다(`:diagnostics`로 문제 보고).
-- `qd new` 템플릿은 views/containers + code module(`modules/module.cljc`) 모델로 갱신되어 `qd check`를 통과한다.
+- `qd new` 템플릿은 views/containers + code module(`modules/module.mod.cljc`) 모델로 갱신되어 `qd check`를 통과한다.
 
 ## 확인
 

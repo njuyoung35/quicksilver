@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit'
 import { QSElement } from '../base.js'
+import { InputPrefixController, commandNamespace, namespaceFilter, namespaceSuggestions } from '../input-prefix.js'
 
 function emitCommand (element, command) {
   element.dispatchEvent(new CustomEvent('qs-command', {
@@ -25,11 +26,50 @@ export class QsCommandPalette extends QSElement {
       .filter((command) => command.palette !== false)
   }
 
+  get prefixes () {
+    return this.store?.state?.workbench?.['input-prefixes'] ?? []
+  }
+
+  get prefixController () {
+    return new InputPrefixController(this.prefixes)
+  }
+
+  parsePrefix () {
+    return this.prefixController.parse(this._query)
+  }
+
+  get namespaces () {
+    const parsed = this.parsePrefix()
+    if (parsed.mode !== 'namespace') return []
+    return namespaceSuggestions(this.commands, parsed.query)
+  }
+
+  get namespaceQuery () {
+    return namespaceFilter(this._query)
+  }
+
   get filtered () {
-    const query = this._query.trim().toLowerCase()
-    if (!query) return this.commands
-    return this.commands.filter((command) =>
-      `${command.id ?? ''} ${command.title ?? ''} ${command.category ?? ''}`.toLowerCase().includes(query))
+    const parsed = this.parsePrefix()
+    if (parsed.mode === 'namespace') return []
+    const commands = this.commands
+    const scoped = this.namespaceQuery
+    if (!scoped) {
+      const query = this._query.trim().toLowerCase()
+      if (!query) return commands
+      return commands.filter((command) =>
+        `${command.id ?? ''} ${command.title ?? ''} ${command.category ?? ''}`.toLowerCase().includes(query))
+    }
+    const query = scoped.query.trim().toLowerCase()
+    return commands.filter((command) => {
+      if (commandNamespace(command.id) !== scoped.namespace) return false
+      if (!query) return true
+      return `${command.id ?? ''} ${command.title ?? ''} ${command.category ?? ''}`.toLowerCase().includes(query)
+    })
+  }
+
+  get visibleItems () {
+    const parsed = this.parsePrefix()
+    return parsed.mode === 'namespace' ? this.namespaces : this.filtered
   }
 
   firstUpdated () {
@@ -43,7 +83,7 @@ export class QsCommandPalette extends QSElement {
       this._index = 0
       this._focus()
     }
-    const max = this.filtered.length - 1
+    const max = this.visibleItems.length - 1
     if (this._index > max) this._index = Math.max(0, max)
   }
 
@@ -63,8 +103,19 @@ export class QsCommandPalette extends QSElement {
     }))
   }
 
+  commitNamespace (suggestion) {
+    const parsed = this.parsePrefix()
+    if (parsed.mode !== 'namespace' || !suggestion) return
+    this._query = this.prefixController.commit(parsed.definition, suggestion.name)
+    this._index = 0
+    this.requestUpdate()
+    this._focus()
+  }
+
   onKeyDown (event) {
-    const count = this.filtered.length
+    const parsed = this.parsePrefix()
+    const items = this.visibleItems
+    const count = items.length
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (count > 0) this._index = (this._index + 1) % count
@@ -73,43 +124,100 @@ export class QsCommandPalette extends QSElement {
       event.preventDefault()
       if (count > 0) this._index = (this._index - 1 + count) % count
       this.requestUpdate()
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' || (event.key === 'Tab' && parsed.mode === 'namespace')) {
       event.preventDefault()
-      this.run(this.filtered[this._index])
+      if (parsed.mode === 'namespace') this.commitNamespace(items[this._index])
+      else this.run(items[this._index])
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      this.close()
+      if (parsed.mode === 'namespace') {
+        this._query = ''
+        this._index = 0
+        this.requestUpdate()
+      } else {
+        this.close()
+      }
     }
   }
 
-  render () {
+  inputValue (event) {
+    this._query = event.target.value
+    this._index = 0
+    this.requestUpdate()
+  }
+
+  renderNamespaces (parsed, items) {
+    return html`
+      <div class="qs-overlay-mode">
+        <span class="qs-overlay-mode-prefix">${parsed.definition?.prefix ?? '/'}</span>
+        <span>Namespaces</span>
+        <span class="qs-overlay-mode-hint">${parsed.definition?.hint ?? 'Enter inserts'}</span>
+      </div>
+      <ul class="qs-overlay-list">
+        ${items.map((entry, index) => html`
+          <li>
+            <button type="button" class="qs-overlay-item ${index === this._index ? 'is-active' : ''}" @click=${() => this.commitNamespace(entry)}>
+              <span class="qs-overlay-label">
+                <span class="qs-overlay-category">namespace</span>
+                <span>${entry.name}</span>
+              </span>
+              <span class="qs-overlay-shortcut">${entry.count}</span>
+            </button>
+          </li>
+        `)}
+        ${items.length === 0 ? html`<li class="qs-overlay-empty">No namespaces</li>` : nothing}
+      </ul>
+      <div class="qs-overlay-hint">↑↓ 이동 · Enter namespace 삽입 · Esc 뒤로</div>
+    `
+  }
+
+  renderCommands (parsed) {
     const filtered = this.filtered
+    const scoped = this.namespaceQuery
+    return html`
+      ${scoped ? html`
+        <div class="qs-overlay-mode">
+          <span class="qs-overlay-mode-prefix">:</span>
+          <span>${scoped.namespace}</span>
+          <span class="qs-overlay-mode-hint">namespace filter</span>
+        </div>` : nothing}
+      <ul class="qs-overlay-list">
+        ${filtered.map((command, index) => html`
+          <li>
+            <button type="button" class="qs-overlay-item ${index === this._index ? 'is-active' : ''}" @click=${() => this.run(command)}>
+              <span class="qs-overlay-label">
+                ${command.category ? html`<span class="qs-overlay-category">${command.category}</span>` : nothing}
+                <span>${command.title ?? command.id}</span>
+              </span>
+              ${command.key ? html`<span class="qs-overlay-shortcut">${command.key}</span>` : nothing}
+            </button>
+          </li>
+        `)}
+        ${filtered.length === 0 ? html`<li class="qs-overlay-empty">No commands</li>` : nothing}
+      </ul>
+      <div class="qs-overlay-hint">↑↓ 이동 · Enter 실행 · / namespace · Esc 닫기</div>
+    `
+  }
+
+  render () {
+    const parsed = this.parsePrefix()
+    const placeholder = parsed.mode === 'namespace'
+      ? (parsed.definition?.placeholder ?? 'Find a namespace')
+      : (this.item?.placeholder ?? 'Type a command')
     return html`
       <div class="qs-overlay-content">
         <input
           class="qs-overlay-input"
           type="text"
-          placeholder=${this.item?.placeholder ?? 'Type a command'}
+          placeholder=${placeholder}
           .value=${this._query}
-          @input=${(event) => { this._query = event.target.value; this._index = 0; this.requestUpdate() }}
+          @input=${(event) => this.inputValue(event)}
           @keydown=${(event) => this.onKeyDown(event)}
         >
-        <ul class="qs-overlay-list">
-          ${filtered.map((command, index) => html`
-            <li>
-              <button type="button" class="qs-overlay-item ${index === this._index ? 'is-active' : ''}" @click=${() => this.run(command)}>
-                <span class="qs-overlay-label">
-                  ${command.category ? html`<span class="qs-overlay-category">${command.category}</span>` : nothing}
-                  <span>${command.title ?? command.id}</span>
-                </span>
-                ${command.key ? html`<span class="qs-overlay-shortcut">${command.key}</span>` : nothing}
-              </button>
-            </li>
-          `)}
-          ${filtered.length === 0 ? html`<li class="qs-overlay-empty">No commands</li>` : nothing}
-        </ul>
-        <div class="qs-overlay-hint">↑↓ 이동 · Enter 실행 · Esc 닫기</div>
+        ${parsed.mode === 'namespace'
+          ? this.renderNamespaces(parsed, this.namespaces)
+          : this.renderCommands(parsed)}
       </div>
     `
   }

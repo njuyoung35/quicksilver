@@ -7,10 +7,13 @@
  {:qs/module 1
   :id "{{name}}"
   :title "{{Name}}"
+  :version "0.1.0"
+  :api 1
+  :plugin-id "{{name}}"
   :views []})
 
 (commands/register!
- {:id "{{name}}.hello"
+ {:id "{{name}}:hello"
   :title "{{Name}}: hello"
   :category "{{Name}}"
   :scope "global"

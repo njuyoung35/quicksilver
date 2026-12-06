@@ -1,6 +1,0 @@
-{:qs/view 1
- :id "page-picker"
- :title "Go to page"
- :type :picker/page
- :props {:placeholder "Search pages"}
- :placements [{:container "overlay" :slot :items :order 20}]}

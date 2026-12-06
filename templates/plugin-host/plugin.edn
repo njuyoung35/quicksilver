@@ -2,6 +2,6 @@
  :id "{{name}}"
  :title "{{Name}}"
  :version "0.1.0"
- :modules ["modules/module.cljc"]
+ :modules ["modules/module.mod.cljc"]
  :view-containers []
  :views []}

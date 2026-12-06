@@ -6,17 +6,6 @@
   (:require [qs.commands :as commands]))
 
 (commands/register!
- {:id "picker/open"
-  :title "Go to page"
-  :icon "file-search"
-  :category "View"
-  :scope "global"
-  :key "Mod-K"
-  :context []
-  :handler (fn [_ _]
-             {:effects [{:effect "overlay/open" :view "page-picker"}]})})
-
-(commands/register!
  {:id "overlay/close"
   :title "Close overlay"
   :icon "x"
