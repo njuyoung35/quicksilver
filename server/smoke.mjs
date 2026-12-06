@@ -32,6 +32,11 @@ if (!handle) throw new Error('could not bind a smoke-test port')
 const base = `http://127.0.0.1:${handle.port}`
 const checks = []
 const check = (label, passed) => checks.push([label, passed])
+const objectsPatch = (result) =>
+  (result?.effects ?? []).find((effect) => effect.effect === 'store/patch' && effect.value?.objects)?.value?.objects
+const pagePatch = (result) =>
+  (result?.effects ?? []).find((effect) => effect.effect === 'store/patch' && effect.value?.currentPath)?.value
+
 const post = async (id, args = {}, context = {}) => {
   const response = await fetch(`${base}/api/commands`, {
     method: 'POST',
@@ -50,7 +55,7 @@ try {
   check('command catalog', commandIds.includes('palette/open') && commandIds.includes('editor/save') && commandIds.includes('view:toggle-left-sidebar') && commandIds.includes('developer:toggle-devtools') && commandIds.includes('developer:open-browser-devtools'))
   check('palette shortcut', (workbench.commands ?? []).find((command) => command.id === 'palette/open')?.key === 'Ctrl-/')
   check('input prefix module', (workbench['input-prefixes'] ?? []).some((prefix) => prefix.prefix === '/' && prefix.mode === 'namespace'))
-  check('object command catalog', ['objects/open-inbox', 'objects/capture', 'objects/refresh'].every((id) => commandIds.includes(id)))
+  check('object command catalog', ['objects/open-inbox', 'objects/capture', 'objects/refresh', 'objects/open-model', 'objects/open-config'].every((id) => commandIds.includes(id)))
   check('object inbox view', Boolean(workbench.views?.['objects-inbox']) && (workbench.containers?.overlay?.items ?? []).some((item) => item.id === 'objects-inbox'))
   check('object titlebar button', (workbench.containers?.titlebar?.toolbar ?? []).some((item) => item.id === 'objects-time-button'))
   check('page picker module', commandIds.includes('picker/open') && Boolean(workbench.views?.['page-picker']))
@@ -113,7 +118,7 @@ try {
   check('folder delete clears current page', folderDeleted.ok === true && folderDeleted.effects?.some((effect) => effect.value?.currentPath === null))
 
   const objectInbox = await post('objects/open-inbox', { space: 'notes' }, { client: 'smoke', zone: 'UTC' })
-  const objectInboxValue = objectInbox.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  const objectInboxValue = objectsPatch(objectInbox)
   check('object inbox opens', objectInbox.ok === true &&
     (objectInbox.effects ?? []).some((effect) => effect.effect === 'overlay/open' && effect.view === 'objects-inbox') &&
     Array.isArray(objectInboxValue?.entries) &&
@@ -124,7 +129,7 @@ try {
     'recorded-at': '2026-12-06T01:30:00.000Z',
     'refers-to': '2020-01',
   }, { client: 'smoke-client', zone: 'Asia/Seoul' })
-  const objectCaptureValue = objectCapture.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  const objectCaptureValue = objectsPatch(objectCapture)
   const capturedEntry = objectCaptureValue?.entries?.[0]
   check('object capture appends entry', objectCapture.ok === true && objectCaptureValue?.entries?.length === 1 &&
     capturedEntry?.text === 'hello @capture #note')
@@ -141,7 +146,7 @@ try {
     text: 'page mentions @capture and #note',
   }, { space: 'notes', path: 'mention-page.md' })
   const objectRefresh = await post('objects/refresh', { space: 'notes' }, { client: 'smoke', zone: 'UTC' })
-  const objectRefreshValue = objectRefresh.effects?.find((effect) => effect.effect === 'store/patch')?.value?.objects
+  const objectRefreshValue = objectsPatch(objectRefresh)
   const mentionPage = objectRefreshValue?.pages?.find((page) => page.path === 'mention-page.md')
   check('object page mention indexed', pageWrite.ok === true && Boolean(mentionPage) &&
     (mentionPage?.mentions ?? []).some((mention) => mention.kind === 'tag' && mention.status === 'resolved'))
@@ -149,6 +154,19 @@ try {
 
 
   const notesTree = await (await fetch(`${base}/api/spaces/notes/tree`)).json()
+  check('special space paths', notesTree.special?.['object-model'] === 'Library/Objects.md' && notesTree.special?.config === 'config.md')
+  const openModel = await post('objects/open-model', { space: 'notes' }, { space: 'notes' })
+  const modelPatch = pagePatch(openModel)
+  check('object model page opens', openModel.ok === true && modelPatch?.currentPath === 'Library/Objects.md' &&
+    String(modelPatch?.text ?? '').includes('space-model'))
+  const modelTree = (openModel.effects ?? []).find((effect) => effect.effect === 'store/patch' && effect.value?.pages)?.value
+  check('object model visible in explorer tree', modelTree?.pages?.includes('Library/Objects.md') === true && modelTree?.folders?.includes('Library') === true)
+  const openConfig = await post('objects/open-config', { space: 'notes' }, { space: 'notes' })
+  const configPatch = pagePatch(openConfig)
+  check('space config page opens', openConfig.ok === true && configPatch?.currentPath === 'config.md')
+  const configTree = (openConfig.effects ?? []).find((effect) => effect.effect === 'store/patch' && effect.value?.pages)?.value
+  check('space config visible in explorer tree', configTree?.pages?.includes('config.md') === true)
+
   check('trash stays hidden', !(notesTree.folders ?? []).some((path) => path.startsWith('.trash')))
 
   const unknown = await post('does/not-exist')

@@ -3,14 +3,15 @@
 
   This is the first slice of the object model discussed in the design:
   - time entries are append-only in `<space>/.qs/entries.edn`
-  - a small stateful space model lives in `<space>/.qs/model.edn`
+  - the stateful space model lives in the visible page `Library/Objects.md`
   - the object index is a rebuildable projection over entries, pages, taxa and
     frames
   - @mentions and #tags are resolved against the index; unresolved handles are
     reported as aspiring objects.
 
-  The sidecar is intentionally small and EDN-first. Pages remain Markdown files;
-  entries are time-anchored records; the space model owns taxonomy/frame state."
+  `.qs/` is for derived/cache/data storage. PIM design is visible in the space.
+  Pages remain Markdown files; entries are time-anchored records; the visible
+  model page owns taxonomy/frame state."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [qs.fs :as fs]
@@ -39,21 +40,22 @@
 (defn- now-iso []
   (.toISOString (js/Date.)))
 
+(def model-page-path
+  "Visible, space-owned object model. It is a Markdown page with an EDN block."
+  "Library/Objects.md")
+
+(def config-page-path
+  "Reserved space configuration page."
+  "config.md")
+
 (defn- qs-dir [root]
   (path/join root ".qs"))
-
-(defn- model-file [root]
-  (path/join (qs-dir root) "model.edn"))
 
 (defn- entries-file [root]
   (path/join (qs-dir root) "entries.edn"))
 
-(defn- write-edn!
-  "Atomic EDN write; used for the space model."
-  [file data]
-  (let [tmp (str file ".tmp-" (.-pid js/process) "-" (.getTime (js/Date.)))]
-    (node-fs/writeFileSync tmp (pr-str data))
-    (node-fs/renameSync tmp file)))
+(defn- legacy-model-file [root]
+  (path/join (qs-dir root) "model.edn"))
 
 (defn- read-edn-file [file]
   (when (and file (node-fs/existsSync file))
@@ -73,26 +75,79 @@
    :views {}
    :policies {:promotion/min-uses 3}})
 
-(defn ensure-model!
-  "Reads the space model, creating a default model on first use.
+(defn- normalize-model [model space]
+  (cond-> model
+    (nil? (:taxa model)) (assoc :taxa default-taxa)
+    (nil? (:frames model)) (assoc :frames default-frames)
+    (nil? (:space/id model)) (assoc :space/id (str "space:" space))
+    (nil? (:handles model)) (assoc :handles {})
+    (nil? (:views model)) (assoc :views {})
+    (nil? (:policies model)) (assoc :policies {:promotion/min-uses 3})))
 
-  Existing model data is never overwritten. Missing sections are filled from
-  the starter defaults so a partially written model remains usable."
+(defn- ensure-dir! [root rel]
+  (node-fs/mkdirSync (path/join root rel) #js {:recursive true}))
+
+(defn- model-page-text [model]
+  (str "---\nqs/model: objects\n---\n\n"
+       "# Object model\n\n"
+       "This is the visible, stateful model for the space. Edit the EDN block to change taxa and frames.\n\n"
+       "```edn\n"
+       (pr-str model)
+       "\n```\n"))
+
+(defn- config-page-text []
+  (str "---\nqs/config: space\n---\n\n"
+       "# Space config\n\n"
+       "Reserved space configuration page. The object MVP does not interpret these values yet.\n\n"
+       "```edn\n{:space/config 1}\n```\n"))
+
+(defn- model-block
+  "Extracts the first fenced EDN block from the model page."
+  [body]
+  (when-let [matched (re-find #"(?s)```edn\s*\n(.*?)\n```" (str (or body "")))]
+    (try
+      (let [value (edn/read-string (nth matched 1))]
+        (when (map? value) value))
+      (catch :default error
+        (.error js/console (str "qs.objects: cannot read model block: " (.-message error)))
+        nil))))
+
+(defn- legacy-model [cfg space]
+  (when-let [root (spaces/space-root cfg space)]
+    (read-edn-file (legacy-model-file root))))
+
+(defn ensure-model-page!
+  "Ensures the visible model page exists. Returns its space-relative path.
+
+  If an older `.qs/model.edn` exists, it is migrated into the page once. An
+  existing page is never overwritten."
   [cfg space]
   (when-let [root (spaces/space-root cfg space)]
-    (let [dir (qs-dir root)
-          file (model-file root)
-          _ (fs/ensure-dir! dir)
-          _ (when-not (node-fs/existsSync file)
-              (write-edn! file (default-model space)))
-          saved (or (read-edn-file file) (default-model space))]
-      (cond-> saved
-        (nil? (:taxa saved)) (assoc :taxa default-taxa)
-        (nil? (:frames saved)) (assoc :frames default-frames)
-        (nil? (:space/id saved)) (assoc :space/id (str "space:" space))
-        (nil? (:handles saved)) (assoc :handles {})
-        (nil? (:views saved)) (assoc :views {})
-        (nil? (:policies saved)) (assoc :policies {:promotion/min-uses 3})))))
+    (if (spaces/read-page cfg space model-page-path)
+      model-page-path
+      (let [model (or (legacy-model cfg space) (default-model space))]
+        (ensure-dir! root "Library")
+        (when (spaces/write-page! cfg space model-page-path (model-page-text model))
+          model-page-path)))))
+
+(defn ensure-config-page!
+  "Ensures the reserved config.md page exists. Returns its path when present."
+  [cfg space]
+  (when (and space (spaces/find-space cfg space))
+    (if (spaces/read-page cfg space config-page-path)
+      config-page-path
+      (when (spaces/write-page! cfg space config-page-path (config-page-text))
+        config-page-path))))
+
+(defn ensure-model!
+  "Reads the space model from the visible model page, seeding it on first use."
+  [cfg space]
+  (let [page-path (ensure-model-page! cfg space)
+        page (when page-path (spaces/read-page cfg space page-path))
+        saved (or (model-block (:body page))
+                  (legacy-model cfg space)
+                  (default-model space))]
+    (normalize-model saved space)))
 
 (defn read-entries
   "All entry maps from the sidecar log, oldest first."
@@ -122,6 +177,7 @@
   [cfg space {:keys [text client zone recorded-at refers-to]}]
   (when-let [root (spaces/space-root cfg space)]
     (let [text (str/trim (str (or text "")))]
+      (fs/ensure-dir! (qs-dir root))
       (when (seq text)
         (let [id (str (random-uuid))
               at (if (and (string? recorded-at) (seq recorded-at))
@@ -261,15 +317,23 @@
                 (filter #(= :tag (:kind %)))
                 (mapv :handle))}))
 
+(defn- special-page? [rel]
+  (or (= rel model-page-path)
+      (= rel config-page-path)))
+
 (defn- page-object [space-id handles rel page]
   (let [ref [space-id (str "page:" rel)]
-        mentions (resolve-mentions handles ref :page (:body page))]
+        special? (special-page? rel)
+        mentions (if special?
+                   []
+                   (resolve-mentions handles ref :page (:body page)))]
     {:ref ref
      :kind :page
      :mime "text/markdown"
      :title (page-title rel)
      :path rel
      :text (:body page)
+     :special special?
      :mentions mentions
      :tags (->> mentions
                 (filter #(= :tag (:kind %)))
@@ -338,6 +402,9 @@
                             mentions)]
       {:space space
        :space-id space-id
+       :special (spaces/special-paths)
+       :model-path model-page-path
+       :config-path config-page-path
        :entries (vec (sort-by :recorded-at #(compare %2 %1) entry-objects))
        :pages page-objects
        :taxa taxa

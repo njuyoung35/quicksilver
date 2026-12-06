@@ -126,6 +126,8 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 .qs-explorer-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.55; }
 .qs-explorer-count { opacity: 0.7; }
 .qs-tree-row.is-empty { opacity: 0.4; }
+.qs-tree-row.is-special .qs-tree-label { font-weight: 550; }
+.qs-tree-row.is-special .qs-tree-badge { opacity: 0.8; }
 .qs-tree-badge { margin-left: auto; font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.6; border: 1px solid var(--color-base-300); border-radius: 4px; padding: 0 4px; }
 
 /* Region resizers: device/local layout overrides (layout module owns bounds). */

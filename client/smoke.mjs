@@ -168,8 +168,9 @@ const text = '# Home\n\n- [ ] task\n'
 const pagePatch = {
   space: 'docs',
   workbench,
-  pages: ['index.md', 'adr.md'],
-  folders: ['empty'],
+  pages: ['index.md', 'adr.md', 'Library/Objects.md', 'config.md'],
+  folders: ['empty', 'Library'],
+  special: { library: 'Library', config: 'config.md', 'object-model': 'Library/Objects.md' },
   overview: { space: 'docs', pages: 2, tasks: { open: 1, done: 0 }, links: 0, tags: [] },
   currentPath: 'index.md',
   pageMeta: { path: 'index.md', frontmatter: { author: 'deepseek' } },
@@ -296,7 +297,7 @@ const checks = [
   ['workbench mounted', root !== null && root.children.length > 0],
   ['page name rendered', bodyText.includes('index.md')],
   ['explorer rendered', root?.querySelector('qs-explorer') !== null],
-  ['empty folder rendered', root?.querySelectorAll('.qs-tree-folder').length === 1],
+  ['empty folder rendered', root?.querySelectorAll('.qs-tree-folder').length === 2],
   ['editor rendered', root?.querySelector('qs-texteditor') !== null],
   ['no captured errors', errors.length === 0],
 ]
@@ -473,6 +474,7 @@ checks.push(
   ['recovery dismiss', recoveryClosed],
   ['palette command form opens and submits', commandForm !== null && formClosed && formRequest?.args?.name === 'new-note'],
   ['explorer icons rendered', treeIcons > 0],
+  ['special explorer nodes', root?.querySelectorAll('.qs-tree-row.is-special').length === 3],
   ['explorer page menu', pageMenu !== null && pageMenuText.includes('Open') && pageMenuText.includes('Rename r') && pageMenuText.includes('Inspect Q') && pageMenuText.includes('Inspect Quicksilver Shift-Q')],
   ['Shift+Q opens Quicksilver inspector', devtools !== null],
   ['context menu hides after command', root?.querySelector('.qs-context-menu') === null],

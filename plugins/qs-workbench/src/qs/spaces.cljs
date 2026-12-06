@@ -131,11 +131,23 @@
     (when (node-fs/existsSync root)
       (vec (sort (dirs-walk root root []))))))
 
+(defn special-paths
+  "Reserved, space-relative paths that have special semantics.
+
+  `Library/` is the space library, `config.md` is the space configuration page,
+  and `Library/Objects.md` is the visible object/PIM model page. These are
+  returned to clients and indexed as ordinary pages where applicable."
+  []
+  {:library "Library"
+   :config "config.md"
+   :object-model "Library/Objects.md"})
+
 (defn tree
   "Pages plus all directories (empty ones included), for the explorer."
   [cfg name]
   (when-let [page-list (pages cfg name)]
     {:space name
+     :special (special-paths)
      :folders (or (folders cfg name) [])
      :pages page-list}))
 

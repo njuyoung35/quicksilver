@@ -46,6 +46,18 @@ export class QsExplorer extends QSElement {
     return this.store?.state?.explorerSelection ?? null
   }
 
+  get special () {
+    return this.store?.state?.special ?? {}
+  }
+
+  specialKind (node) {
+    const special = this.special
+    if (node?.type === 'folder' && node.path === special.library) return 'library'
+    if (node?.type === 'page' && node.path === special.config) return 'config'
+    if (node?.type === 'page' && node.path === special['object-model']) return 'model'
+    return null
+  }
+
   nodes () {
     return buildTree(this.store?.state?.pages ?? [], this.store?.state?.folders ?? [])
   }
@@ -435,9 +447,11 @@ export class QsExplorer extends QSElement {
     const selected = this.selection?.path === node.path
     const focused = this._focusedPath === node.path
     const active = node.type === 'page' && node.path === this.store?.state?.currentPath
+    const special = this.specialKind(node)
     return [
       'qs-tree-row',
       node.type === 'folder' ? 'qs-tree-folder' : '',
+      special ? 'is-special' : '',
       selected ? 'is-selected' : '',
       focused ? 'is-focused' : '',
       active ? 'is-active' : '',
@@ -485,8 +499,9 @@ export class QsExplorer extends QSElement {
         @dragend=${() => this.onDragEnd()}
       >
         <span class="qs-tree-caret"></span>
-        ${icon('file-text', { size: 14, className: 'qs-tree-icon' })}
+        ${icon(this.specialKind(node) === 'model' ? 'library' : 'file-text', { size: 14, className: 'qs-tree-icon' })}
         <span class="qs-tree-label">${node.name.replace(PAGE_RE, '')}</span>
+        ${this.specialKind(node) ? html`<span class="qs-tree-badge">${this.specialKind(node)}</span>` : null}
       </button>
     `
   }
@@ -517,9 +532,9 @@ export class QsExplorer extends QSElement {
           @dragleave=${() => { if (this._dropTarget === node.path) { this._dropTarget = null; this.requestUpdate() } }}
         >
           <span class="qs-tree-caret">${hasChildren ? icon(open ? 'chevron-down' : 'chevron-right', { size: 13 }) : nothing}</span>
-          ${icon(open ? 'folder-open' : 'folder', { size: 14, className: 'qs-tree-icon' })}
+          ${icon(this.specialKind(node) === 'library' ? 'library' : (open ? 'folder-open' : 'folder'), { size: 14, className: 'qs-tree-icon' })}
           <span class="qs-tree-label">${node.name}</span>
-          ${node.empty ? html`<span class="qs-tree-badge">empty</span>` : null}
+          ${this.specialKind(node) ? html`<span class="qs-tree-badge">${this.specialKind(node)}</span>` : node.empty ? html`<span class="qs-tree-badge">empty</span>` : null}
         </button>
         ${hasChildren && open ? node.children.map((child) => this.nodeRow(child, depth + 1)) : nothing}
         ${this._edit && (this._edit.mode === 'create-page' || this._edit.mode === 'create-folder') && this._edit.parent === node.path

@@ -64,8 +64,8 @@ become full-width left/right edge-swipe drawers and the panel is off by default.
 `Ctrl+/` the command palette, `Ctrl/Cmd+S` saves.
 Pages are plain Markdown written atomically by the server. The official
 `qs-objects` plugin adds a Time inbox (`Mod-Shift-T` or the titlebar clock):
-time entries, a space-local model (`<space>/.qs/model.edn`), an object index
-with `@`/`#` resolution and backlinks. See [Objects](docs/objects.md). The client ships a
+time entries, a visible space-local model (`Library/Objects.md`), a reserved
+`config.md`, and an object index with `@`/`#` resolution and backlinks. See [Objects](docs/objects.md). The client ships a
 manifest and service worker (`/manifest.webmanifest`, `/sw.js`).
 
 ## API

@@ -24,16 +24,45 @@
     (when (and space (spaces/find-space cfg space))
       (objects/inbox cfg space))))
 
+(defn- tree-effect [cfg space]
+  (let [{:keys [pages folders special]} (spaces/tree cfg space)]
+    {:effect "store/patch"
+     :value {"pages" (or pages [])
+             "folders" (or folders [])
+             "special" (or special {})}}))
+
+(defn- with-tree [effects cfg space]
+  (into [(tree-effect cfg space)] effects))
+
 (defn- inbox-effects [ctx args]
   (if-let [value (inbox-value ctx args)]
-    {:effects [{:effect "store/patch" :value {"objects" value}}
-               {:effect "overlay/open" :view "objects-inbox"}]}
+    {:effects (with-tree [{:effect "store/patch" :value {"objects" value}}
+                          {:effect "overlay/open" :view "objects-inbox"}]
+                        (:cfg ctx) (space-of ctx args))}
     {:ok false :error (str "unknown space: " (space-of ctx args))}))
 
 (defn- refresh-effects [ctx args]
   (if-let [value (inbox-value ctx args)]
-    {:effects [{:effect "store/patch" :value {"objects" value}}]}
+    {:effects (with-tree [{:effect "store/patch" :value {"objects" value}}]
+                        (:cfg ctx) (space-of ctx args))}
     {:ok false :error (str "unknown space: " (space-of ctx args))}))
+
+(defn- open-special-page [ctx args ensure-page]
+  (let [cfg (:cfg ctx)
+        space (space-of ctx args)
+        path (ensure-page cfg space)]
+    (if-not path
+      {:ok false :error (str "cannot open special page in space: " space)}
+      (let [result (commands/execute! ctx "navigation/open-page"
+                                      {:space space :path path :push false})]
+        (update (dissoc result :id) :effects
+                (fn [effects] (with-tree (or effects []) cfg space)))))))
+
+(defn- open-model [ctx args]
+  (open-special-page ctx args objects/ensure-model-page!))
+
+(defn- open-config [ctx args]
+  (open-special-page ctx args objects/ensure-config-page!))
 
 (defn- capture-effects [ctx args]
   (let [cfg (:cfg ctx)
@@ -52,9 +81,10 @@
       {:ok false :error "entry text is required"}
 
       :else
-      {:effects [{:effect "store/patch" :value {"objects" (objects/inbox cfg space)}}
-                 {:effect "overlay/open" :view "objects-inbox"}
-                 {:effect "notify" :level "info" :message "captured entry"}]})))
+      {:effects (with-tree [{:effect "store/patch" :value {"objects" (objects/inbox cfg space)}}
+                            {:effect "overlay/open" :view "objects-inbox"}
+                            {:effect "notify" :level "info" :message "captured entry"}]
+                           cfg space)})))
 
 (contributions/register!
  {:qs/module 1
@@ -88,6 +118,25 @@
   :key "Mod-Shift-T"
   :context ["space" "client" "zone"]
   :handler inbox-effects})
+
+(commands/register!
+ {:id "objects/open-model"
+  :title "Open object model"
+  :category "Objects"
+  :icon "file-text"
+  :scope "global"
+  :key "Mod-Shift-O"
+  :context ["space"]
+  :handler open-model})
+
+(commands/register!
+ {:id "objects/open-config"
+  :title "Open space config"
+  :category "Objects"
+  :icon "file-text"
+  :scope "global"
+  :context ["space"]
+  :handler open-config})
 
 (commands/register!
  {:id "objects/refresh"

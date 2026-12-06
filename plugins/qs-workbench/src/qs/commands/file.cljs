@@ -47,6 +47,7 @@
     {"space" space
      "pages" (or pages [])
      "folders" (or folders [])
+     "special" (spaces/special-paths)
      "overview" (spaces/overview cfg space)}))
 
 (defn- history [kind space path]
