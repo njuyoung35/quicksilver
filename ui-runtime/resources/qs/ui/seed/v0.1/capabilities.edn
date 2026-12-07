@@ -1,0 +1,19 @@
+{:schema/version 1
+ :capabilities
+ {:cap/disclosure {:requires-dimensions [:disclosure/open] :operations [:op/disclosure-set]}
+  :cap/expansion {:requires-dimensions [:expansion/items] :operations [:op/expansion-set]}
+  :cap/selection {:requires-dimensions [:selection/items] :operations [:op/selection-set]}
+  :cap/activation {:requires-dimensions [:activation/item] :operations [:op/activation-set]}
+  :cap/resize {:requires-dimensions [:geometry/panel-sizes] :operations [:op/resize-set]}
+  :cap/input {:requires-dimensions [:input/text] :operations [:op/input-set]}}
+ :operations
+ {:op/disclosure-set {:target :component-instance :args [:map [:value :boolean]] :writes [:disclosure/open] :binding [:dimension/write :disclosure/open] :ensures [:= [:target :disclosure/open] [:arg :value]]}
+  :op/expansion-set {:target :component-instance :args [:map [:value [:vector :string]]] :writes [:expansion/items] :binding [:dimension/write :expansion/items] :completion :adapter-verified}
+  :op/selection-set {:target :component-instance :args [:map [:value [:vector :string]]] :writes [:selection/items] :binding [:dimension/write :selection/items] :completion :adapter-verified}
+  :op/activation-set {:target :component-instance :args [:map [:value :string]] :writes [:activation/item] :binding [:dimension/write :activation/item] :completion :adapter-verified}
+  :op/resize-set {:target :component-instance :args [:map [:value [:vector :number]]] :writes [:geometry/panel-sizes] :binding [:dimension/write :geometry/panel-sizes] :completion :adapter-verified}
+  :op/input-set {:target :component-instance :args [:map [:value :string]] :writes [:input/text] :binding [:dimension/write :input/text] :completion :adapter-verified}
+  :op/location-set-visible {:target :view-location :args [:map [:value :boolean]] :writes [:visibility/shown] :handler :reduce/location-visibility :ensures [:= [:target :visibility/shown] [:arg :value]]}
+  :op/group-split {:target :editor-group :args [:map [:orientation [:enum :horizontal :vertical]] [:new-group :keyword] [:new-split :keyword]] :handler :reduce/group-split :writes [:workbench/editor-layout] :completion :domain-invariants}
+  :op/editor-activate {:target :editor-group :args [:map [:editor :keyword]] :handler :reduce/editor-activate :requires [:member? [:arg :editor] [:target :tabs]] :writes [:workbench/editor-layout] :completion :domain-invariants}}
+ :contract-semantics {:writes "Intended direct semantic write scope, not a verified global frame condition; transitive effects must be specified separately." :ensures "Predicate checked after observation/commit; no automatic planning implied."}}

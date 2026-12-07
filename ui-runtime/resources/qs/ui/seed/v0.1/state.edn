@@ -1,0 +1,30 @@
+{:schema/version 1
+ :dimensions
+ {:disclosure/open {:schema :boolean :meaning "Requested logical open state"}
+  :presentation/visible {:schema :boolean :meaning "Machine-reported visibility; can include closing phase" :derived? true}
+  :expansion/items {:schema [:vector :string] :meaning "Expanded item identifiers"}
+  :selection/items {:schema [:vector :string] :meaning "Selected item identifiers; preserve ordering until adapter proves irrelevant"}
+  :activation/item {:schema [:maybe :string] :meaning "Active item identifier"}
+  :focus/item {:schema [:maybe :string] :meaning "Logical focus, not necessarily document.activeElement"}
+  :highlight/item {:schema [:maybe :string]}
+  :input/text {:schema :string}
+  :geometry/panel-sizes {:schema [:vector :number] :meaning "QS normalized weights; adapter converts machine sizes"}
+  :visibility/shown {:schema :boolean :meaning "Whether the workbench location should be displayed"}}
+ :policies
+ {:widget/explorer {:expansion/items {:authority :application :binding :controlled :persist :workspace}
+                    :selection/items {:authority :machine :binding :observed :persist :none}
+                    :focus/item {:authority :machine :binding :observed :persist :none}}
+  :widget/explorer-disclosure {:disclosure/open {:authority :machine :binding :uncontrolled :persist :none}
+                               :presentation/visible {:authority :derived :binding :observed :persist :none}}
+  :widget/tabs-main {:activation/item {:authority :application :binding :controlled :persist :workspace}}
+  :widget/tabs-secondary {:activation/item {:authority :application :binding :controlled :persist :workspace}}
+  :widget/editor-split {:geometry/panel-sizes {:authority :application :binding :commit-on-resize-end :persist :workspace :transient-authority :machine}}
+  :widget/palette-dialog {:disclosure/open {:authority :application :binding :controlled :persist :none}}
+  :widget/palette-picker {:input/text {:authority :machine :binding :observed :persist :none}
+                          :highlight/item {:authority :machine :binding :observed :persist :none}}}
+ :initial
+ {:desired {:widget/explorer {:expansion/items ["workspace"]}
+            :widget/palette-dialog {:disclosure/open false}}
+  :observed {} :runtime-status {} :revision 0}
+ :projection-envelope {:instance :widget/explorer :generation 1 :revision 0 :values {} :status :example-only}
+ :notes ["Observed projections never overwrite desired state implicitly." "The active editor and splitter weights have one canonical location in workbench.edn, not duplicate values here." "Machine focus, selection, input and actual visibility are unknown until observed."]}

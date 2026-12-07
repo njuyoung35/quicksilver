@@ -1,0 +1,56 @@
+---
+author: deepseek
+---
+# 선언형 QS UI Runtime
+
+이 브랜치는 기존 워크벤치를 이식하는 대신 브라우저 런타임을 독립적으로 쌓는다. 새 진입점과 빌드는 `ui-runtime/`에 있으며, 기존 Lit 클라이언트·spaces 서버·PIM API·플러그인 로더를 import하지 않는다. 이전 구현은 QS의 의미와 확장 관행을 참조하기 위해 남겨둔다.
+
+## 출처
+
+- [UI Runtime 설계 보고서 v0.2](https://chatgpt.com/s/t_6b1640681de08191ba06b01c5291204c): Replicant, Zag Vanilla, 의미 상태/라이브 객체 분리와 P0–P1 검증.
+- [Declarative Data Model v0.1](https://chatgpt.com/s/t_6b1648b88f4c819186e2897d6121b186): 컴포넌트, 토폴로지, 기여, 명령·연산, 상태 차원, 토큰·레시피의 EDN 모델.
+- [첨부 시드 원문](../../ui-runtime/resources/qs/ui/seed/v0.1/README.md): ZIP SHA-256 `38ce23e4218f2c11adbfcdc86de5508cb166410ccdcb7df1ce951c5b22ede348`. 모든 파일을 그대로 보관한다. [실행용 기여](../../ui-runtime/resources/qs/ui/demo.edn)와 [임시 테마 값](../../ui-runtime/resources/qs/ui/themes/qs-provisional.edn)은 원문과 별도다.
+
+## 켜 보기
+
+Node 22 이상과 JDK 21, npm이 필요하다. `just`는 선택 사항이다. 아래는 이 워크트리의 루트에서 실행한다.
+
+```sh
+cd ui-runtime
+npm ci
+npm run dev
+```
+
+개발 페이지는 <http://127.0.0.1:8765/>이다. 이미 빌드한 release를 보려면 `npm run build` 후 `npm run preview`를 사용한다. 새 브라우저 런타임의 `just dev`는 **`ui-runtime/` 안에서만** 실행한다. 루트의 기존 개발 명령은 별개다.
+
+화면에는 uncontrolled Workspace Disclosure와 controlled Disclosure가 있다. light/dark 및 compact/comfortable을 전환해 같은 레시피가 다른 입력에 반응하는지 볼 수 있다. 오른쪽 Inspector는 기계의 실제 JS 객체가 아닌 EDN `:desired`와 `:observed`를 표시한다. `Hide location`은 토폴로지나 인스턴스를 폐기하지 않고 표시만 숨긴다.
+
+개발 빌드의 shadow-cljs 브라우저 REPL에서:
+
+```clojure
+(require '[qs.ui.browser :as qs])
+(qs/create! {:id :demo/explorer :type :zag/collapsible :props {:defaultOpen true}})
+;; 첫 DOM 커밋 후
+(qs/inspect :demo/explorer)
+(qs/dispatch! [:disclosure/close :demo/explorer]) ;; :dispatched, 아직 완료가 아님
+;; 관측 뒤 :disclosure/open false 및 :presentation/visible false 확인
+(qs/inspect :demo/explorer)
+(qs/dispose! :demo/explorer)
+```
+
+동일 표면을 브라우저 콘솔에서 실행할 수도 있다. `qsRuntimeLab`은 이 검토용 앱에서만 제공하는 이름이며, 문자열 EDN을 주고받는다. 임의 코드 실행·라이브 머신·DOM 핸들을 공개하지 않는다.
+
+```js
+qsRuntimeLab.inspect(":widget/explorer-disclosure")
+qsRuntimeLab.dispatch("[:cmd/lab-close-disclosure {}]")
+qsRuntimeLab.viewTree()
+```
+
+## 이번 범위
+
+- 9개 시드 레지스트리 조립과 참조 검증, 안전한 문맥 조건, 선언형 기여 및 Command→Operation→Effect 경로.
+- Collapsible의 실제 Zag 동작, 폐기·재장착, controlled/uncontrolled 상태 소유권. 나머지 시드 컴포넌트 타입은 설계 데이터이지 실행 가능 목록이 아니다.
+- 타입 있는 토큰 해석, 별칭·간격 파생과 색상쌍 검사, scoped 슬롯 레시피 CSS. 외부 테마·디자인 시스템의 코드는 가져오지 않는다.
+- 저장하는 레이아웃, 실사용 Tree View·Palette·CodeMirror, 원격 플러그인 로딩·SCI·Tauri는 이 단계에 없다.
+
+다음으로 [아키텍처와 명명](architecture.md), [UX 하위 추상화](ux-components.md), [자동 테스트 및 사람 검토 항목](verification.md)을 참고한다.

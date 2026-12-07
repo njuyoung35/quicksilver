@@ -1,0 +1,18 @@
+{:schema/version 1
+ :contributions
+ {:view/explorer {:kind :view :location :vloc/ilhs :container :container/explorer :title "Explorer" :order 10 :instance :widget/explorer :when [:ctx :workspace/ready?]}
+  :view/outline {:kind :view :location :vloc/ilhs :container :container/explorer :title "Outline" :order 20 :provider :provider/outline :component :ui/tree-view :when [:= [:ctx :editor/active-kind] :markdown]}
+  :view/backlinks {:kind :view :location :vloc/rhs :container :container/inspector :title "Backlinks" :provider :provider/backlinks :component :ui/tree-view :when [:= [:ctx :editor/active-kind] :markdown]}
+  :view/repl {:kind :view :location :vloc/bhs :container :container/repl :title "REPL" :renderer :renderer/repl :when [:ctx :workspace/ready?]}
+  :activity/explorer {:kind :activity-item :location :vloc/lhs :title "Explorer" :icon :icon/folder :command :cmd/explorer-show}
+  :menu/split-editor {:kind :menu-item :menu :menu/editor-title :title "Split Editor" :command :cmd/group-split :when [:ctx :editor/group-focused?]}
+  :status/cursor {:kind :status-item :location :vloc/sbar :provider :provider/editor-cursor :order 10 :align :right :when [:ctx :editor/text-focus?]}}
+ :context-keys
+ {:workspace/ready? {:schema :boolean :source :application}
+  :editor/active-group {:schema [:maybe :keyword] :source :application}
+  :editor/active-kind {:schema [:maybe :keyword] :source :application}
+  :editor/group-focused? {:schema :boolean :source :focus-adapter}
+  :editor/text-focus? {:schema :boolean :source :focus-adapter}
+  :overlay/palette-open? {:schema :boolean :source [:desired :widget/palette-dialog :disclosure/open]}}
+ :predicate-grammar {:forms [:ctx := :not :and :or :member?] :missing-context :false :arbitrary-eval? false}
+ :notes ["Provider and renderer IDs are unimplemented extension points." "Visibility predicates filter contributions; they are not authorization or operation preconditions."]}

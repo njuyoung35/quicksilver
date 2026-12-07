@@ -1,0 +1,34 @@
+;; Executable, first-party overlay on the unmodified v0.1 seed. It declares
+;; instances and placement, not JavaScript imports or functions.
+{:schema/version 1
+ :plugin/id :plugin/runtime-lab
+ :instances
+ {:widget/lab-controlled-disclosure {:component :ui/disclosure :props {}}}
+ :policies
+ {:widget/lab-controlled-disclosure
+  {:disclosure/open {:authority :application :binding :controlled :persist :none}
+   :presentation/visible {:authority :derived :binding :observed :persist :none}}}
+ :initial {:desired {:widget/lab-controlled-disclosure {:disclosure/open false}}}
+ :contributions
+ {:view/lab-explorer-disclosure
+  {:kind :view :title "Workspace" :location :vloc/ilhs :container :container/explorer
+   :order 10 :instance :widget/explorer-disclosure :when [:ctx :workspace/ready?]}
+  :view/lab-controlled-disclosure
+  {:kind :view :title "Controlled disclosure" :location :vloc/ilhs :container :container/explorer
+   :order 20 :instance :widget/lab-controlled-disclosure :when [:ctx :workspace/ready?]}}
+ :commands
+ {:cmd/lab-open-disclosure
+  {:title "Open workspace" :params [:map] :target :widget/explorer-disclosure
+   :invoke {:op :op/disclosure-set :args {:value true}}}
+  :cmd/lab-close-disclosure
+  {:title "Close workspace" :params [:map] :target :widget/explorer-disclosure
+   :invoke {:op :op/disclosure-set :args {:value false}}}}
+ :surfaces
+ {:widget/explorer-disclosure
+  {:title "Workspace"
+   :description "The machine commits open state. The EDN observation follows it."
+   :items ["Journal.md" "Architecture.md" "Commands.md"]}
+  :widget/lab-controlled-disclosure
+  {:title "Controlled disclosure"
+   :description "The application commits desired open state. The machine reflects it."
+   :items ["Application → desired → Zag → observed"]}}}

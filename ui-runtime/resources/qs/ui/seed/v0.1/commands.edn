@@ -1,0 +1,22 @@
+{:schema/version 1
+ :commands
+ {:cmd/explorer-show {:title "Show Explorer" :category :view :params [:map] :target :vloc/ilhs :invoke {:op :op/location-set-visible :args {:value true}}}
+  :cmd/explorer-toggle {:title "Toggle Explorer" :category :view :params [:map] :target :vloc/ilhs :handler :command/toggle-location}
+  :cmd/palette-open {:title "Show Command Palette" :category :workbench :params [:map] :target :widget/palette-dialog :invoke {:op :op/disclosure-set :args {:value true}}}
+  :cmd/palette-close {:title "Close Command Palette" :category :workbench :params [:map] :target :widget/palette-dialog :invoke {:op :op/disclosure-set :args {:value false}}}
+  :cmd/explorer-set-expanded {:title "Set Expanded Nodes" :category :explorer :params [:map [:value [:vector :string]]] :target :widget/explorer :invoke {:op :op/expansion-set :args [:invocation/args]} :expose #{:repl :agent}}
+  :cmd/group-split {:title "Split Editor Group" :category :editor :params [:map [:orientation [:enum :horizontal :vertical]]] :target [:context :editor/active-group] :handler :command/allocate-ids-and-split :enabled-when [:ctx :editor/group-focused?]}
+  :cmd/editor-activate {:title "Activate Editor" :category :editor :params [:map [:group :keyword] [:editor :keyword]] :target [:arg :group] :invoke {:op :op/editor-activate :args {:editor [:arg :editor]}} :expose #{:repl :agent}}}
+ :bindings
+ [{:keys ["Ctrl+B"] :command :cmd/explorer-toggle :when [:not [:ctx :overlay/palette-open?]] :priority 0}
+  {:keys ["Ctrl+Shift+P"] :command :cmd/palette-open :priority 0}
+  {:keys ["Escape"] :command :cmd/palette-close :when [:ctx :overlay/palette-open?] :priority 10}]
+ :protocol
+ {:intent {:kind :command :command :cmd/explorer-show :args {} :source :palette}
+  :operation {:kind :operation :op :op/location-set-visible :target :vloc/ilhs :args {:value true}}
+  :change {:kind :change :target :widget/explorer :set {:expansion/items ["workspace" "notes"]}}
+  :goal {:kind :goal :target :widget/explorer :ensure {:expansion/items ["workspace" "notes"]} :status :future}
+  :effect {:effect :zag/invoke :target :widget/explorer :method "setExpandedValue" :args [["workspace"]]}
+  :event {:event :ui/state-observed :target :widget/explorer :generation 1 :revision 1 :values {:expansion/items ["workspace"]}}
+  :receipt {:invocation-id "demo-001" :status :dispatched}}
+ :rules {:action "Convenient vector syntax for a directive, not a separate domain entity." :intent "Requested outcome or command invocation, not an observed fact." :event "Observed occurrence, past tense semantics." :operation "Typed state transition capability." :command "Named user-facing adapter that resolves to operations or workflow." :effect "Request for imperative execution." :goal-status :not-implemented :default-exposure #{:palette :repl} :unknown-command :reject}}

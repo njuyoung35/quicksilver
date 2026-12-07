@@ -1,0 +1,46 @@
+{:schema/version 1
+ :value-expressions {:literal [:value :typed-value] :reference [:ref :token-id] :input [:input :parameter-id] :external [:external :source-id :source-key] :derive [:derive :algorithm-id :args]}
+ :parameters {:theme/mode {:domain [:light :dark] :default :dark}
+              :theme/density {:domain [:compact :comfortable] :default :compact}
+              :theme/accent {:type :color :default :unresolved}}
+ :tokens
+ {:palette/surface {:type :color :value [:input :palette/surface]}
+  :palette/surface-raised {:type :color :value [:input :palette/surface-raised]}
+  :palette/text {:type :color :value [:input :palette/text]}
+  :palette/text-muted {:type :color :value [:input :palette/text-muted]}
+  :palette/border {:type :color :value [:input :palette/border]}
+  :palette/accent {:type :color :value [:input :theme/accent]}
+  :palette/selection {:type :color :value [:input :palette/selection]}
+  :palette/hover {:type :color :value [:input :palette/hover]}
+  :color/bg {:type :color :value [:ref :palette/surface]}
+  :color/bg-raised {:type :color :value [:ref :palette/surface-raised]}
+  :color/fg {:type :color :value [:ref :palette/text]}
+  :color/fg-muted {:type :color :value [:ref :palette/text-muted]}
+  :color/border {:type :color :value [:ref :palette/border]}
+  :color/focus {:type :color :value [:ref :palette/accent]}
+  :color/selected {:type :color :value [:ref :palette/selection]}
+  :color/hover {:type :color :value [:ref :palette/hover]}
+  :space/1 {:type :dimension :value [:input :space/base]}
+  :space/2 {:type :dimension :value [:derive :scale/multiply [[:ref :space/1] 2]]}
+  :space/3 {:type :dimension :value [:derive :scale/multiply [[:ref :space/1] 3]]}
+  :size/control {:type :dimension :value [:input :size/control]}
+  :size/resize-handle {:type :dimension :value [:input :size/resize-handle]}
+  :size/border {:type :dimension :value [:input :size/border]}
+  :size/focus-ring {:type :dimension :value [:input :size/focus-ring]}
+  :radius/control {:type :dimension :value [:input :radius/control]}
+  :font/ui {:type :font-family :value [:input :font/ui]}
+  :font/code {:type :font-family :value [:input :font/code]}
+  :font-size/ui {:type :dimension :value [:input :font-size/ui]}
+  :font-weight/regular {:type :number :value [:input :font-weight/regular]}
+  :line-height/ui {:type :number :value [:input :line-height/ui]}
+  :typography/ui {:type :typography :value {:font-family [:ref :font/ui] :font-size [:ref :font-size/ui] :font-weight [:ref :font-weight/regular] :line-height [:ref :line-height/ui]}}}
+ :algorithms {:scale/multiply {:input [:dimension :number] :output :dimension :implementation :algorithm/dimension-multiply :status :proposed}}
+ :constraints [{:id :contrast/text :type :contrast :foreground :color/fg :background :color/bg :algorithm :wcag/relative-luminance :minimum 4.5 :scope :normal-text}
+               {:id :contrast/muted :type :contrast :foreground :color/fg-muted :background :color/bg :algorithm :wcag/relative-luminance :minimum 4.5 :scope :normal-text}
+               {:id :contrast/selected :type :contrast :foreground :color/fg :background :color/selected :algorithm :wcag/relative-luminance :minimum 4.5 :scope :normal-text}
+               {:id :contrast/focus :type :contrast :foreground :color/focus :background :color/bg :algorithm :wcag/relative-luminance :minimum 3 :scope :internal-design-check}]
+ :source-mappings
+ {:vscode {:palette/surface "sideBar.background" :palette/surface-raised "editor.background" :palette/text "foreground" :palette/text-muted "descriptionForeground" :palette/border "sideBar.border" :theme/accent "focusBorder" :palette/selection "list.activeSelectionBackground" :palette/hover "list.hoverBackground"}
+  :radix {:palette/surface [:neutral 2] :palette/surface-raised [:neutral 1] :palette/text [:neutral 12] :palette/text-muted [:neutral 11] :palette/border [:neutral 7] :theme/accent [:accent 8] :palette/selection [:accent 4] :palette/hover [:neutral 3]}}
+ :resolution {:missing :error :cycles :error :units :typed :context-order [:theme/mode :theme/density]}
+ :notes ["No resolved design values provided intentionally. Source mappings are import proposals, not guarantee of contrast." "Token expressions are QS EDN IR, not the DTCG JSON syntax." "Focus contrast alone does not establish WCAG conformance."]}

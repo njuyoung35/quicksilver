@@ -1,0 +1,67 @@
+;; Curated component catalog, not a full Zag source extraction.
+{:schema/version 1
+ :components
+ {:ui/disclosure
+  {:engine :zag/collapsible :package "@zag-js/collapsible"
+   :parts {:root "getRootProps" :trigger "getTriggerProps"
+           :content "getContentProps" :indicator "getIndicatorProps"}
+   :dimensions {:disclosure/open {:read [:api "open"] :write "setOpen" :controlled-prop "open" :change-callback "onOpenChange" :payload-path ["open"]}
+                :presentation/visible {:read [:api "visible"]}}
+   :capabilities [:cap/disclosure] :recipe :recipe/disclosure
+   :template :template/disclosure}
+  :ui/accordion
+  {:engine :zag/accordion :package "@zag-js/accordion"
+   :dimensions {:expansion/items {:read [:api "value"] :write "setValue" :controlled-prop "value" :change-callback "onValueChange" :payload-path ["value"]}}
+   :capabilities [:cap/expansion] :recipe :recipe/accordion
+   :parts {:root "getRootProps" :item "getItemProps" :item-trigger "getItemTriggerProps" :item-content "getItemContentProps" :item-indicator "getItemIndicatorProps"}}
+  :ui/tree-view
+  {:engine :zag/tree-view :package "@zag-js/tree-view"
+   :dimensions {:expansion/items {:read [:api "expandedValue"] :write "setExpandedValue" :controlled-prop "expandedValue" :change-callback "onExpandedChange" :payload-path ["expandedValue"]}
+                :selection/items {:read [:api "selectedValue"] :write "setSelectedValue" :controlled-prop "selectedValue" :change-callback "onSelectionChange" :payload-path ["selectedValue"]}
+                :focus/item {:read [:api "focusedValue"]}}
+   :capabilities [:cap/expansion :cap/selection] :recipe :recipe/tree-view
+   :parts {:root "getRootProps" :tree "getTreeProps" :item "getItemProps" :branch "getBranchProps" :branch-control "getBranchControlProps" :branch-content "getBranchContentProps"}
+   :template :template/tree-view :requires [:collection/tree]}
+  :ui/tabs
+  {:engine :zag/tabs :package "@zag-js/tabs"
+   :dimensions {:activation/item {:read [:api "value"] :write "setValue" :controlled-prop "value" :change-callback "onValueChange" :payload-path ["value"]}
+                :focus/item {:read [:api "focusedValue"]}}
+   :capabilities [:cap/activation] :recipe :recipe/tabs
+   :parts {:root "getRootProps" :list "getListProps" :trigger "getTriggerProps" :content "getContentProps" :indicator "getIndicatorProps"}
+   :template :template/tabs}
+  :ui/splitter
+  {:engine :zag/splitter :package "@zag-js/splitter"
+   :dimensions {:geometry/panel-sizes {:read [:call "getSizes"] :write "setSizes"}}
+   :capabilities [:cap/resize] :recipe :recipe/splitter
+   :parts {:root "getRootProps" :panel "getPanelProps" :resize-trigger "getResizeTriggerProps"}
+   :template :template/splitter :requires [:adapter/splitter-panels]}
+  :ui/dialog
+  {:engine :zag/dialog :package "@zag-js/dialog"
+   :dimensions {:disclosure/open {:read [:api "open"] :write "setOpen" :controlled-prop "open" :change-callback "onOpenChange" :payload-path ["open"]}}
+   :capabilities [:cap/disclosure] :recipe :recipe/dialog
+   :parts {:trigger "getTriggerProps" :backdrop "getBackdropProps" :positioner "getPositionerProps" :content "getContentProps" :title "getTitleProps" :close-trigger "getCloseTriggerProps"}}
+  :ui/combobox
+  {:engine :zag/combobox :package "@zag-js/combobox"
+   :dimensions {:disclosure/open {:read [:api "open"] :write "setOpen"}
+                :input/text {:read [:api "inputValue"] :write "setInputValue"}
+                :selection/items {:read [:api "value"] :write "setValue"}
+                :highlight/item {:read [:api "highlightedValue"]}}
+   :capabilities [:cap/disclosure :cap/input :cap/selection] :recipe :recipe/combobox
+   :parts {:root "getRootProps" :control "getControlProps" :input "getInputProps" :trigger "getTriggerProps" :positioner "getPositionerProps" :content "getContentProps" :item "getItemProps"}
+   :requires [:collection/list]}
+  :ui/command-palette
+  {:engine :qs/composite :children {:dialog :ui/dialog :picker :ui/combobox}
+   :recipe :recipe/command-palette :template :template/command-palette}
+  :ui/editor-host {:engine :codemirror/editor-view :template :template/editor-host :recipe :recipe/editor-host}
+  :ui/status-bar {:engine :qs/render :template :template/status-bar :recipe :recipe/status-bar}
+  :ui/activity-bar {:engine :qs/render :template :template/activity-bar :recipe :recipe/activity-bar}
+  :ui/view-container {:engine :qs/composite :template :template/view-container :recipe :recipe/view-container}}
+ :template/examples
+ {:template/disclosure
+  [:section {:qs/part :root}
+   [:button {:qs/part :trigger} [:qs/slot :title] [:span {:qs/part :indicator}]]
+   [:div {:qs/part :content} [:qs/slot :body]]]
+  :template/editor-host
+  [:div {:qs/host :editor :qs/instance [:ref :instance/id]}]}
+ :template/note "Only two template examples included. Other template IDs are reserved for implementation; collection constructors, part arguments and nesting need adapter validation."
+ :source "https://zagjs.com/components/"}

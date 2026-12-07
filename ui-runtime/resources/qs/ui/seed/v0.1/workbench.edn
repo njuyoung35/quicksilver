@@ -1,0 +1,42 @@
+{:schema/version 1
+ :window {:id :window/main :mode :normal
+          :root [:stack :vertical
+                 [:chrome :title-bar]
+                 [:split :split/body :horizontal
+                  [:location :vloc/lhs]
+                  [:location :vloc/ilhs]
+                  [:split :split/center :vertical
+                   [:location :vloc/main]
+                   [:location :vloc/bhs]]
+                  [:location :vloc/rhs]]
+                 [:location :vloc/sbar]]
+          :overlay-root :overlay/main}
+ :locations
+ {:vloc/lhs {:kind :activity-bar :visible? true :size {:unit :px :value 48}}
+  :vloc/ilhs {:kind :view-host :visible? true :size {:unit :px :value 260} :active-container :container/explorer}
+  :vloc/main {:kind :editor-area :visible? true}
+  :vloc/rhs {:kind :view-host :visible? false :size {:unit :px :value 300} :active-container :container/inspector}
+  :vloc/bhs {:kind :panel-host :visible? true :size {:unit :px :value 220} :active-container :container/repl}
+  :vloc/sbar {:kind :status-bar :visible? true}}
+ :containers
+ {:container/explorer {:location :vloc/ilhs :views [:view/explorer :view/outline]}
+  :container/inspector {:location :vloc/rhs :views [:view/backlinks]}
+  :container/repl {:location :vloc/bhs :views [:view/repl]}}
+ :editor-layout
+ {:kind :split :id :split/editors :orientation :horizontal :weights [0.65 0.35]
+  :children [{:kind :group :id :group/main :tabs [:editor/journal :editor/design] :active :editor/journal}
+             {:kind :group :id :group/secondary :tabs [:editor/commands] :active :editor/commands}]}
+ :editors
+ {:editor/journal {:resource "Journal.md" :component :ui/editor-host}
+  :editor/design {:resource "Architecture.md" :component :ui/editor-host}
+  :editor/commands {:resource "Commands.md" :component :ui/editor-host}}
+ :instances
+ {:widget/explorer {:component :ui/tree-view :props {"selectionMode" "single"} :collection :collection/workspace}
+  :widget/explorer-disclosure {:component :ui/disclosure :props {"defaultOpen" true}}
+  :widget/tabs-main {:component :ui/tabs :bind {:activation/item [:editor-layout/group-active :group/main]}}
+  :widget/tabs-secondary {:component :ui/tabs :bind {:activation/item [:editor-layout/group-active :group/secondary]}}
+  :widget/editor-split {:component :ui/splitter :bind {:geometry/panel-sizes [:editor-layout/weights :split/editors]}}
+  :widget/palette-dialog {:component :ui/dialog :props {"modal" true}}
+  :widget/palette-picker {:component :ui/combobox :collection :collection/commands}}
+ :invariants [[:unique :instance-ids] [:unique :editor-membership] [:active-member-of :group/tabs] [:positive-normalized :split/weights] [:acyclic :layout] [:container-in-location :active-container]]
+ :notes ["All sizes are provisional demo values, not design tokens." "Editor weights are domain fractions; Zag adapter converts them to the installed PanelSize representation." "Workbench body splits are topology declarations, not yet machine instances."]}

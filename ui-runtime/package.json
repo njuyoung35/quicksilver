@@ -1,0 +1,28 @@
+{
+  "name": "quicksilver-ui-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "shadow-cljs release browser",
+    "watch": "shadow-cljs watch browser",
+    "dev": "npm run watch",
+    "preview": "node tool/serve.mjs",
+    "test": "shadow-cljs compile node-test && node target/node-tests.cjs",
+    "install:browser": "playwright install chromium --only-shell",
+    "test:browser": "npm run build && npm run test:browser:built",
+    "test:browser:built": "playwright test --config test/browser/playwright.config.mjs"
+  },
+  "dependencies": {
+    "@zag-js/collapsible": "1.49.0",
+    "@zag-js/vanilla": "1.49.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "edn-data": "1.2.3",
+    "shadow-cljs": "3.5.15"
+  }
+}

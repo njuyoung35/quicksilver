@@ -1,0 +1,44 @@
+{:schema/version 1
+ :theme/id :theme/qs-provisional
+ :provenance {:source-id :source/qs-provisional
+              :source-version "0.1"
+              :source-key [:inputs :modes :densities]
+              :license :mit
+              :transform-id :transform/identity
+              :status :provisional
+              :notes ["Original QuickSilver values authored for this runtime; no imported palette or CSS."
+                      "The v0.1 seed supplied semantic roles, not resolved design values."]}
+
+ :inputs {:size/border          {:value 1 :unit :px}
+          :size/focus-ring      {:value 2 :unit :px}
+          :radius/control       {:value 6 :unit :px}
+          :font/ui              ["system-ui" "sans-serif"]
+          :font/code            ["ui-monospace" "SFMono-Regular" "Consolas" "monospace"]
+          :font-weight/regular  400
+          :line-height/ui       1.45}
+
+ :modes {:dark  {:palette/surface        "#151c29"
+                 :palette/surface-raised "#202b3b"
+                 :palette/text           "#edf3fa"
+                 :palette/text-muted     "#aab9cc"
+                 :palette/border         "#47576c"
+                 :theme/accent           "#8cc7f5"
+                 :palette/selection      "#2e4b63"
+                 :palette/hover          "#25384d"}
+         :light {:palette/surface        "#f3f6fa"
+                 :palette/surface-raised "#ffffff"
+                 :palette/text           "#1b293b"
+                 :palette/text-muted     "#495d73"
+                 :palette/border         "#a7b7c8"
+                 :theme/accent           "#246185"
+                 :palette/selection      "#dcecf8"
+                 :palette/hover          "#e7eff7"}}
+
+ :densities {:compact     {:space/base         {:value 4 :unit :px}
+                           :size/control       {:value 28 :unit :px}
+                           :size/resize-handle {:value 4 :unit :px}
+                           :font-size/ui       {:value 13 :unit :px}}
+             :comfortable {:space/base         {:value 6 :unit :px}
+                           :size/control       {:value 34 :unit :px}
+                           :size/resize-handle {:value 6 :unit :px}
+                           :font-size/ui       {:value 14 :unit :px}}}}

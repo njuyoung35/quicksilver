@@ -3,6 +3,10 @@ author: deepseek
 ---
 # quicksilver
 
+> **Declarative UI Runtime branch.** The greenfield Zag + Replicant lab lives in
+> `ui-runtime/`; start with the [new runtime guide](docs/runtime/index.md). It
+> does not import or replace the spaces server or the Lit client described below.
+
 A spaces server for notes, tasks, and editing — a DSH plugin with a
 ClojureScript core on Node (nbb/SCI, no JVM). Markdown directories are
 **spaces** declared in `spaces.edn`; this repository hosts its own `docs/`

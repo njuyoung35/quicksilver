@@ -1,0 +1,27 @@
+{:schema/version 1
+ :recipes
+ {:recipe/disclosure {:slots {:root {:display :flex :flex-direction :column}
+                              :trigger {:background-color [:ref :color/bg] :color [:ref :color/fg] :min-height [:ref :size/control] :padding-inline [:ref :space/2]}
+                              :content {:padding [:ref :space/2]}
+                              :indicator {}}
+                      :conditions [{:slot :trigger :when [:pseudo :focus-visible] :style {:outline-color [:ref :color/focus] :outline-width [:ref :size/focus-ring] :outline-style :solid}}]}
+  :recipe/accordion {:slots {:root {:display :flex :flex-direction :column} :item-trigger {:min-height [:ref :size/control]} :item-content {:padding [:ref :space/2]}}}
+  :recipe/tree-view {:slots {:tree {:color [:ref :color/fg]} :item {:min-height [:ref :size/control] :padding-inline [:ref :space/2]} :branch-control {:min-height [:ref :size/control]}}
+                     :conditions [{:slot :item :when [:attr-present "data-selected"] :style {:background-color [:ref :color/selected]}}
+                                  {:slot :item :when [:pseudo :hover] :style {:background-color [:ref :color/hover]}}
+                                  {:slot :item :when [:and [:pseudo :hover] [:attr-present "data-selected"]] :style {:background-color [:ref :color/selected]}}]}
+  :recipe/tabs {:slots {:list {:display :flex :gap [:ref :space/1]} :trigger {:color [:ref :color/fg-muted] :min-height [:ref :size/control] :padding-inline [:ref :space/2]} :content {:min-width 0}}
+                :conditions [{:slot :trigger :when [:attr "data-state" "active"] :style {:color [:ref :color/fg] :background-color [:ref :color/bg-raised]}}]}
+  :recipe/splitter {:slots {:root {:min-width 0 :min-height 0} :panel {:min-width 0 :min-height 0} :resize-trigger {:background-color [:ref :color/border]}}
+                    :notes ["Do not override Zag-owned geometry and pointer styles. Handle dimensions depend on orientation."]}
+  :recipe/dialog {:slots {:content {:background-color [:ref :color/bg-raised] :color [:ref :color/fg] :border-radius [:ref :radius/control] :padding [:ref :space/3]}}}
+  :recipe/combobox {:slots {:input {:color [:ref :color/fg] :min-height [:ref :size/control]} :content {:background-color [:ref :color/bg-raised]} :item {:padding [:ref :space/2]}}
+                    :conditions [{:slot :item :when [:attr-present "data-highlighted"] :style {:background-color [:ref :color/hover]}}]}
+  :recipe/command-palette {:composition {:dialog :recipe/dialog :picker :recipe/combobox}}
+  :recipe/editor-host {:slots {:root {:min-width 0 :min-height 0 :font-family [:ref :font/code]}}}
+  :recipe/status-bar {:slots {:root {:display :flex :gap [:ref :space/2] :color [:ref :color/fg-muted] :background-color [:ref :color/bg]}}}
+  :recipe/activity-bar {:slots {:root {:display :flex :flex-direction :column :background-color [:ref :color/bg]}}}
+  :recipe/view-container {:slots {:root {:display :flex :flex-direction :column :min-height 0 :background-color [:ref :color/bg]}}}}
+ :cascade [:reset :tokens :base :recipes :variants :conditions :application-overrides]
+ :protected-runtime-properties [:position :inset :transform :z-index :pointer-events :width :height]
+ :notes ["Selectors and anatomy must be checked against pinned Zag versions." "No CSS compiler or resolved theme is included." "Conditions use explicit presence tests to avoid false/absent confusion."]}

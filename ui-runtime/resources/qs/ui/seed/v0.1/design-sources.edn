@@ -1,0 +1,24 @@
+{:schema/version 1
+ :sources
+ {:source/panda {:kind :design-system-export :url "https://panda-css.com/docs/theming/json-spec" :extract {:command ["panda" "codegen" "--spec"] :output "styled-system/specs/design-system.json"} :provides [:tokens :conditions :themes :recipes :patterns] :priority :first :status :candidate}
+  :source/chakra {:kind :preset :url "https://panda-css.com/docs/get-started/chakra-ui" :package "@chakra-ui/panda-preset" :provides [:tokens :semantic-tokens :slot-recipes] :priority :first :status :candidate}
+  :source/vscode {:kind :theme :url "https://code.visualstudio.com/api/references/theme-color" :repository "https://github.com/microsoft/vscode" :paths ["extensions/theme-defaults/themes/dark_modern.json" "src/vs/platform/theme/common/colorRegistry.ts"] :provides [:workbench-color-roles :theme-values] :priority :first :status :candidate}
+  :source/radix {:kind :palette :url "https://github.com/radix-ui/colors" :provides [:color-scales :light-dark-mapping :semantic-step-guidance] :status :candidate}
+  :source/open-props {:kind :token-library :url "https://open-props.style/" :provides [:spacing :typography :radius :shadow :motion] :status :candidate}
+  :source/uswds {:kind :design-system :url "https://designsystem.digital.gov/design-tokens/" :provides [:font-normalization :typography :spacing] :status :candidate}
+  :source/carbon {:kind :design-system :url "https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview" :provides [:spacing-scale :grid] :status :candidate}
+  :source/material-color {:kind :algorithm-library :url "https://github.com/material-foundation/material-color-utilities" :provides [:hct :tonal-palette :dynamic-scheme] :status :candidate}
+  :source/leonardo {:kind :algorithm-library :url "https://github.com/adobe/leonardo" :provides [:contrast-driven-palette] :status :candidate}
+  :source/colorjs {:kind :algorithm-library :url "https://colorjs.io/" :provides [:color-conversion :gamut-mapping :contrast] :status :candidate}
+  :source/utopia {:kind :generator :url "https://utopia.fyi/" :provides [:fluid-type :fluid-space :grid] :status :candidate}
+  :source/every-layout {:kind :layout-patterns :url "https://every-layout.dev/layouts/" :provides [:stack :cluster :sidebar :switcher :grid] :status :candidate}
+  :source/dtcg {:kind :interchange-spec :url "https://www.designtokens.org/tr/2025.10/format/" :provides [:typed-tokens :aliases :composites] :status :candidate}
+  :source/style-dictionary {:kind :compiler :url "https://github.com/style-dictionary/style-dictionary" :provides [:token-transforms :platform-output] :status :candidate}}
+ :pipeline [:acquire :pin-version :normalize :map-roles :resolve :validate :compile :snapshot]
+ :provenance/required [:source-id :source-version :source-key :license :transform-id]
+ :future-algorithms
+ {:color/tonal-palette {:provider :source/material-color :params [:seed :mode :contrast-level] :status :unimplemented}
+  :color/contrast-palette {:provider :source/leonardo :params [:seed :background :contrast-targets] :status :unimplemented}
+  :type/modular-scale {:params [:base-size :ratio :steps] :status :unimplemented}
+  :space/fluid-scale {:provider :source/utopia :params [:min-viewport :max-viewport :min-size :max-size] :status :unimplemented}}
+ :notes ["Source candidates only: no downloaded or imported third-party data, licenses or versions have been pinned." "Keep imported values separate from semantic mappings and derived outputs."]}
