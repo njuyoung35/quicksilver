@@ -36,7 +36,7 @@ just dev                   # 선택한 모드를 빌드한 뒤 같은 서버로 
 
 `just dev`는 선택한 빌드만 만든다. 이미 실행 중인 서버에는 반영되지 않으므로 재시작한다. DSH 행도 시작할 때 같은 파일을 읽으므로 행을 재시작하면 적용된다. `QS_UI_MODE=legacy|declarative` 환경 변수가 파일보다 우선한다.
 
-현재 `declarative`는 내장 EDN 데모를 보여주는 검토용 런타임이며, 아직 space/명령 API에 연결되지 않았다. 따라서 기본값은 `legacy`다. 전환 뒤 `/`는 선택한 셸을 반환하고, 레거시 자산 네임스페이스(`/assets/*`)와 선언형 자산(`/lab.css`, `/js/*`)은 서로 섞이지 않는다.
+현재 `declarative`는 내장 EDN 데모를 보여주는 검토용 런타임이며, 아직 space/명령 API에 연결되지 않았다. 따라서 기본값은 `legacy`다. 전환 뒤 `/`는 선택한 셸을 반환하고, 레거시 자산 네임스페이스(`/assets/*`)와 선언형 자산(`/lab.css`, `/js/*`)은 서로 섞이지 않는다. 각 셸의 상태 표시줄 오른쪽에는 현재 호스팅을 구분하는 `LEGACY` 또는 `UI-RUNTIME` 식별자가 표시된다.
 
 화면에는 uncontrolled Workspace Disclosure와 controlled Disclosure가 있다. light/dark 및 compact/comfortable을 전환해 같은 레시피가 다른 입력에 반응하는지 볼 수 있다. 오른쪽 Inspector는 기계의 실제 JS 객체가 아닌 EDN `:desired`와 `:observed`를 표시한다. `Hide location`은 토폴로지나 인스턴스를 폐기하지 않고 표시만 숨긴다.
 

@@ -142,7 +142,9 @@ qs-explorer { display: block; width: 100%; height: 100%; min-height: 0; }
 
 /* Overlay container: palette and picker are views inside it. */
 .qs-shell qs-container { display: flex; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; min-width: 0; }
-.qs-titlebar qs-container, .qs-statusbar qs-container { width: 100%; height: 100%; }
+.qs-titlebar qs-container { width: 100%; height: 100%; }
+.qs-statusbar qs-container { flex: 1 1 auto; width: auto; height: 100%; min-width: 0; }
+.qs-statusbar-mode { flex: 0 0 auto; margin-left: 8px; padding: 0 5px; border: 1px solid var(--color-base-300); border-radius: var(--radius-field, 4px); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
 .qs-bhs qs-container { flex: 1; flex-direction: column; min-height: 0; }
 .qs-overlay-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: 12vh 16px 16px; background: color-mix(in oklab, #000 42%, transparent); }
 .qs-overlay-panel { width: 640px; max-width: 720px; max-height: 480px; overflow: hidden; background: var(--color-base-100); color: var(--color-base-content); border: 1px solid var(--color-base-300); border-radius: var(--radius-box, 10px); box-shadow: 0 24px 60px rgb(0 0 0 / 0.28); }

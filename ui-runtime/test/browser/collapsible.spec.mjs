@@ -9,6 +9,8 @@ const { explorer, controlled } = ids;
 // reconciles the EDN projection and the rendered disclosure.
 test('inspects the seeded Zag disclosure and accepts alias and canonical EDN actions', async ({ lab }) => {
   await expect(lab.page.locator('#qs-root[data-qs-runtime]')).toBeVisible();
+  await expect(lab.page.locator('html[data-qs-ui-mode="declarative"]')).toHaveCount(1);
+  await expect(lab.page.locator('.qs-lab-footer [data-qs-ui-mode="declarative"]')).toHaveText('ui-runtime');
   await expectDisclosure(lab, explorer, true);
   await expect(content(lab.page, explorer)).toBeVisible();
 

@@ -60,7 +60,22 @@
 .qs-lab-observation { padding: var(--qs-space-1) var(--qs-space-2); overflow-wrap: anywhere; }
 .qs-lab-inspector pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--qs-space-2); background: var(--qs-color-bg); border-radius: var(--qs-radius-control); }
 .qs-lab code, .qs-lab pre { font-family: var(--qs-font-code); }
-.qs-lab-footer { margin-block-start: var(--qs-space-3); }
+.qs-lab-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--qs-space-2);
+  margin-block-start: var(--qs-space-3);
+}
+.qs-lab-mode {
+  padding: 0 var(--qs-space-1);
+  border: var(--qs-size-border) solid var(--qs-color-border);
+  border-radius: var(--qs-radius-control);
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 @media (max-width: 48em) {
   .qs-lab { padding: var(--qs-space-3); }
   .qs-lab-main { grid-template-columns: minmax(0, 1fr); }

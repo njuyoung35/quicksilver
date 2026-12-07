@@ -90,4 +90,6 @@
         [:button {:type "button" :on {:click [:cmd/lab-close-disclosure {}]}} "Close workspace"]]
        (when-let [receipt (:last-receipt state)]
          [:p {:class "qs-lab-kicker"} (str "Last invocation: " (name (:status receipt)))])]]
-     [:footer {:class "qs-lab-footer"} "Runtime foundation · P0/P1 · v0.1 seed"]]))
+     [:footer {:class "qs-lab-footer" :data-qs-ui-mode "declarative"}
+      [:span "Runtime foundation · P0/P1 · v0.1 seed"]
+      [:span {:class "qs-lab-mode" :data-qs-ui-mode "declarative" :title "UI hosting: declarative"} "ui-runtime"]]]))

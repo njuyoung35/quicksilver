@@ -309,6 +309,7 @@ const root = document.querySelector('qs-workbench')
 const bodyText = root?.textContent ?? ''
 const checks = [
   ['workbench mounted', root !== null && root.children.length > 0],
+  ['statusbar identifies legacy UI', root?.querySelector('.qs-statusbar [data-qs-ui-mode="legacy"]')?.textContent?.trim() === 'legacy'],
   ['page name rendered', bodyText.includes('index.md')],
   ['explorer rendered', root?.querySelector('qs-explorer') !== null],
   ['empty folder rendered', root?.querySelectorAll('.qs-tree-folder').length === 2],

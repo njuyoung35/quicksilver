@@ -1126,6 +1126,8 @@ export class QsWorkbench extends LitElement {
     const state = this.store.state
     const workbench = state.workbench
     const containers = workbench?.containers ?? {}
+    const uiMode = document.documentElement.dataset.qsUiMode ?? 'legacy'
+    const uiLabel = uiMode === 'declarative' ? 'ui-runtime' : uiMode
     const titlebar = containerByRegion(containers, 'titlebar')
     const lhs = containerByRegion(containers, 'lhs')
     const ilhs = containerByRegion(containers, 'ilhs')
@@ -1222,7 +1224,10 @@ export class QsWorkbench extends LitElement {
               ${bhs.rules?.resizable !== false && !mobile ? this.resizer('bhs', 'h') : nothing}
               <footer class="qs-bhs">${containerEl(bhs)}</footer>`
           : nothing}
-        <footer class="qs-statusbar">${containerEl(statusbar)}</footer>
+        <footer class="qs-statusbar" data-qs-ui-mode=${uiMode}>
+          ${containerEl(statusbar)}
+          <span class="qs-statusbar-mode" data-qs-ui-mode=${uiMode} title=${`UI hosting: ${uiMode}`}>${uiLabel}</span>
+        </footer>
         ${state.overlay && overlay
           ? html`
               <div class="qs-overlay-backdrop" @click=${() => void this.executeCommand('overlay/close')}>
