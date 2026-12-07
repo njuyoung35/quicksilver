@@ -6,6 +6,8 @@ date: 2026-12-06
 
 # 용어 구분
 
+> 2026-12-07: `plugin`/`module`/`bundle`의 재정의 초안이 [extension taxonomy](_agent/draft-extension-taxonomy.md)에 있다. 아래는 현행 정의이며, 확정 전까지 구현과 함께 읽는다.
+
 Quicksilver에서 "Clojure", "EDN", "모듈", "패키지"는 서로 다른 층이다.
 
 | 용어 | 뜻 | 이 저장소에서 |

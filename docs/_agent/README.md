@@ -21,6 +21,8 @@ author: deepseek
 - [Drafting: assembly & config](draft-assembly-config.md) — 뷰 컨테이너 조립, config override, React-free 경로
 - [Drafting: Lit + Zag renderer](draft-lit-zag-renderer.md) — Lit/Zag/light DOM, 상태 스토어, 마이그레이션
 - [Contract v0](contract-module-v0.md) — module 스키마, 조립, config, `/api/workbench`, 렌더러 계약
+- [Codebase boundaries review](review-codebase-boundaries.md) — core/UI/plugin 경계와 동작 경로 리뷰
+- [Draft: extension taxonomy](draft-extension-taxonomy.md) — plugin + feature 2계층, 사례 조사, plugin 배분 계획
 
 ## 규칙
 
