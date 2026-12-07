@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@zag-js/collapsible": "1.49.0",
-    "@zag-js/vanilla": "1.49.0"
+    "@zag-js/vanilla": "1.49.0",
+    "lucide": "1.88.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

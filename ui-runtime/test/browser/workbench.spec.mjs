@@ -87,6 +87,8 @@ test('loads the space, explorer tree and current page', async ({ workbench }) =>
   await expect(page.locator('.qs-wb-status-path')).toHaveText('hello.md');
   await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Notes hello/);
   await expect(page.locator('.qs-wb-statusbar')).toContainText('UI-RUNTIME');
+  await expect(page.locator('.qs-wb-toolbar .qs-wb-icon')).toHaveCount(6);
+  await expect(page.locator('.qs-wb-activity .qs-wb-icon')).toHaveCount(3);
 });
 
 test('switches spaces through the existing navigation command', async ({ workbench }) => {
@@ -172,6 +174,7 @@ test.describe('mobile', () => {
   test('menu and close button operate the mobile drawer', async ({ workbench }) => {
     const { page } = workbench;
     await expect(page.locator('.qs-wb.is-mobile')).toHaveCount(1);
+    await expect(page.locator('.qs-wb-mobile-actions .qs-wb-icon')).toHaveCount(3);
     const drawer = page.locator('[data-wb-drawer="left"]');
     await expect(drawer).not.toHaveClass(/is-open/);
     await page.locator('.qs-wb-mobile-actions button[title="Toggle sidebar"]').click();

@@ -4,6 +4,7 @@
    the approved UX order: title, activity, explorer, editor, inspector, panel,
    status."
   (:require [clojure.string :as str]
+            [qs.ui.icons :as icons]
             [qs.ui.workbench.model :as model]))
 
 (defn- container [state id]
@@ -18,16 +19,11 @@
 (defn- item-label [item]
   (or (:title item) (:id item) (:type item) "view"))
 
-(def ^:private icon-labels
-  {"sidebar-left" "L" "sidebar-right" "R" "panel-bottom" "P"
-   "panel-left" "L" "panel-right" "R" "save" "S" "theme" "T"
-   "sun-moon" "T" "clock" "C" "file-plus" "+" "folder-plus" "+"})
-
-(defn- action-button [label title action & [disabled]]
+(defn- icon-button [name title action & [disabled]]
   [:button {:type "button" :class "qs-wb-icon-button" :title title
-            :disabled (boolean disabled)
+            :aria-label title :disabled (boolean disabled)
             :on {:click action}}
-   label])
+   (icons/icon name {:size 16})])
 
 (defn- space-select [state]
   [:select {:class "qs-wb-space-select" :aria-label "Space"
@@ -46,7 +42,7 @@
                 :data-wb-command (or command "")
                 :disabled (boolean disabled)
                 :on {:click (or (when command [:wb/run-command command]) [:wb/noop])}}
-       (get icon-labels (str (:icon item)) (or (:icon item) "•"))]
+       (icons/icon (or (:icon item) "circle") {:size 15})]
       [:span {:class "qs-wb-muted"} (item-label item)])))
 
 (defn- render-titlebar-item [state item]
@@ -65,12 +61,13 @@
         title-items (items state :titlebar)
         tool-items (toolbar state :titlebar)]
     [:header {:class "qs-wb-titlebar"}
-     [:span {:class "qs-wb-brand" :title "Quicksilver"} "qs"]
+     [:span {:class "qs-wb-brand" :title "Quicksilver"}
+      (icons/icon "library" {:size 17}) "qs"]
      (when (:mobile? state)
        [:div {:class "qs-wb-mobile-actions"}
-        (action-button "M" "Toggle sidebar" [:wb/toggle-drawer :left])
-        (action-button "R" "Toggle inspector" [:wb/toggle-drawer :right])
-        (action-button "S" "Save page" [:wb/save] (nil? (:currentPath state)))])
+        (icon-button "menu" "Toggle sidebar" [:wb/toggle-drawer :left])
+        (icon-button "panel-right" "Toggle inspector" [:wb/toggle-drawer :right])
+        (icon-button "save" "Save page" [:wb/save] (nil? (:currentPath state)))])
      (when (seq title-items)
        (into [:div {:class "qs-wb-title-items"}]
              (map #(render-titlebar-item state %)) title-items))
@@ -83,20 +80,16 @@
          (into [:div {:class "qs-wb-toolbar"}]
                (map #(render-toolbar-item state %)) tool-items)
          [:div {:class "qs-wb-toolbar"}
-          (action-button "L" "Toggle left sidebar" [:wb/toggle-left])
-          (action-button "R" "Toggle right sidebar" [:wb/toggle-right])
-          (action-button "P" "Toggle panel" [:wb/toggle-panel])
-          [:button {:type "button" :class "qs-wb-icon-button" :title "Save page"
-                    :aria-label "Save page"
-                    :disabled (nil? (:currentPath state))
-                    :on {:click [:wb/save]}}
-           "Save"]]))]))
+          (icon-button "panel-left" "Toggle left sidebar" [:wb/toggle-left])
+          (icon-button "panel-right" "Toggle right sidebar" [:wb/toggle-right])
+          (icon-button "panel-bottom" "Toggle panel" [:wb/toggle-panel])
+          (icon-button "save" "Save page" [:wb/save] (nil? (:currentPath state)))]))]))
 
 (defn- render-activity [state]
   (let [active (:activity state)
-        entries [{:id "explorer" :label "E" :title "Explorer"}
-                 {:id "search" :label "S" :title "Search"}
-                 {:id "calendar" :label "C" :title "Calendar"}]]
+        entries [{:id "explorer" :icon "explorer" :title "Explorer"}
+                 {:id "search" :icon "search" :title "Search"}
+                 {:id "calendar" :icon "calendar" :title "Calendar"}]]
     [:aside {:class "qs-wb-activity" :aria-label "Activity"}
      (for [entry entries]
        [:button {:type "button"
@@ -104,7 +97,7 @@
                  :title (:title entry)
                  :aria-pressed (str (= active (:id entry)))
                  :on {:click [:wb/set-activity (:id entry)]}}
-        (:label entry)])]))
+        (icons/icon (:icon entry) {:size 19})])]))
 
 (defn- render-tree-row [state node depth]
   (let [folder? (= "folder" (:type node))
@@ -116,7 +109,8 @@
                      :data-wb-kind "folder" :data-wb-path (:path node)
                      :style {:padding-left (str (+ 8 (* 12 depth)) "px")}
                      :on {:click [:wb/toggle-folder (:path node)]}}
-               [:span {:class "qs-wb-tree-caret"} (if collapsed? "▸" "▾")]
+               [:span {:class "qs-wb-tree-caret"}
+                (icons/icon (if collapsed? "chevron-right" "chevron-down") {:size 12 :class "qs-wb-tree-icon"})]
                [:span {:class "qs-wb-tree-label"} (:name node)]]
               (when-not collapsed?
                 (mapcat #(render-tree-row state % (inc depth)) (:children node)))))
@@ -226,7 +220,7 @@
                   :on {:click [:wb/set-panel-tab (:id tab)]}}
          (:label tab)])
       [:button {:type "button" :class "qs-wb-tab-close" :title "Close panel"
-                :on {:click [:wb/toggle-panel]}} "×"]]
+                :on {:click [:wb/toggle-panel]}} (icons/icon "x" {:size 13})]]
      (case active
        "console"
        [:div {:class "qs-wb-panel-body"}
@@ -291,7 +285,8 @@
            :style {:--qs-wb-drawer-w width}}
      [:button {:type "button" :class "qs-wb-drawer-close" :title "Close drawer"
                :aria-label "Close drawer"
-               :on {:click [:wb/close-drawers]}} "×"]
+               :on {:click [:wb/close-drawers]}}
+      (icons/icon "x" {:size 14})]
      (when (contains? containers "lhs") (render-activity state))
      (when (contains? containers "ilhs")
        [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])

@@ -75,6 +75,7 @@ qsRuntimeLab.viewTree()
 - 9개 시드 레지스트리 조립과 참조 검증, 안전한 문맥 조건, 선언형 기여 및 Command→Operation→Effect 경로.
 - Collapsible의 실제 Zag 동작, 폐기·재장착, controlled/uncontrolled 상태 소유권. 나머지 시드 컴포넌트 타입은 설계 데이터이지 실행 가능 목록이 아니다.
 - 타입 있는 토큰 해석, 별칭·간격 파생과 색상쌍 검사, scoped 슬롯 레시피 CSS. 외부 테마·디자인 시스템의 코드는 가져오지 않는다.
+- 아이콘은 레거시와 같은 `lucide` 패키지를 쓰고, [qs.ui.icons](../../ui-runtime/src/qs/ui/icons.cljs)가 순수 Hiccup SVG로 변환한다.
 - 기존 QS API를 소비하는 데이터 워크벤치: space 전환, Explorer tree, 페이지 열기/편집/저장, dirty guard, URL history, native resizer, 패널 탭, command palette, layout 복원.
 - 모바일: `workbench.devices.mobile`을 소비하는 edge drawer와 swipe open/close. 상세는 [mobile](mobile.md).
 - 아직 없는 것: CodeMirror, 재귀 EditorGroupLayout, Zag Splitter/Tabs/Dialog/Combobox, context menu/keybinding, `file:*` form, Objects overlay, 원격 플러그인 로딩·SCI·Tauri.

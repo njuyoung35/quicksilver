@@ -15,6 +15,7 @@ author: deepseek
 | **M2.2 UX Tree 셸** | 완료 | titlebar·activity·explorer·editor·inspector·panel·statusbar, activity 전환, 루트 topology |
 | **M2.3 Explorer·Editor·명령** | 완료 | 서버 tree, 페이지 열기, 텍스트 편집, 저장, dirty guard, history push/replace |
 | **M2.4 레이아웃·Palette** | 완료(기본형) | native resizer, 패널 탭, command palette, layout localStorage 복원 |
+| **M2.6 아이콘** | 완료 | Lucide 패키지를 순수 Hiccup SVG 어댑터로 사용 |
 | **M2.5 모바일** | 완료 | `devices.mobile` drawer, menu/close, edge swipe open/close, 모바일 titlebar |
 
 ## M2.4에서 의도적으로 미룬 것
