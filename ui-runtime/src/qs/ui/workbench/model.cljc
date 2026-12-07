@@ -3,14 +3,25 @@
   (:require [clojure.string :as str]))
 
 (def initial-layout
-  {:left? true :right? false :panel? true :ilhs 280 :bhs 220})
+  {:left? true :right? false :panel? true :ilhs 280 :bhs 220
+   :drawer false :right-drawer false})
+
+(def default-mobile
+  {:breakpoint 768
+   :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
+   :drawer {:containers ["lhs" "ilhs"]
+            :right-containers ["rhs"]
+            :edge-width 28
+            :width "100%"
+            :toggle true}})
 
 (def initial-state
   {:spaces [] :space nil :workbench nil :tree [] :pages [] :folders []
    :currentPath nil :text "" :savedText "" :dirty false :savedAt nil
    :overview nil :special {} :loading true :error nil :logs []
    :collapsed #{} :activity "explorer" :panel-tab "overview"
-   :filter "" :layout initial-layout :palette false :palette-query "" :palette-index 0
+   :filter "" :layout initial-layout :mobile? false
+   :palette false :palette-query "" :palette-index 0
    :theme {:theme/mode :dark :theme/density :compact}
    :ui-mode "declarative"})
 
@@ -92,6 +103,41 @@
                  (str/includes? (str/lower-case (str (or (:id command) "") " " (:title command) " " (:category command)))
                                 query))
                commands))))
+
+(defn mobile-config [state]
+  (let [configured (get-in state [:workbench :devices :mobile] {})
+        drawer (merge (:drawer default-mobile) (:drawer configured))]
+    (merge default-mobile configured {:drawer drawer})))
+
+(defn hidden-containers [state]
+  (set (:hide-containers (mobile-config state))))
+
+(defn drawer-containers [state]
+  (set (get-in (mobile-config state) [:drawer :containers])))
+
+(defn right-drawer-containers [state]
+  (set (get-in (mobile-config state) [:drawer :right-containers])))
+
+(defn- abs-delta [x] (if (neg? x) (- x) x))
+
+(defn edge-swipe-start [x y mobile? overlay? edge width open?]
+  (when (and mobile? (not overlay?))
+    (let [near-left (<= x edge)
+          near-right (>= x (- width edge))]
+      (when (or open? near-left near-right)
+        {:x x :y y}))))
+
+(defn edge-swipe-end [gesture x y mobile? edge width left-open? right-open?]
+  (when (and gesture mobile?)
+    (let [dx (- x (:x gesture))
+          dy (- y (:y gesture))]
+      (when (and (>= (abs-delta dx) 48) (> (abs-delta dx) (abs-delta dy)))
+        (cond
+          (and left-open? (neg? dx)) :close-left
+          (and right-open? (pos? dx)) :close-right
+          (and (not left-open?) (not right-open?) (pos? dx) (<= (:x gesture) edge)) :open-left
+          (and (not left-open?) (not right-open?) (neg? dx) (>= (:x gesture) (- width edge))) :open-right
+          :else nil)))))
 
 (defn layout-style [layout]
   (str "--qs-wb-ilhs-w:" (:ilhs layout 280) "px;"

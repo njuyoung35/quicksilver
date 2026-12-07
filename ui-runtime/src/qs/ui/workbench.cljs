@@ -44,6 +44,29 @@
                              (js/JSON.stringify (clj->js (get-in @(:state app) [:layout]))))
     (catch :default _ nil)))
 
+(defn- mobile-layout? [state]
+  (let [breakpoint (or (:breakpoint (model/mobile-config state)) 768)
+        by-viewport (and (exists? js/matchMedia)
+                         (.-matches (js/matchMedia (str "(max-width: " breakpoint "px)"))))
+        ua (or (.-userAgent js/navigator) "")]
+    (boolean (or by-viewport (re-find #"Mobi|Android" ua)))))
+
+(defn- toggle-drawer! [app side]
+  (let [key (if (= side :right) :right-drawer :drawer)
+        other (if (= key :drawer) :right-drawer :drawer)
+        open? (not (get-in @(:state app) [:layout key]))]
+    (swap! (:state app) (fn [state]
+                          (-> state
+                              (assoc-in [:layout key] open?)
+                              (assoc-in [:layout other] false))))
+    (request-render! app)))
+
+(defn- close-drawers! [app]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc-in [:layout :drawer] false)
+                     (assoc-in [:layout :right-drawer] false)))))
+
 (defn- apply-theme! [app]
   (try
     (let [{:keys [css constraints]} (design/compile-design
@@ -74,8 +97,15 @@
     (case (:effect effect)
       "store/patch"
       (let [patch (:value effect)]
-        (swap! (:state app) #(-> (model/merge-patch % patch)
-                                 (assoc :loading false :error nil)))
+        (swap! (:state app)
+               (fn [state]
+                 (let [next (-> (model/merge-patch state patch)
+                                (assoc :loading false :error nil)
+                                (assoc :mobile? (mobile-layout? (model/merge-patch state patch))))]
+                   (cond-> next
+                     (or (contains? patch :space) (contains? patch :currentPath))
+                     (-> (assoc-in [:layout :drawer] false)
+                         (assoc-in [:layout :right-drawer] false))))))
         (when (:workbench patch)
           (swap! (:state app) update :panel-tab #(or % "overview"))))
 
@@ -101,12 +131,19 @@
 
       "view/toggle"
       (let [target (:target effect)]
-        (case target
-          "left" (update! app update-in [:layout :left?] not)
-          "right" (update! app update-in [:layout :right?] not)
-          "panel" (update! app update-in [:layout :panel?] not)
-          (log! app (str "unknown view target: " target)))
-        (persist-layout! app))
+        (if (:mobile? @(:state app))
+          (case target
+            "left" (toggle-drawer! app :left)
+            "right" (toggle-drawer! app :right)
+            "panel" (log! app "panel is hidden on mobile")
+            (log! app (str "unknown view target: " target)))
+          (do
+            (case target
+              "left" (update! app update-in [:layout :left?] not)
+              "right" (update! app update-in [:layout :right?] not)
+              "panel" (update! app update-in [:layout :panel?] not)
+              (log! app (str "unknown view target: " target)))
+            (persist-layout! app))))
 
       "theme/toggle"
       (let [mode (get-in @(:state app) [:theme :theme/mode])]
@@ -262,6 +299,45 @@
     (.addEventListener js/window "pointermove" move)
     (.addEventListener js/window "pointerup" up)))
 
+(defn- start-swipe! [app event]
+  (let [state @(:state app)
+        config (model/mobile-config state)
+        drawer (:drawer config)
+        edge (or (:edge-width drawer) 28)
+        width (.-innerWidth js/window)
+        open? (or (get-in state [:layout :drawer]) (get-in state [:layout :right-drawer]))]
+    (when (or (nil? (.-button event)) (zero? (.-button event)))
+      (reset! (:gesture app)
+              (model/edge-swipe-start (.-clientX event) (.-clientY event) (:mobile? state)
+                                      (:palette state) edge width open?)))))
+
+(defn- end-swipe! [app event]
+  (when-let [gesture @(:gesture app)]
+    (reset! (:gesture app) nil)
+    (let [state @(:state app)
+          config (model/mobile-config state)
+          edge (or (get-in config [:drawer :edge-width]) 28)
+          width (.-innerWidth js/window)
+          action (model/edge-swipe-end gesture (.-clientX event) (.-clientY event)
+                                       (:mobile? state) edge width
+                                       (get-in state [:layout :drawer])
+                                       (get-in state [:layout :right-drawer]))]
+      (case action
+        :open-left (swap! (:state app) #(-> % (assoc-in [:layout :drawer] true)
+                                             (assoc-in [:layout :right-drawer] false)))
+        :close-left (swap! (:state app) assoc-in [:layout :drawer] false)
+        :open-right (swap! (:state app) #(-> % (assoc-in [:layout :right-drawer] true)
+                                              (assoc-in [:layout :drawer] false)))
+        :close-right (swap! (:state app) assoc-in [:layout :right-drawer] false)
+        nil)
+      (request-render! app))))
+
+(defn- on-resize [app]
+  (let [mobile? (mobile-layout? @(:state app))]
+    (when (not= mobile? (:mobile? @(:state app)))
+      (swap! (:state app) assoc :mobile? mobile?)
+      (request-render! app))))
+
 (defn- event-value [event value]
   (case value
     :event/key (.-key event)
@@ -297,8 +373,13 @@
       :wb/toggle-left (do (update! app update-in [:layout :left?] not) (persist-layout! app))
       :wb/toggle-right (do (update! app update-in [:layout :right?] not) (persist-layout! app))
       :wb/toggle-panel (do (update! app update-in [:layout :panel?] not) (persist-layout! app))
-      :wb/set-activity (update! app assoc :activity (first args) :filter "")
+      :wb/set-activity (update! app (fn [state]
+                                      (cond-> (assoc state :activity (first args) :filter "")
+                                        (:mobile? state) (assoc-in [:layout :drawer] true)
+                                        (:mobile? state) (assoc-in [:layout :right-drawer] false))))
       :wb/set-panel-tab (update! app assoc :panel-tab (first args))
+      :wb/toggle-drawer (toggle-drawer! app (keyword (first args)))
+      :wb/close-drawers (close-drawers! app)
       :wb/palette-open (open-palette! app)
       :wb/palette-close (update! app assoc :palette false)
       :wb/palette-query (update! app assoc :palette-query (or (first args) "") :palette-index 0)
@@ -316,9 +397,12 @@
     (cond
       (and mod (= "s" (str/lower-case (.-key event)))) (do (.preventDefault event) (save! app))
       (and mod (contains? #{"?" "/"} (.-key event))) (do (.preventDefault event) (open-palette! app))
-      (= "Escape" (.-key event)) (when (:palette @(:state app))
-                                   (.preventDefault event)
-                                   (update! app assoc :palette false))
+      (= "Escape" (.-key event))
+      (cond
+        (:palette @(:state app)) (do (.preventDefault event) (update! app assoc :palette false))
+        (or (get-in @(:state app) [:layout :drawer])
+            (get-in @(:state app) [:layout :right-drawer])) (close-drawers! app)
+        :else nil)
       :else nil)))
 
 (defn- on-popstate [app]
@@ -340,13 +424,15 @@
   (let [root (.getElementById js/document "qs-root")
         style (.createElement js/document "style")
         state (atom (assoc model/initial-state
-                           :layout (merge model/initial-layout (read-layout))))
+                           :layout (merge model/initial-layout (read-layout))
+                           :mobile? false))
         app* (atom nil)
         scheduler (scheduler/create #(js/requestAnimationFrame %) #(js/cancelAnimationFrame %)
                                     #(render! @app*))
         app {:root root :style style :state state :scheduler scheduler
-             :listeners []}]
+             :listeners [] :gesture (atom nil)}]
     (when-not root (throw (ex-info "missing #qs-root" {})))
+    (swap! state assoc :mobile? (mobile-layout? @state))
     (.appendChild (.-head js/document) style)
     (reset! app* app)
     (reset! current app)
@@ -355,11 +441,23 @@
     (render! app)
     (bootstrap! app)
     (let [keydown (fn [event] (on-keydown app event))
-          popstate (fn [_] (on-popstate app))]
+          popstate (fn [_] (on-popstate app))
+          pointerdown (fn [event] (start-swipe! app event))
+          pointerup (fn [event] (end-swipe! app event))
+          pointercancel (fn [_] (reset! (:gesture app) nil))
+          resize (fn [_] (on-resize app))]
       (.addEventListener js/window "keydown" keydown true)
       (.addEventListener js/window "popstate" popstate)
+      (.addEventListener js/window "pointerdown" pointerdown true)
+      (.addEventListener js/window "pointerup" pointerup true)
+      (.addEventListener js/window "pointercancel" pointercancel true)
+      (.addEventListener js/window "resize" resize)
       (let [listeners [[js/window "keydown" keydown true]
-                       [js/window "popstate" popstate nil]]]
+                       [js/window "popstate" popstate nil]
+                       [js/window "pointerdown" pointerdown true]
+                       [js/window "pointerup" pointerup true]
+                       [js/window "pointercancel" pointercancel true]
+                       [js/window "resize" resize nil]]]
         (swap! app* assoc :listeners listeners)
         (reset! current (assoc app :listeners listeners))))
     app))

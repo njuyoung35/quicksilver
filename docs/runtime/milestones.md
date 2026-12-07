@@ -15,6 +15,7 @@ author: deepseek
 | **M2.2 UX Tree 셸** | 완료 | titlebar·activity·explorer·editor·inspector·panel·statusbar, activity 전환, 루트 topology |
 | **M2.3 Explorer·Editor·명령** | 완료 | 서버 tree, 페이지 열기, 텍스트 편집, 저장, dirty guard, history push/replace |
 | **M2.4 레이아웃·Palette** | 완료(기본형) | native resizer, 패널 탭, command palette, layout localStorage 복원 |
+| **M2.5 모바일** | 완료 | `devices.mobile` drawer, menu/close, edge swipe open/close, 모바일 titlebar |
 
 ## M2.4에서 의도적으로 미룬 것
 
@@ -32,6 +33,6 @@ author: deepseek
 
 ## 검증
 
-- `npm test`: 18 tests, 157 assertions.
-- `npm run test:browser`: 16 tests (9 lab lifecycle + 7 real-server workbench).
-- workbench 브라우저 테스트는 임시 QS 루트에서 실제 `boot.mjs` 서버를 띄워 space 전환·열기·저장·URL 복원·dirty guard·palette·layout reload를 확인한다.
+- `npm test`: 19 tests, 171 assertions.
+- `npm run test:browser`: 18 tests (9 lab lifecycle + 9 real-server workbench, including 2 mobile).
+- workbench 브라우저 테스트는 임시 QS 루트에서 실제 `boot.mjs` 서버를 띄워 space 전환·열기·저장·URL 복원·dirty guard·palette·layout reload·mobile drawer/swipe를 확인한다.

@@ -76,6 +76,7 @@ qsRuntimeLab.viewTree()
 - Collapsible의 실제 Zag 동작, 폐기·재장착, controlled/uncontrolled 상태 소유권. 나머지 시드 컴포넌트 타입은 설계 데이터이지 실행 가능 목록이 아니다.
 - 타입 있는 토큰 해석, 별칭·간격 파생과 색상쌍 검사, scoped 슬롯 레시피 CSS. 외부 테마·디자인 시스템의 코드는 가져오지 않는다.
 - 기존 QS API를 소비하는 데이터 워크벤치: space 전환, Explorer tree, 페이지 열기/편집/저장, dirty guard, URL history, native resizer, 패널 탭, command palette, layout 복원.
+- 모바일: `workbench.devices.mobile`을 소비하는 edge drawer와 swipe open/close. 상세는 [mobile](mobile.md).
 - 아직 없는 것: CodeMirror, 재귀 EditorGroupLayout, Zag Splitter/Tabs/Dialog/Combobox, context menu/keybinding, `file:*` form, Objects overlay, 원격 플러그인 로딩·SCI·Tauri.
 
-현재 마일스톤과 미룬 항목은 [milestones](milestones.md)에 정리했다. 다음으로 [아키텍처와 명명](architecture.md), [UX 하위 추상화](ux-components.md), [자동 테스트 및 사람 검토 항목](verification.md)을 참고한다.
+현재 마일스톤과 미룬 항목은 [milestones](milestones.md)에, 모바일 구성·swipe는 [mobile](mobile.md)에 정리했다. 다음으로 [아키텍처와 명명](architecture.md), [UX 하위 추상화](ux-components.md), [자동 테스트 및 사람 검토 항목](verification.md)을 참고한다.

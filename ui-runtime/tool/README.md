@@ -20,6 +20,7 @@ npm run test:browser       # optimized static build, then Chromium integration t
 - Disposing and recreating the same logical ID rejects older work. Repeated mount/unmount returns live/retiring counts and global DOM listeners to baseline; rerenders do not duplicate the trigger listener.
 - Light and dark token values are scoped to the lab. This checks CSS token application, not visual approval or physical-device input.
 - The workbench tests boot a disposable QS server: spaces, switch-space, explorer, page open, save, URL reload, dirty guard, palette and layout restore are checked against real API/effects.
+- Mobile tests use a 390×844 viewport: menu/close, left and right edge swipes, and drawer content are checked.
 - CodeMirror isolation, recursive editor groups and Zag Splitter/Tabs/Dialog/Combobox remain deferred. There are no legacy parity tests.
 
 ## Workspace-local tools for this Debian 12 x64 host

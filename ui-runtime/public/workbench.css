@@ -328,3 +328,82 @@
   .qs-wb-rhs { display: none; }
   .qs-wb-ilhs { width: 220px !important; }
 }
+
+/* Mobile: the same data-driven regions become edge drawers. */
+.qs-wb-mobile-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.qs-wb.is-mobile .qs-wb-toolbar { display: none; }
+.qs-wb.is-mobile .qs-wb-titlebar { gap: 4px; padding-inline: 6px; }
+.qs-wb.is-mobile .qs-wb-page-name { min-width: 0; overflow: hidden; }
+.qs-wb.is-mobile .qs-wb-space-select { max-width: 96px; }
+.qs-wb.is-mobile .qs-wb-body {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  overscroll-behavior: none;
+}
+.qs-wb.is-mobile .qs-wb-main { width: 100%; }
+.qs-wb.is-mobile .qs-wb-resizer { display: none; }
+.qs-wb.is-mobile .qs-wb-panel { display: none; }
+.qs-wb-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  display: flex;
+  width: var(--qs-wb-drawer-w, 100%);
+  min-width: 0;
+  background: var(--qs-color-bg, #151c29);
+  border-right: 1px solid var(--qs-color-border, #47576c);
+  box-shadow: 18px 0 40px rgb(0 0 0 / .28);
+  padding-left: env(safe-area-inset-left);
+  transform: translateX(-102%);
+  transition: transform .22s cubic-bezier(.2, .8, .2, 1);
+}
+.qs-wb-drawer.is-open { transform: translateX(0); }
+.qs-wb-drawer.right {
+  left: auto;
+  right: 0;
+  border-right: 0;
+  border-left: 1px solid var(--qs-color-border, #47576c);
+  box-shadow: -18px 0 40px rgb(0 0 0 / .28);
+  padding-left: 0;
+  padding-right: env(safe-area-inset-right);
+  transform: translateX(102%);
+}
+.qs-wb-drawer.right.is-open { transform: translateX(0); }
+.qs-wb-drawer .qs-wb-activity { flex: 0 0 44px; width: 44px; }
+.qs-wb-drawer .qs-wb-ilhs { flex: 1 1 auto; width: auto; min-width: 0; border-right: 0; }
+.qs-wb-drawer .qs-wb-rhs { display: flex; flex: 1 1 auto; width: auto; min-width: 0; border-left: 0; }
+.qs-wb-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  background: rgb(0 0 0 / .38);
+}
+.qs-wb-mobile-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 50;
+  width: 28px;
+  pointer-events: none;
+}
+.qs-wb-mobile-edge.left { left: 0; }
+.qs-wb-mobile-edge.right { right: 0; }
+
+.qs-wb-drawer-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--qs-radius-control, 6px);
+  background: var(--qs-color-bg-raised, #202b3b);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.qs-wb-drawer-close:hover { background: var(--qs-color-hover, #25384d); }

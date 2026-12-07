@@ -45,3 +45,23 @@
 (deftest layout-style-is-data
   (is (= "--qs-wb-ilhs-w:280px;--qs-wb-bhs-h:220px"
          (model/layout-style {:ilhs 280 :bhs 220}))))
+
+(deftest mobile-config-and-swipe-policy
+  (let [state (assoc model/initial-state :workbench
+                     {:devices {:mobile {:breakpoint 600
+                                         :hide-containers ["lhs"]
+                                         :drawer {:width "88%"}}}})]
+    (is (= 600 (:breakpoint (model/mobile-config state))))
+    (is (= #{"lhs"} (model/hidden-containers state)))
+    (is (= "88%" (get-in (model/mobile-config state) [:drawer :width])))
+    (is (= #{"lhs" "ilhs"} (model/drawer-containers state)))
+    (is (= #{"rhs"} (model/right-drawer-containers state))))
+  (is (= #{"lhs" "ilhs" "bhs" "rhs"} (model/hidden-containers model/initial-state)))
+  (is (= {:x 5 :y 10} (model/edge-swipe-start 5 10 true false 28 390 false)))
+  (is (nil? (model/edge-swipe-start 100 10 true false 28 390 false)))
+  (is (some? (model/edge-swipe-start 100 10 true false 28 390 true)))
+  (is (nil? (model/edge-swipe-start 5 10 false false 28 390 false)))
+  (is (= :open-left (model/edge-swipe-end {:x 5 :y 10} 100 12 true 28 390 false false)))
+  (is (= :open-right (model/edge-swipe-end {:x 385 :y 10} 290 12 true 28 390 false false)))
+  (is (= :close-left (model/edge-swipe-end {:x 250 :y 10} 100 12 true 28 390 true false)))
+  (is (nil? (model/edge-swipe-end {:x 250 :y 10} 100 200 true 28 390 true false))))

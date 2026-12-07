@@ -66,6 +66,11 @@
         tool-items (toolbar state :titlebar)]
     [:header {:class "qs-wb-titlebar"}
      [:span {:class "qs-wb-brand" :title "Quicksilver"} "qs"]
+     (when (:mobile? state)
+       [:div {:class "qs-wb-mobile-actions"}
+        (action-button "M" "Toggle sidebar" [:wb/toggle-drawer :left])
+        (action-button "R" "Toggle inspector" [:wb/toggle-drawer :right])
+        (action-button "S" "Save page" [:wb/save] (nil? (:currentPath state)))])
      (when (seq title-items)
        (into [:div {:class "qs-wb-title-items"}]
              (map #(render-titlebar-item state %)) title-items))
@@ -73,18 +78,19 @@
        [:div {:class "qs-wb-page-name"}
         [:span {:class "qs-wb-space-name"} (or (:space state) "—")]
         (:currentPath state)])
-     (if (seq tool-items)
-       (into [:div {:class "qs-wb-toolbar"}]
-             (map #(render-toolbar-item state %)) tool-items)
-       [:div {:class "qs-wb-toolbar"}
-        (action-button "L" "Toggle left sidebar" [:wb/toggle-left])
-        (action-button "R" "Toggle right sidebar" [:wb/toggle-right])
-        (action-button "P" "Toggle panel" [:wb/toggle-panel])
-        [:button {:type "button" :class "qs-wb-icon-button" :title "Save page"
-                  :aria-label "Save page"
-                  :disabled (nil? (:currentPath state))
-                  :on {:click [:wb/save]}}
-         "Save"]])]))
+     (when-not (:mobile? state)
+       (if (seq tool-items)
+         (into [:div {:class "qs-wb-toolbar"}]
+               (map #(render-toolbar-item state %)) tool-items)
+         [:div {:class "qs-wb-toolbar"}
+          (action-button "L" "Toggle left sidebar" [:wb/toggle-left])
+          (action-button "R" "Toggle right sidebar" [:wb/toggle-right])
+          (action-button "P" "Toggle panel" [:wb/toggle-panel])
+          [:button {:type "button" :class "qs-wb-icon-button" :title "Save page"
+                    :aria-label "Save page"
+                    :disabled (nil? (:currentPath state))
+                    :on {:click [:wb/save]}}
+           "Save"]]))]))
 
 (defn- render-activity [state]
   (let [active (:activity state)
@@ -273,27 +279,63 @@
          [:li {:class "qs-wb-empty"} "No commands"])]
       [:div {:class "qs-wb-palette-hint"} "↑↓ 이동 · Enter 실행 · Esc 닫기"]]]))
 
+(defn- render-drawer [state side open?]
+  (let [containers (if (= side "left")
+                     (model/drawer-containers state)
+                     (model/right-drawer-containers state))
+        width (get-in (model/mobile-config state) [:drawer :width] "100%")]
+    [:div {:class (str "qs-wb-drawer " side (when open? " is-open"))
+           :data-wb-drawer side
+           :aria-hidden (str (not open?))
+           :inert (not open?)
+           :style {:--qs-wb-drawer-w width}}
+     [:button {:type "button" :class "qs-wb-drawer-close" :title "Close drawer"
+               :aria-label "Close drawer"
+               :on {:click [:wb/close-drawers]}} "×"]
+     (when (contains? containers "lhs") (render-activity state))
+     (when (contains? containers "ilhs")
+       [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])
+     (when (contains? containers "rhs") (render-rhs state))]))
+
+(defn- render-mobile-body [state]
+  (let [left-open? (get-in state [:layout :drawer])
+        right-open? (get-in state [:layout :right-drawer])]
+    [:div {:class "qs-wb-body"}
+     [:main {:class "qs-wb-main"} (render-editor state)]
+     (when-not (or left-open? right-open?)
+       [:div {:class "qs-wb-mobile-edge left" :data-wb-edge "left"}])
+     (when-not (or left-open? right-open?)
+       [:div {:class "qs-wb-mobile-edge right" :data-wb-edge "right"}])
+     (render-drawer state "left" left-open?)
+     (render-drawer state "right" right-open?)
+     (when (or left-open? right-open?)
+       [:div {:class "qs-wb-backdrop" :on {:click [:wb/close-drawers]}}])]))
+
 (defn render-app [state]
-  [:div {:class "qs-wb" :style (model/layout-style (:layout state))
-         :data-qs-workbench true}
-   (render-titlebar state)
-   [:div {:class "qs-wb-body"}
-    (when (get-in state [:layout :left?]) (render-activity state))
-    (when (get-in state [:layout :left?])
-      [:aside {:class "qs-wb-ilhs" :style {:width (str (get-in state [:layout :ilhs]) "px")}}
-       (render-ilhs state)])
-    (when (get-in state [:layout :left?])
-      [:div {:class "qs-wb-resizer is-vertical" :data-wb-resizer "ilhs"
-             :on {:pointerdown [:wb/resize-start "ilhs"]}}])
-    [:main {:class "qs-wb-main"} (render-editor state)]
-    (when (get-in state [:layout :right?]) (render-rhs state))]
-   (when (get-in state [:layout :panel?])
-     [:div {:class "qs-wb-resizer is-horizontal" :data-wb-resizer "bhs"
-            :on {:pointerdown [:wb/resize-start "bhs"]}}])
-   (when (get-in state [:layout :panel?]) (render-panel state))
-   (render-statusbar state)
-   (when (:palette state) (render-palette state))
-   (when (:loading state) [:div {:class "qs-wb-loading" :aria-label "Loading"}])
-   (when-let [error (:error state)]
-     [:div {:class "qs-wb-error"} [:span error]
-      [:button {:type "button" :on {:click [:wb/dismiss-error]}} "dismiss"]])])
+  (let [mobile? (:mobile? state)]
+    [:div {:class (str "qs-wb" (when mobile? " is-mobile"))
+           :style (model/layout-style (:layout state))
+           :data-qs-workbench true}
+     (render-titlebar state)
+     (if mobile?
+       (render-mobile-body state)
+       [:div {:class "qs-wb-body"}
+        (when (get-in state [:layout :left?]) (render-activity state))
+        (when (get-in state [:layout :left?])
+          [:aside {:class "qs-wb-ilhs" :style {:width (str (get-in state [:layout :ilhs]) "px")}}
+           (render-ilhs state)])
+        (when (get-in state [:layout :left?])
+          [:div {:class "qs-wb-resizer is-vertical" :data-wb-resizer "ilhs"
+                 :on {:pointerdown [:wb/resize-start "ilhs"]}}])
+        [:main {:class "qs-wb-main"} (render-editor state)]
+        (when (get-in state [:layout :right?]) (render-rhs state))])
+     (when (and (not mobile?) (get-in state [:layout :panel?]))
+       [:div {:class "qs-wb-resizer is-horizontal" :data-wb-resizer "bhs"
+              :on {:pointerdown [:wb/resize-start "bhs"]}}])
+     (when (and (not mobile?) (get-in state [:layout :panel?])) (render-panel state))
+     (render-statusbar state)
+     (when (:palette state) (render-palette state))
+     (when (:loading state) [:div {:class "qs-wb-loading" :aria-label "Loading"}])
+     (when-let [error (:error state)]
+       [:div {:class "qs-wb-error"} [:span error]
+        [:button {:type "button" :on {:click [:wb/dismiss-error]}} "dismiss"]])]))

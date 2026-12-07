@@ -8,9 +8,9 @@ author: deepseek
 ```sh
 cd ui-runtime
 npm ci
-npm test                        # EDN/CLJS + 순수 모델 + 디자인/스케줄러 검증 (18 tests, 157 assertions)
+npm test                        # EDN/CLJS + 순수 모델 + 디자인/스케줄러 검증 (19 tests, 171 assertions)
 npm run install:browser         # Playwright headless Chromium 설치
-npm run test:browser            # 최적화된 CLJS release + lab/workbench 16 browser tests
+npm run test:browser            # 최적화된 CLJS release + lab/workbench 18 browser tests
 ```
 
 JDK 21과 Node 22 이상 기준이다. headless Chromium의 OS 라이브러리가 없는 환경은 [도구 안내](../../ui-runtime/tool/README.md)를 참고한다. 아래 자동 테스트는 임시 loopback 서버만 사용하며, 기존 QS 데이터 디렉터리를 읽거나 쓰지 않는다.
@@ -26,11 +26,12 @@ JDK 21과 Node 22 이상 기준이다. headless Chromium의 OS 라이브러리�
 | 디자인 | 네 가지 테마/밀도 조합, 단위와 별칭·파생, 누락/순환/오타, CSS 속성 보호와 조건, 지정된 색상쌍 대비 계산. WCAG 전체 검증은 아님 |
 | Workbench 데이터 | 실제 `boot.mjs` 서버에서 space 목록→switch-space→Explorer tree→페이지 열기→저장까지. URL reload와 dirty guard 취소 |
 | Workbench layout/palette | 패널 토글, native resizer, palette 실행, localStorage를 통한 reload 복원 |
+| Mobile | `devices.mobile` 병합, 왼쪽/오른쪽 drawer, menu/close, edge swipe open/close, 48px threshold·수평 우선 |
 | 후속 | CodeMirror 격리, 재귀 EditorGroupLayout, Zag Splitter/Tabs/Dialog/Combobox, context menu/keybinding은 다음 단계. 시드 검증을 실제 동작의 증거로 보지 않음 |
 
 ## 사람이 확인할 것
 
-1. `just dev`로 데이터 워크벤치를 열어 space 전환, Explorer, 페이지 열기/편집/저장, dirty guard가 기대대로인지 확인한다.
+1. `just dev`로 데이터 워크벤치를 열어 space 전환, Explorer, 페이지 열기/편집/저장, dirty guard가 기대대로인지 확인한다. 좁은 viewport에서는 왼쪽/오른쪽 가장자리 swipe와 drawer 닫힘을 확인한다.
 2. `?surface=lab`에서 두 Disclosure와 Inspector의 관계, EDN 제어, 짧은 닫힘 전이 동안 `open`과 `visible`의 차이를 확인한다.
 3. light/dark 및 compact/comfortable 화면에서 포커스 표시, 간격, 본문 가독성, 단계별 컴포넌트 추상화가 제품에 맞는지 검토한다. 디자인 값은 임시다.
 4. 다음 구현 범위를 결정한다: CodeMirror/EditorGroupLayout, Zag Splitter/Tabs/Dialog/Combobox, context menu/keybinding 중 무엇을 먼저 올릴지.

@@ -70,7 +70,7 @@ const test = base.extend({
     const response = await page.goto(runtimeServer.url, { waitUntil: 'networkidle' });
     expect(response?.ok(), 'runtime index loads').toBe(true);
     await page.waitForSelector('.qs-wb-space-select');
-    await expect(page.locator('[data-wb-kind="page"]').first()).toBeVisible();
+    await expect(page.locator('[data-wb-kind="page"]').first()).toBeAttached();
     await use({ page, server: runtimeServer });
     expect(errors, 'uncaught runtime errors').toEqual([]);
   },
@@ -157,4 +157,40 @@ test('resizer changes and persists the explorer width', async ({ workbench }) =>
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('.qs-wb-space-select')).toHaveValue('notes');
   await expect.poll(width).toBeGreaterThan(before + 40);
+});
+
+test.describe('mobile', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  const swipe = async (page, fromX, toX, y = 420) => {
+    await page.mouse.move(fromX, y);
+    await page.mouse.down();
+    await page.mouse.move(toX, y, { steps: 8 });
+    await page.mouse.up();
+  };
+
+  test('menu and close button operate the mobile drawer', async ({ workbench }) => {
+    const { page } = workbench;
+    await expect(page.locator('.qs-wb.is-mobile')).toHaveCount(1);
+    const drawer = page.locator('[data-wb-drawer="left"]');
+    await expect(drawer).not.toHaveClass(/is-open/);
+    await page.locator('.qs-wb-mobile-actions button[title="Toggle sidebar"]').click();
+    await expect(drawer).toHaveClass(/is-open/);
+    await expect(page.locator('[data-wb-kind="page"]').first()).toBeVisible();
+    await page.locator('[data-wb-drawer="left"] .qs-wb-drawer-close').click();
+    await expect(drawer).not.toHaveClass(/is-open/);
+  });
+
+  test('edge swipes open and close left and right drawers', async ({ workbench }) => {
+    const { page } = workbench;
+    await swipe(page, 5, 260);
+    await expect(page.locator('[data-wb-drawer="left"]')).toHaveClass(/is-open/);
+    await swipe(page, 250, 40);
+    await expect(page.locator('[data-wb-drawer="left"]')).not.toHaveClass(/is-open/);
+    await swipe(page, 385, 120);
+    await expect(page.locator('[data-wb-drawer="right"]')).toHaveClass(/is-open/);
+    await expect(page.locator('[data-wb-drawer="right"]')).toContainText('Inspector');
+    await page.locator('[data-wb-drawer="right"] .qs-wb-drawer-close').click();
+    await expect(page.locator('[data-wb-drawer="right"]')).not.toHaveClass(/is-open/);
+  });
 });
