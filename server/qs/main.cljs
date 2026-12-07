@@ -194,6 +194,11 @@
       (or (static/serve (:client-dir cfg) "lab.css")
           (http/not-found)))]
 
+   ["GET" "/workbench.css"
+    (fn [_req _params]
+      (or (static/serve (:client-dir cfg) "workbench.css")
+          (http/not-found)))]
+
    ["GET" "/js/*path"
     (fn [_req {:keys [path]}]
       (or (static/serve (:client-dir cfg) (str "js/" path))

@@ -23,7 +23,7 @@ export const test = base.extend({
     await page.addInitScript(() => window.addEventListener('error', (event) => {
       if (event.error) window.qsLabBootError = String(event.error);
     }));
-    const response = await page.goto(labServer);
+    const response = await page.goto(`${labServer}/?surface=lab`);
     expect(response?.ok(), 'the static lab index loads').toBe(true);
     await page.waitForFunction(() => typeof window.qsRuntimeLab?.inspect === 'function' || window.qsLabBootError);
     expect(await page.evaluate(() => window.qsLabBootError ?? null), 'lab startup').toBeNull();

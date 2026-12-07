@@ -1,0 +1,160 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test as base } from '@playwright/test';
+import { start } from '../../../boot.mjs';
+
+const REPO = fileURLToPath(new URL('../../../', import.meta.url));
+
+async function startRuntimeServer() {
+  const root = await mkdtemp(join(tmpdir(), 'qs-runtime-e2e-'));
+  await mkdir(join(root, 'spaces/notes'), { recursive: true });
+  await mkdir(join(root, 'spaces/archive'), { recursive: true });
+  await writeFile(join(root, 'spaces/notes/index.md'), '# Notes index\n\nWelcome.\n');
+  await writeFile(join(root, 'spaces/notes/hello.md'), '# Notes hello\n\nHello from a page.\n');
+  await writeFile(join(root, 'spaces/notes/save.md'), '# Save me\n\ninitial\n');
+  await writeFile(join(root, 'spaces/archive/old.md'), '# Archive\n\nOld page.\n');
+  await writeFile(join(root, 'spaces.json'), JSON.stringify({
+    version: 1,
+    spaces: [
+      { name: 'notes', path: 'spaces/notes' },
+      { name: 'archive', path: 'spaces/archive' },
+    ],
+  }));
+
+  let handle;
+  let lastError;
+  for (let attempt = 0; attempt < 5 && !handle; attempt++) {
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    try {
+      handle = await start({
+        host: '127.0.0.1',
+        port,
+        root,
+        pluginsDir: join(REPO, 'plugins'),
+        clientDir: join(REPO, 'ui-runtime/public'),
+      });
+    } catch (error) {
+      lastError = error;
+      if (!/EADDRINUSE|address already in use/i.test(String(error))) throw error;
+    }
+  }
+  if (!handle) throw lastError ?? new Error('could not start runtime server');
+  return {
+    root,
+    url: `http://127.0.0.1:${handle.port}`,
+    close: async () => {
+      await handle.stop();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+const test = base.extend({
+  runtimeServer: [async ({}, use) => {
+    const server = await startRuntimeServer();
+    try {
+      await use(server);
+    } finally {
+      await server.close();
+    }
+  }, { scope: 'worker' }],
+
+  workbench: async ({ page, runtimeServer }, use) => {
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    const response = await page.goto(runtimeServer.url, { waitUntil: 'networkidle' });
+    expect(response?.ok(), 'runtime index loads').toBe(true);
+    await page.waitForSelector('.qs-wb-space-select');
+    await expect(page.locator('[data-wb-kind="page"]').first()).toBeVisible();
+    await use({ page, server: runtimeServer });
+    expect(errors, 'uncaught runtime errors').toEqual([]);
+  },
+});
+
+export { expect, test };
+
+test('loads the space, explorer tree and current page', async ({ workbench }) => {
+  const { page } = workbench;
+  await expect(page.locator('.qs-wb-space-select')).toHaveValue('notes');
+  await expect(page.locator('[data-wb-kind="page"][data-wb-path="index.md"]')).toBeVisible();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('index.md');
+  await page.locator('[data-wb-kind="page"][data-wb-path="hello.md"]').click();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('hello.md');
+  await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Notes hello/);
+  await expect(page.locator('.qs-wb-statusbar')).toContainText('UI-RUNTIME');
+});
+
+test('switches spaces through the existing navigation command', async ({ workbench }) => {
+  const { page } = workbench;
+  await page.locator('.qs-wb-space-select').selectOption('archive');
+  await expect(page.locator('.qs-wb-space-select')).toHaveValue('archive');
+  await expect(page.locator('[data-wb-kind="page"][data-wb-path="old.md"]')).toBeVisible();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('old.md');
+  await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Archive/);
+});
+
+test('edits and saves a page through editor/save', async ({ workbench }) => {
+  const { page, server } = workbench;
+  await page.locator('[data-wb-kind="page"][data-wb-path="save.md"]').click();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('save.md');
+  await page.locator('.qs-wb-textarea').fill('# Save me\n\nchanged by e2e\n');
+  await expect(page.locator('.qs-wb-status-dirty')).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('.qs-wb-statusbar')).toContainText('saved');
+  await expect.poll(() => readFile(join(server.root, 'spaces/notes/save.md'), 'utf8'))
+    .toContain('changed by e2e');
+});
+
+test('palette toggles the panel and the layout survives reload', async ({ workbench }) => {
+  const { page } = workbench;
+  await expect(page.locator('.qs-wb-panel')).toHaveCount(1);
+  await page.keyboard.press('Control+/');
+  await expect(page.locator('.qs-wb-palette')).toBeVisible();
+  await page.locator('.qs-wb-palette-input').fill('panel');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.qs-wb-panel')).toHaveCount(0);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('.qs-wb-space-select')).toHaveValue('notes');
+  await expect(page.locator('.qs-wb-panel')).toHaveCount(0);
+});
+
+test('history and reload restore the open page', async ({ workbench }) => {
+  const { page } = workbench;
+  await page.locator('[data-wb-kind="page"][data-wb-path="hello.md"]').click();
+  await expect(page).toHaveURL(/\/s\/notes\/hello\.md$/);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('.qs-wb-space-select')).toHaveValue('notes');
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('hello.md');
+  await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Notes hello/);
+});
+
+test('cancelling the dirty guard keeps the current page', async ({ workbench }) => {
+  const { page } = workbench;
+  await page.locator('[data-wb-kind="page"][data-wb-path="save.md"]').click();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('save.md');
+  await page.locator('.qs-wb-textarea').fill('# Save me\n\nunsaved\n');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.locator('[data-wb-kind="page"][data-wb-path="index.md"]').click();
+  await expect(page.locator('.qs-wb-status-path')).toHaveText('save.md');
+  await expect(page.locator('.qs-wb-status-dirty')).toBeVisible();
+});
+
+test('resizer changes and persists the explorer width', async ({ workbench }) => {
+  const { page } = workbench;
+  const width = () => page.locator('.qs-wb-ilhs').evaluate((element) => element.getBoundingClientRect().width);
+  const before = await width();
+  const box = await page.locator('[data-wb-resizer="ilhs"]').boundingBox();
+  await page.mouse.move(box.x + 2, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 80, box.y + 40, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBeGreaterThan(before + 40);
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('.qs-wb-space-select')).toHaveValue('notes');
+  await expect.poll(width).toBeGreaterThan(before + 40);
+});

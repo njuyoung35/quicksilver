@@ -10,6 +10,7 @@
             [qs.ui.seed :as seed]
             [qs.ui.semantic :as semantic]
             [qs.ui.view :as view]
+            [qs.ui.workbench :as workbench]
             [qs.ui.zag :as zag]))
 
 (defonce ^:private current (atom nil))
@@ -160,7 +161,7 @@
   (zag/dispose-all! bridge)
   (.remove style))
 
-(defn ^:dev/after-load init! []
+(defn init-lab! []
   (when-let [previous @current] (stop! previous))
   (let [root (.getElementById js/document "qs-root")
         style (.createElement js/document "style")
@@ -185,3 +186,15 @@
                      (get-in definitions [:policies id]) (get-in definitions [:desired id] {})))
     (expose-lab!)
     (request-render! app)))
+
+(defn- surface []
+  (or (.get (js/URLSearchParams. (.-search js/location)) "surface") "workbench"))
+
+(defn ^:dev/after-load init! []
+  (if (= "lab" (surface))
+    (init-lab!)
+    (do
+      (when-let [previous @current]
+        (stop! previous)
+        (reset! current nil))
+      (workbench/init!))))

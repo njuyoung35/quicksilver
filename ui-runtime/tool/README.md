@@ -9,7 +9,7 @@ npm run install:browser    # install Playwright's headless Chromium
 npm run test:browser       # optimized static build, then Chromium integration tests
 ```
 
-`npm run dev` (`just dev`) runs the Shadow browser watcher and serves the lab at `http://127.0.0.1:8765`. To look at an optimized release, run `npm run build`, then `npm run preview` (`just preview`); use `npm run preview -- 8766` for a different loopback port. Dev and preview are foreground commands; stop them with Ctrl-C. The release is static: serve the `public` directory, which includes generated `public/js/main.js`. It does not use the legacy UI, Quicksilver server, or DSH.
+`npm run dev` (`just dev`) runs the Shadow browser watcher at `http://127.0.0.1:8765`. That static server has no `/api/*`, so use `http://127.0.0.1:8765/?surface=lab` for the P1 lab; the data workbench is served by the root QS server (`just dev` on 18081). To look at an optimized release, run `npm run build`, then `npm run preview` (`just preview`); use `npm run preview -- 8766` for a different loopback port, and append `?surface=lab` for the lab. Dev and preview are foreground commands; stop them with Ctrl-C. The release is static: serve the `public` directory, which includes generated `public/js/main.js`. That static preview does not use the legacy UI or DSH; the data workbench's API calls need the root QS server.
 
 `npm run test:browser:built` runs the tests against a release already built in `public`; do not run the watcher during release build or verification because the browser targets share their output directory. Playwright starts disposable loopback servers on OS-assigned ports and closes them when each worker finishes. The standalone pull-request workflow uses Node 22/JDK 21 and only triggers for changes to `ui-runtime` or the workflow itself.
 
@@ -19,7 +19,8 @@ npm run test:browser       # optimized static build, then Chromium integration t
 - Dynamic props apply to the existing generation; controlled state converges from both the application and input. Nested disclosures have distinct ARIA targets and independent state.
 - Disposing and recreating the same logical ID rejects older work. Repeated mount/unmount returns live/retiring counts and global DOM listeners to baseline; rerenders do not duplicate the trigger listener.
 - Light and dark token values are scoped to the lab. This checks CSS token application, not visual approval or physical-device input.
-- Layout persistence/restore and CodeMirror isolation are deferred to the workbench/editor phases. There are no legacy parity tests.
+- The workbench tests boot a disposable QS server: spaces, switch-space, explorer, page open, save, URL reload, dirty guard, palette and layout restore are checked against real API/effects.
+- CodeMirror isolation, recursive editor groups and Zag Splitter/Tabs/Dialog/Combobox remain deferred. There are no legacy parity tests.
 
 ## Workspace-local tools for this Debian 12 x64 host
 

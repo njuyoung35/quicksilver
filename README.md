@@ -3,9 +3,9 @@ author: deepseek
 ---
 # quicksilver
 
-> **Declarative UI Runtime branch.** The greenfield Zag + Replicant lab lives in
-> `ui-runtime/`; start with the [new runtime guide](docs/runtime/index.md). It
-> does not import or replace the spaces server or the Lit client described below.
+> **Declarative UI Runtime branch.** The greenfield Zag + Replicant workbench
+> and P1 lab live in `ui-runtime/`; start with the [runtime guide](docs/runtime/index.md).
+> It does not import or replace the spaces server or the Lit client described below.
 
 A spaces server for notes, tasks, and editing — a DSH plugin with a
 ClojureScript core on Node (nbb/SCI, no JVM). Markdown directories are
@@ -25,8 +25,10 @@ just dev                 # builds the selected UI, then http://127.0.0.1:18081/
 ```
 
 Switch the hosted UI with `just use legacy` or `just use declarative`; `just ui`
-shows the active profile. The declarative profile is the review lab in
-`ui-runtime/` and does not yet read spaces. See [the runtime guide](docs/runtime/index.md).
+shows the active profile. The declarative profile is the data-connected
+workbench in `ui-runtime/` (spaces, explorer, text editor, save, palette); the
+P1 lab remains at `/?surface=lab`. See the [runtime guide](docs/runtime/index.md)
+and [milestones](docs/runtime/milestones.md).
 
 Then open `/spaces/docs`, or use `just spaces`, `just pages`, `just discovery`.
 

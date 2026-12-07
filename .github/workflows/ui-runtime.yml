@@ -31,7 +31,12 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: ui-runtime/shadow-cljs.edn
-      - run: npm ci
+      - name: Install QS host test dependencies
+        working-directory: .
+        run: npm ci
+      - name: Install runtime dependencies
+        working-directory: ui-runtime
+        run: npm ci
       - run: npm test
       - run: npm run install:browser -- --with-deps
       - run: npm run test:browser
