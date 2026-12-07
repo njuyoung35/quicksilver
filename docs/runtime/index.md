@@ -3,7 +3,7 @@ author: deepseek
 ---
 # 선언형 QS UI Runtime
 
-이 브랜치는 기존 워크벤치를 이식하는 대신 브라우저 런타임을 독립적으로 쌓는다. 새 진입점과 빌드는 `ui-runtime/`에 있으며, 기존 Lit 클라이언트·spaces 서버·PIM API·플러그인 로더를 import하지 않는다. 이전 구현은 QS의 의미와 확장 관행을 참조하기 위해 남겨둔다.
+`main`은 선언형 UI 런타임을 정식 표면으로 둔다. 새 진입점과 빌드는 `ui-runtime/`에 있으며, 기존 Lit 클라이언트·spaces 서버·PIM API·플러그인 로더를 import하지 않는다. 이전 워크벤치 스냅샷은 `legacy` 브랜치에 보존되어 있고, main에서도 `just use legacy`로 참조·비교할 수 있다.
 
 ## 출처
 

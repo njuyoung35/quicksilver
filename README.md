@@ -3,9 +3,11 @@ author: deepseek
 ---
 # quicksilver
 
-> **Declarative UI Runtime branch.** The greenfield Zag + Replicant workbench
-> and P1 lab live in `ui-runtime/`; start with the [runtime guide](docs/runtime/index.md).
-> It does not import or replace the spaces server or the Lit client described below.
+> **main is the declarative runtime.** The Zag + Replicant workbench and P1 lab
+> live in `ui-runtime/`; start with the [runtime guide](docs/runtime/index.md).
+> The pre-runtime spaces/workbench snapshot is preserved on the `legacy` branch.
+> The runtime still uses the spaces server and keeps the Lit client as the
+> switchable legacy profile.
 
 A spaces server for notes, tasks, and editing — a DSH plugin with a
 ClojureScript core on Node (nbb/SCI, no JVM). Markdown directories are
