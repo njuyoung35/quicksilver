@@ -21,8 +21,12 @@ directory and a static registry index.
 export PATH="$PWD/.tools:$PATH"
 just setup               # npm install (nbb, markdown-it, client stack) with a workspace-local cache
 just seed                # copy the sample space into dev/qs-root
-just dev                 # builds the client, then http://127.0.0.1:18081/
+just dev                 # builds the selected UI, then http://127.0.0.1:18081/
 ```
+
+Switch the hosted UI with `just use legacy` or `just use declarative`; `just ui`
+shows the active profile. The declarative profile is the review lab in
+`ui-runtime/` and does not yet read spaces. See [the runtime guide](docs/runtime/index.md).
 
 Then open `/spaces/docs`, or use `just spaces`, `just pages`, `just discovery`.
 

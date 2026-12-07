@@ -5,10 +5,13 @@
  */
 import { fileURLToPath } from 'node:url'
 import { start } from './boot.mjs'
+import { clientDirFor, isReady, readMode } from './ui-mode.mjs'
 
 const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
 
 const port = Number(process.env.QS_PORT ?? 18082)
+const uiMode = readMode()
+const clientDir = process.env.QS_CLIENT ?? clientDirFor(uiMode)
 const config = {
   host: process.env.QS_HOST ?? '0.0.0.0',
   port,
@@ -16,16 +19,21 @@ const config = {
   pluginsDir: process.env.QS_PLUGINS ?? `${REPO_DIR}plugins`,
   registryFile: process.env.QS_REGISTRY ?? `${REPO_DIR}registry/index.json`,
   spacesFile: process.env.QS_SPACES ?? `${REPO_DIR}spaces.edn`,
-  clientDir: process.env.QS_CLIENT ?? `${REPO_DIR}client/dist`,
+  clientDir,
+  uiMode,
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error(`qs: invalid QS_PORT: ${process.env.QS_PORT}`)
   process.exit(1)
 }
+if (!process.env.QS_CLIENT && !isReady(uiMode)) {
+  console.error(`qs: ${uiMode} client is not built; run: node ui-mode.mjs build`)
+  process.exit(1)
+}
 
 const handle = await start(config)
-console.log(`qs dev server listening on http://${config.host}:${handle.port}/ (root ${config.root})`)
+console.log(`qs dev server listening on http://${config.host}:${handle.port}/ (ui ${uiMode}, root ${config.root})`)
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

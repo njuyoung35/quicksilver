@@ -17,3 +17,6 @@ client/src/generated/
 
 # local API fixture root
 dev/api-test/
+
+# selected UI hosting profile (just use ...)
+.qs-ui-mode

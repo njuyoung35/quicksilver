@@ -21,7 +21,22 @@ npm ci
 npm run dev
 ```
 
-개발 페이지는 <http://127.0.0.1:8765/>이다. 이미 빌드한 release를 보려면 `npm run build` 후 `npm run preview`를 사용한다. 새 브라우저 런타임의 `just dev`는 **`ui-runtime/` 안에서만** 실행한다. 루트의 기존 개발 명령은 별개다.
+개발 페이지는 <http://127.0.0.1:8765/>이다. 이미 빌드한 release를 보려면 `npm run build` 후 `npm run preview`를 사용한다. `ui-runtime/` 안에서 실행하는 이 명령은 루트 QS 서버와 별개다.
+
+## 호스팅 전환
+
+루트에서는 기존 Lit 셸과 선언형 런타임 중 **하나를 골라 같은 서버가 서빙**한다. 전환은 페이지 토글이 아니라 로컬 프로파일 파일(`.qs-ui-mode`, gitignored)을 바꾸는 방식이다.
+
+```sh
+just ui                    # 현재 모드와 빌드 준비 상태
+just use legacy            # 기존 Lit 워크벤치
+just use declarative       # Zag + Replicant 런타임
+just dev                   # 선택한 모드를 빌드한 뒤 같은 서버로 실행
+```
+
+`just dev`는 선택한 빌드만 만든다. 이미 실행 중인 서버에는 반영되지 않으므로 재시작한다. DSH 행도 시작할 때 같은 파일을 읽으므로 행을 재시작하면 적용된다. `QS_UI_MODE=legacy|declarative` 환경 변수가 파일보다 우선한다.
+
+현재 `declarative`는 내장 EDN 데모를 보여주는 검토용 런타임이며, 아직 space/명령 API에 연결되지 않았다. 따라서 기본값은 `legacy`다. 전환 뒤 `/`는 선택한 셸을 반환하고, 레거시 자산 네임스페이스(`/assets/*`)와 선언형 자산(`/lab.css`, `/js/*`)은 서로 섞이지 않는다.
 
 화면에는 uncontrolled Workspace Disclosure와 controlled Disclosure가 있다. light/dark 및 compact/comfortable을 전환해 같은 레시피가 다른 입력에 반응하는지 볼 수 있다. 오른쪽 Inspector는 기계의 실제 JS 객체가 아닌 EDN `:desired`와 `:observed`를 표시한다. `Hide location`은 토폴로지나 인스턴스를 폐기하지 않고 표시만 숨긴다.
 

@@ -186,6 +186,19 @@
       (or (static/serve (:client-dir cfg) path)
           (http/not-found)))]
 
+   ;; The declarative runtime build uses root-level `lab.css` and `js/`
+   ;; instead of the legacy `/assets/*` bundle. In legacy mode these are
+   ;; simply missing files and return 404.
+   ["GET" "/lab.css"
+    (fn [_req _params]
+      (or (static/serve (:client-dir cfg) "lab.css")
+          (http/not-found)))]
+
+   ["GET" "/js/*path"
+    (fn [_req {:keys [path]}]
+      (or (static/serve (:client-dir cfg) (str "js/" path))
+          (http/not-found)))]
+
    ["GET" "/favicon.ico"
     (fn [_req _params]
       {:status 204 :headers {} :body ""})]

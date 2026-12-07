@@ -17,17 +17,33 @@ bootstrap:
 setup:
     cd "{{repo}}" && npm_config_cache="{{repo}}/.cache/npm" npm install --no-fund --no-audit
 
-# Build the workbench client bundle (esbuild + Tailwind/daisyUI).
+# Build the legacy workbench client bundle (esbuild + Tailwind/daisyUI).
 client:
     cd "{{repo}}" && node client/build.mjs
 
-# Headless smoke test for the built workbench client.
+# Show the active UI hosting mode and whether its build is present.
+ui:
+    @cd "{{repo}}" && node ui-mode.mjs status
+
+# Switch UI hosting. Usage: just use legacy | just use declarative.
+use mode:
+    @cd "{{repo}}" && node ui-mode.mjs set {{mode}}
+
+# Build the selected UI hosting target (legacy or declarative).
+ui-build:
+    @cd "{{repo}}" && node ui-mode.mjs build
+
+# Test the declarative runtime in its own toolchain.
+ui-test:
+    cd "{{repo}}/ui-runtime" && npm test
+
+# Headless smoke test for the legacy workbench client.
 smoke: client
     cd "{{repo}}" && node client/smoke.mjs
     cd "{{repo}}" && node server/smoke.mjs
 
-# Run the qs server; rebuilds the workbench client first.
-dev port="18081": client
+# Run the qs server with the selected UI hosting target.
+dev port="18081": ui-build
     cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node dev.mjs
 
 # Copy the sample space into the dev root.
@@ -41,6 +57,7 @@ check:
     cd "{{repo}}" && node --check boot.mjs
     cd "{{repo}}" && node --check render.mjs
     cd "{{repo}}" && node --check dev.mjs
+    cd "{{repo}}" && node --check ui-mode.mjs
     cd "{{repo}}" && node --check bin/qs.mjs
     cd "{{repo}}" && node --check bin/qd.mjs
     cd "{{repo}}" && node --check cli/main.mjs

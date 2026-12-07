@@ -23,9 +23,13 @@ just dev                    # http://127.0.0.1:18081/
 | 명령 | 설명 |
 | --- | --- |
 | `just setup` | 의존성 설치 |
-| `just client` | 워크벤치 클라이언트 빌드 (`client/dist`) |
-| `just smoke` | 클라이언트 헤드리스 스모크 테스트 (happy-dom) |
-| `just dev [port]` | 개발 서버 (기본 18081, 클라이언트 먼저 빌드) |
+| `just client` | 레거시 워크벤치 클라이언트 빌드 (`client/dist`) |
+| `just ui` | 현재 UI 호스팅 모드와 빌드 준비 상태 |
+| `just use <legacy\|declarative>` | UI 호스팅 프로파일 전환 (`.qs-ui-mode`) |
+| `just ui-build` | 선택한 UI 호스팅 대상만 빌드 |
+| `just ui-test` | 선언형 런타임 자체 테스트 |
+| `just smoke` | 레거시 클라이언트 헤드리스 스모크 테스트 (happy-dom) |
+| `just dev [port]` | 개발 서버 (기본 18081, 선택한 UI를 먼저 빌드) |
 | `just seed` | 샘플 space(`notes`) 내용 복사 |
 | `just check` | 엔트리 JS 구문 검사 |
 | `just discovery [port]` | `/api/discovery` 조회 |
@@ -37,6 +41,7 @@ just dev                    # http://127.0.0.1:18081/
 - 개발/호스팅: `0.0.0.0:18081`. DSH 행도 같은 값을 쓴다.
 - `QS_ROOT` 기본값은 `/var/lib/qs`. 개발은 `dev/qs-root`(gitignore)를 쓴다.
 - `QS_PORT`, `QS_HOST`, `QS_ROOT`, `QS_PLUGINS`, `QS_REGISTRY`, `QS_SPACES`로 덮어쓸 수 있다.
+- `QS_UI_MODE=legacy|declarative`는 `.qs-ui-mode`보다 우선한다. `just use`는 실행 중인 서버를 바꾸지 않으므로 재시작해야 한다.
 
 ## Space 매니페스트
 

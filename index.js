@@ -8,6 +8,7 @@
 import { fileURLToPath } from 'node:url'
 import { isIP } from 'node:net'
 import { start, stop } from './boot.mjs'
+import { clientDirFor, isReady, normalizeMode, readMode } from './ui-mode.mjs'
 
 /** The bundle directory, used to locate plugins/ and registry/. */
 const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
@@ -37,7 +38,21 @@ function readConfig(config) {
   if (typeof root !== 'string' || root.length === 0) {
     throw new Error('quicksilver: root는 비어 있지 않은 문자열이어야 합니다 / root must be a non-empty string')
   }
-  return { host, port, root }
+  const ui = input.ui ?? {}
+  if (typeof ui !== 'object' || Array.isArray(ui)) {
+    throw new Error('quicksilver: ui 설정은 객체여야 합니다 / ui config must be an object')
+  }
+  const uiMode = normalizeMode(ui.mode ?? readMode(), 'ui.mode')
+  const clientDir = ui.clientDir ?? clientDirFor(uiMode)
+  if (typeof clientDir !== 'string' || clientDir.length === 0) {
+    throw new Error('quicksilver: ui.clientDir는 비어 있지 않은 문자열이어야 합니다 / ui.clientDir must be a non-empty string')
+  }
+  // The legacy server keeps its build-hint fallback for a missing client/dist.
+  // Declarative hosting is explicit, so a missing runtime build fails fast.
+  if (uiMode === 'declarative' && !isReady(uiMode) && clientDir === clientDirFor(uiMode)) {
+    throw new Error(`quicksilver: declarative client is not built; run "just ui-build" or "node ui-mode.mjs build"`)
+  }
+  return { host, port, root, uiMode, clientDir }
 }
 
 /** Brackets IPv6 literals for display. */
@@ -60,7 +75,8 @@ export async function apply(ctx, config) {
       pluginsDir: `${REPO_DIR}plugins`,
       registryFile: `${REPO_DIR}registry/index.json`,
       spacesFile: `${REPO_DIR}spaces.edn`,
-      clientDir: `${REPO_DIR}client/dist`,
+      clientDir: settings.clientDir,
+      uiMode: settings.uiMode,
     })
   } catch (error) {
     if (error?.code === 'EADDRINUSE') {
@@ -70,6 +86,6 @@ export async function apply(ctx, config) {
     }
     throw error
   }
-  logger.info(`spaces server on http://${shownHost(settings.host)}:${handle.port}/ (root ${settings.root})`)
+  logger.info(`spaces server on http://${shownHost(settings.host)}:${handle.port}/ (ui ${settings.uiMode}, root ${settings.root})`)
   ctx.effect(() => () => stop(), 'quicksilver spaces server')
 }
