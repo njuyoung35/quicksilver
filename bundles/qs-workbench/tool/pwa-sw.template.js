@@ -6,9 +6,16 @@ const SHELL = [
   '/workbench.css',
   '/js/main.js',
   '/manifest.webmanifest',
-  '/assets/pwa/icon-192.png',
-  '/assets/pwa/icon-512.png',
-  '/assets/pwa/icon.svg',
+  '/assets/pwa/pwa-icon-192x192.png',
+  '/assets/pwa/pwa-icon-512x512.png',
+  '/assets/pwa/pwa-maskable-512x512.png',
+  '/assets/pwa/pwa-light-192x192.png',
+  '/assets/pwa/pwa-light-512x512.png',
+  '/assets/pwa/pwa-light-maskable-512x512.png',
+  '/assets/pwa/favicon.ico',
+  '/assets/pwa/favicon-light-16x16.png',
+  '/assets/pwa/favicon-light-32x32.png',
+  '/assets/pwa/apple-touch-icon-180x180.png',
 ]
 
 self.addEventListener('install', (event) => {

@@ -128,7 +128,7 @@ test('serves installable PWA metadata and registers the service worker', async (
   expect(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose.includes('maskable'))).toBe(true);
   expect((await page.request.get(`${runtimeServer.url}/sw.js`)).status()).toBe(200);
   expect(await page.locator('link[rel="manifest"]').getAttribute('href')).toBe('/manifest.webmanifest');
-  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#0f1117');
+  expect(await page.locator('meta[name="theme-color"]').first().getAttribute('content')).toBe('#0C101B');
   const registration = await page.evaluate(async () => {
     if (!('serviceWorker' in navigator)) return null;
     const ready = await navigator.serviceWorker.ready;
@@ -328,6 +328,32 @@ test.describe('mobile', () => {
     await expect(page.locator('.qs-wb-sheet-header h2')).toHaveText('Page actions');
     await expect(page.locator('.qs-wb-sheet-action', { hasText: 'Rename' })).toBeVisible();
     await page.locator('.qs-wb-sheet-close').click();
+  });
+
+  test.describe('touch input', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('real touch edge swipe opens and closes the left drawer', async ({ workbench }) => {
+      const { page } = workbench;
+      const client = await page.context().newCDPSession(page);
+      const touch = async (type, x, y) => client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1, radiusX: 2, radiusY: 2, force: 1 }],
+      });
+      const swipe = async (x1, y1, x2, y2) => {
+        await touch('touchStart', x1, y1);
+        for (let i = 1; i <= 8; i += 1) await touch('touchMove', x1 + ((x2 - x1) * i) / 8, y1 + ((y2 - y1) * i) / 8);
+        await touch('touchEnd', x2, y2);
+        await page.waitForTimeout(250);
+      };
+      const drawer = page.locator('[data-wb-drawer="left"]');
+      await swipe(100, 420, 300, 420);
+      await expect(drawer).not.toHaveClass(/is-open/);
+      await swipe(5, 420, 210, 420);
+      await expect(drawer).toHaveClass(/is-open/);
+      await swipe(250, 420, 60, 420);
+      await expect(drawer).not.toHaveClass(/is-open/);
+    });
   });
 
   test('edge swipes open and close left and right drawers', async ({ workbench }) => {

@@ -11,9 +11,16 @@ const shellFiles = [
   'workbench.css',
   'js/main.js',
   'manifest.webmanifest',
-  'pwa/icon-192.png',
-  'pwa/icon-512.png',
-  'pwa/icon.svg',
+  'pwa/pwa-icon-192x192.png',
+  'pwa/pwa-icon-512x512.png',
+  'pwa/pwa-maskable-512x512.png',
+  'pwa/pwa-light-192x192.png',
+  'pwa/pwa-light-512x512.png',
+  'pwa/pwa-light-maskable-512x512.png',
+  'pwa/favicon.ico',
+  'pwa/favicon-light-16x16.png',
+  'pwa/favicon-light-32x32.png',
+  'pwa/apple-touch-icon-180x180.png',
 ]
 
 const hash = createHash('sha256')

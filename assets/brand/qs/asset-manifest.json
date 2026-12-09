@@ -1,0 +1,363 @@
+{
+  "project": "QuickSilver (QS)",
+  "version": "1.0.0",
+  "palette": {
+    "background_dark": "#0C101B",
+    "background_light": "#F8FAFC",
+    "accent_clojure_emerald": "#10B981",
+    "accent_clojure_cyan": "#06B6D4",
+    "accent_clojure_violet": "#7C3AED"
+  },
+  "assets": [
+    {
+      "path": "01_master/qs-master-dark-1024.png",
+      "size": "1024x1024",
+      "category": "master",
+      "variant": "dark-fullbleed",
+      "usage": "Primary dark app icon master"
+    },
+    {
+      "path": "01_master/qs-master-light-monochrome-accent-1024.png",
+      "size": "1024x1024",
+      "category": "master",
+      "variant": "light-monochrome-accent",
+      "usage": "Selected #3 light-surface monochrome + Clojure emerald-blue accent"
+    },
+    {
+      "path": "01_master/qs-symbol-color-transparent-1024.png",
+      "size": "1024x1024",
+      "category": "master",
+      "variant": "symbol-color-transparent",
+      "usage": "Transparent-background full-color symbol"
+    },
+    {
+      "path": "01_master/qs-symbol-monochrome-dark-1024.png",
+      "size": "1024x1024",
+      "category": "master",
+      "variant": "monochrome-dark-template",
+      "usage": "Single-color dark template silhouette"
+    },
+    {
+      "path": "01_master/qs-symbol-monochrome-light-1024.png",
+      "size": "1024x1024",
+      "category": "master",
+      "variant": "monochrome-light-template",
+      "usage": "Single-color white template silhouette"
+    },
+    {
+      "path": "02_web_pwa/favicon-16x16.png",
+      "size": "16x16",
+      "category": "web_pwa",
+      "variant": "dark-optical",
+      "usage": "Browser favicon (16px)"
+    },
+    {
+      "path": "02_web_pwa/favicon-light-16x16.png",
+      "size": "16x16",
+      "category": "web_pwa",
+      "variant": "light-optical",
+      "usage": "Light-theme browser favicon (16px)"
+    },
+    {
+      "path": "02_web_pwa/favicon-32x32.png",
+      "size": "32x32",
+      "category": "web_pwa",
+      "variant": "dark-optical",
+      "usage": "Browser favicon (32px)"
+    },
+    {
+      "path": "02_web_pwa/favicon-light-32x32.png",
+      "size": "32x32",
+      "category": "web_pwa",
+      "variant": "light-optical",
+      "usage": "Light-theme browser favicon (32px)"
+    },
+    {
+      "path": "02_web_pwa/favicon-48x48.png",
+      "size": "48x48",
+      "category": "web_pwa",
+      "variant": "dark-optical",
+      "usage": "Browser favicon (48px)"
+    },
+    {
+      "path": "02_web_pwa/favicon-light-48x48.png",
+      "size": "48x48",
+      "category": "web_pwa",
+      "variant": "light-optical",
+      "usage": "Light-theme browser favicon (48px)"
+    },
+    {
+      "path": "02_web_pwa/favicon.ico",
+      "size": "16,32,48",
+      "category": "web_pwa",
+      "variant": "dark-ico",
+      "usage": "Multi-resolution favicon.ico"
+    },
+    {
+      "path": "02_web_pwa/apple-touch-icon-180x180.png",
+      "size": "180x180",
+      "category": "web_pwa",
+      "variant": "dark-fullbleed",
+      "usage": "iOS Safari Add-to-Home-Screen icon"
+    },
+    {
+      "path": "02_web_pwa/pwa-icon-192x192.png",
+      "size": "192x192",
+      "category": "web_pwa",
+      "variant": "dark-fullbleed",
+      "usage": "PWA standard 192px icon"
+    },
+    {
+      "path": "02_web_pwa/pwa-icon-512x512.png",
+      "size": "512x512",
+      "category": "web_pwa",
+      "variant": "dark-fullbleed",
+      "usage": "PWA standard 512px icon"
+    },
+    {
+      "path": "02_web_pwa/pwa-maskable-512x512.png",
+      "size": "512x512",
+      "category": "web_pwa",
+      "variant": "dark-maskable",
+      "usage": "PWA dark maskable icon (80% safe-zone padded)"
+    },
+    {
+      "path": "02_web_pwa/pwa-light-192x192.png",
+      "size": "192x192",
+      "category": "web_pwa",
+      "variant": "light-monochrome-accent",
+      "usage": "PWA light 192px icon"
+    },
+    {
+      "path": "02_web_pwa/pwa-light-512x512.png",
+      "size": "512x512",
+      "category": "web_pwa",
+      "variant": "light-monochrome-accent",
+      "usage": "PWA light 512px icon"
+    },
+    {
+      "path": "02_web_pwa/pwa-light-maskable-512x512.png",
+      "size": "512x512",
+      "category": "web_pwa",
+      "variant": "light-maskable",
+      "usage": "PWA light maskable icon (80% safe-zone padded)"
+    },
+    {
+      "path": "03_desktop/windows/quicksilver.ico",
+      "size": "16..256",
+      "category": "desktop",
+      "variant": "windows-ico",
+      "usage": "Windows multi-size .ico"
+    },
+    {
+      "path": "03_desktop/windows/quicksilver-light.ico",
+      "size": "16..256",
+      "category": "desktop",
+      "variant": "windows-light-ico",
+      "usage": "Windows light-variant .ico"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-16x16.png",
+      "size": "16x16",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (16px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-32x32.png",
+      "size": "32x32",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (32px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-64x64.png",
+      "size": "64x64",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (64px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-128x128.png",
+      "size": "128x128",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (128px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-256x256.png",
+      "size": "256x256",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (256px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-512x512.png",
+      "size": "512x512",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (512px)"
+    },
+    {
+      "path": "03_desktop/macos/quicksilver-macos-1024x1024.png",
+      "size": "1024x1024",
+      "category": "desktop",
+      "variant": "macos-squircle",
+      "usage": "macOS HIG squircle icon (1024px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/16x16/apps/quicksilver.png",
+      "size": "16x16",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (16px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/32x32/apps/quicksilver.png",
+      "size": "32x32",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (32px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/48x48/apps/quicksilver.png",
+      "size": "48x48",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (48px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/64x64/apps/quicksilver.png",
+      "size": "64x64",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (64px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/128x128/apps/quicksilver.png",
+      "size": "128x128",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (128px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/256x256/apps/quicksilver.png",
+      "size": "256x256",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (256px)"
+    },
+    {
+      "path": "03_desktop/linux/hicolor/512x512/apps/quicksilver.png",
+      "size": "512x512",
+      "category": "desktop",
+      "variant": "linux-hicolor",
+      "usage": "Linux XDG hicolor icon (512px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-dark-16x16.png",
+      "size": "16x16",
+      "category": "desktop",
+      "variant": "tray-dark",
+      "usage": "Light-panel monochrome tray icon (16px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-light-16x16.png",
+      "size": "16x16",
+      "category": "desktop",
+      "variant": "tray-light",
+      "usage": "Dark-panel monochrome tray icon (16px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-dark-24x24.png",
+      "size": "24x24",
+      "category": "desktop",
+      "variant": "tray-dark",
+      "usage": "Light-panel monochrome tray icon (24px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-light-24x24.png",
+      "size": "24x24",
+      "category": "desktop",
+      "variant": "tray-light",
+      "usage": "Dark-panel monochrome tray icon (24px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-dark-32x32.png",
+      "size": "32x32",
+      "category": "desktop",
+      "variant": "tray-dark",
+      "usage": "Light-panel monochrome tray icon (32px)"
+    },
+    {
+      "path": "03_desktop/tray/tray-monochrome-light-32x32.png",
+      "size": "32x32",
+      "category": "desktop",
+      "variant": "tray-light",
+      "usage": "Dark-panel monochrome tray icon (32px)"
+    },
+    {
+      "path": "04_mobile/ios/AppIcon-Dark-1024x1024.png",
+      "size": "1024x1024",
+      "category": "mobile",
+      "variant": "ios-dark",
+      "usage": "iOS App Store & Home Screen full-bleed dark icon"
+    },
+    {
+      "path": "04_mobile/ios/AppIcon-Light-1024x1024.png",
+      "size": "1024x1024",
+      "category": "mobile",
+      "variant": "ios-light",
+      "usage": "iOS light-surface monochrome-accent full-bleed icon"
+    },
+    {
+      "path": "04_mobile/android/ic_launcher_foreground.png",
+      "size": "432x432",
+      "category": "mobile",
+      "variant": "android-adaptive-fg",
+      "usage": "Android Adaptive Icon foreground layer (66/108dp safe zone)"
+    },
+    {
+      "path": "04_mobile/android/ic_launcher_background.png",
+      "size": "432x432",
+      "category": "mobile",
+      "variant": "android-adaptive-bg",
+      "usage": "Android Adaptive Icon background layer (#0C101B)"
+    },
+    {
+      "path": "04_mobile/android/ic_launcher_monochrome.png",
+      "size": "432x432",
+      "category": "mobile",
+      "variant": "android-material-you",
+      "usage": "Android 13+ Material You themed monochrome layer"
+    },
+    {
+      "path": "04_mobile/android/playstore-512x512.png",
+      "size": "512x512",
+      "category": "mobile",
+      "variant": "android-store",
+      "usage": "Google Play Store 512px icon"
+    },
+    {
+      "path": "05_dev_variant/qs-icon-dev-1024x1024.png",
+      "size": "1024x1024",
+      "category": "dev_variant",
+      "variant": "dev-badge",
+      "usage": "Dev/Nightly build icon (1024px)"
+    },
+    {
+      "path": "05_dev_variant/qs-icon-dev-512x512.png",
+      "size": "512x512",
+      "category": "dev_variant",
+      "variant": "dev-badge",
+      "usage": "Dev/Nightly build icon (512px)"
+    },
+    {
+      "path": "05_dev_variant/qs-icon-dev-192x192.png",
+      "size": "192x192",
+      "category": "dev_variant",
+      "variant": "dev-badge",
+      "usage": "Dev/Nightly build PWA icon (192px)"
+    }
+  ]
+}

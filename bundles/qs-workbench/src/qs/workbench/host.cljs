@@ -191,7 +191,8 @@
 
    ["GET" "/favicon.ico"
     (fn [_req _params]
-      {:status 204 :headers {} :body ""})]
+      (or (static/serve (:client-dir cfg) "pwa/favicon.ico")
+          {:status 204 :headers {} :body ""}))]
 
    ["GET" "/"
     (fn [_req _params]

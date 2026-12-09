@@ -38,6 +38,7 @@ DSH index.js / bundles/qs-server/dev.mjs
 | `plugins/workbench-*` | Workbench feature declarations |
 | `plugins/qs-mobile/`, `plugins/qs-objects/` | Device/objects feature plugins |
 | `packages/qs/` | Public CLI/MCP package (separate distribution) |
+| `assets/brand/qs/` | Supplied icon masters and native/platform variants; `public/pwa` is the served web subset |
 
 ## Verification (current branch)
 
@@ -46,10 +47,10 @@ DSH index.js / bundles/qs-server/dev.mjs
 | `npm run test:contracts` | 8/8 pass |
 | `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
 | `npm --prefix bundles/qs-workbench test` | 19 tests / 173 assertions |
-| `npm --prefix bundles/qs-workbench run test:browser:built` | 25 browser tests pass; PWA service worker registers; titlebar command-palette button works; mobile floating nav, drawer-footer space/settings, objects and page sheets are covered; product artifact has no lab markers |
+| `npm --prefix bundles/qs-workbench run test:browser:built` | 26 browser tests pass; PWA service worker registers; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
 | `npm --prefix packages/qs test` | 11/11 unit tests |
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
-| clean package boot | pass: 164-file tarball; server UI 404; workbench index/JS/API and manifest/sw/icons 200 |
+| clean package boot | pass: 176-file tarball; server UI 404; workbench index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
 
 The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 

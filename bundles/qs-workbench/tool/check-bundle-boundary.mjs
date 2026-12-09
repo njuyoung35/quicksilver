@@ -23,7 +23,11 @@ async function* assets(root, prefix = '') {
 
 const required = new Set([
   'index.html', 'ui-base.css', 'workbench.css', 'js/main.js',
-  'manifest.webmanifest', 'sw.js', 'pwa/icon-192.png', 'pwa/icon-512.png', 'pwa/icon.svg',
+  'manifest.webmanifest', 'sw.js', 'pwa/pwa-icon-192x192.png', 'pwa/pwa-icon-512x512.png',
+  'pwa/pwa-maskable-512x512.png', 'pwa/pwa-light-192x192.png', 'pwa/pwa-light-512x512.png',
+  'pwa/pwa-light-maskable-512x512.png', 'pwa/favicon.ico', 'pwa/apple-touch-icon-180x180.png',
+  'pwa/favicon-16x16.png', 'pwa/favicon-32x32.png', 'pwa/favicon-48x48.png',
+  'pwa/favicon-light-16x16.png', 'pwa/favicon-light-32x32.png', 'pwa/favicon-light-48x48.png',
 ]);
 for await (const path of assets(workbenchDir)) {
   assert(!path.startsWith('lab/') && path !== 'lab.css', `Lab asset in product: ${path}`);

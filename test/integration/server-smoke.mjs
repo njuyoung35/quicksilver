@@ -241,13 +241,14 @@ try {
   check('PWA service worker', workerResponse.status === 200 &&
     workerResponse.headers.get('service-worker-allowed') === '/' &&
     worker.includes("'/js/main.js'") && worker.includes('qs-workbench-'))
-  const icons = await Promise.all(['icon-192.png', 'icon-512.png', 'icon.svg'].map(async (name) => {
+  const icons = await Promise.all(['pwa-icon-192x192.png', 'pwa-icon-512x512.png', 'pwa-maskable-512x512.png', 'favicon.ico', 'apple-touch-icon-180x180.png'].map(async (name) => {
     const response = await fetch(`${base}/assets/pwa/${name}`)
     return response.status === 200 && response.headers.get('content-type')?.startsWith('image/')
   }))
   check('PWA icons', icons.every(Boolean))
   check('PWA shell links', cleanHtml.includes('rel="manifest"') &&
-    cleanHtml.includes('/manifest.webmanifest') && cleanHtml.includes('theme-color'))
+    cleanHtml.includes('/manifest.webmanifest') && cleanHtml.includes('theme-color') &&
+    cleanHtml.includes('/assets/pwa/favicon.ico'))
   const rendered = await fetch(`${base}/spaces/docs/adr.md`)
   check('browser host renders Markdown', rendered.status === 200 && (await rendered.text()).includes('<strong>Rendered by the browser host</strong>'))
   const missingSpaceApi = await api('GET', '/v1/spaces/not-a-space')

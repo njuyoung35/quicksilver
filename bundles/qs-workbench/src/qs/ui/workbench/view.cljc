@@ -57,6 +57,11 @@
     "ui/icon-button" (render-toolbar-item state item)
     [:span {:class "qs-wb-muted"} (item-label item)]))
 
+(defn- brand-icon [state]
+  (if (= :light (get-in state [:theme :theme/mode]))
+    "/assets/pwa/pwa-light-192x192.png"
+    "/assets/pwa/pwa-icon-192x192.png"))
+
 (defn- page-label [path]
   (when-not (str/blank? (str path))
     (last (str/split path #"/"))))
@@ -67,7 +72,7 @@
      [:button {:type "button" :class "qs-wb-mobile-brand" :title "Toggle sidebar"
                :aria-label "Toggle sidebar" :data-wb-top-nav true
                :on {:click [:wb/toggle-drawer :left]}}
-      [:span {:class "qs-wb-mobile-brand-mark"} "QS"]]
+      [:img {:class "qs-wb-mobile-brand-icon" :src (brand-icon state) :alt ""}]]
      [:button {:type "button" :class "qs-wb-mobile-back" :title "Back"
                :aria-label "Back" :on {:click [:wb/back]}}
       (icons/icon "chevron-left" {:size 18})]
@@ -157,7 +162,8 @@
         tool-items (toolbar state :titlebar)]
     [:header {:class "qs-wb-titlebar"}
      [:span {:class "qs-wb-brand" :title "Quicksilver"}
-      (icons/icon "library" {:size 17}) "qs"]
+      [:img {:class "qs-wb-brand-icon" :src (brand-icon state) :alt ""}]
+      "qs"]
      (when (:mobile? state)
        [:div {:class "qs-wb-mobile-actions"}
         (icon-button "menu" "Toggle sidebar" [:wb/toggle-drawer :left])
