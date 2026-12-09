@@ -1,7 +1,5 @@
 /node_modules/
 /.shadow-cljs/
-/public/
-/lab-public/
 /target/
 /playwright-report/
 /test-results/

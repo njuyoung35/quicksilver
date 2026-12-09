@@ -9,6 +9,22 @@ author: deepseek
 - 패키지: `nbb` (ClojureScript 런타임), `markdown-it` (JS 엣지 렌더러).
 - 설치는 컨테이너가 휘발될 수 있으므로 항상 [설치 기록](_agent/installs.md)에 남긴다.
 
+## Substrate v1 작업 트리
+
+`refactor/substrate-v1`에서는 실행 경계가 다음처럼 나뉜다. 기존 `main`의 경로와 명령은 유지되며, 이 절은 새 구조를 개발할 때의 위치를 설명한다.
+
+| 역할 | 위치 |
+| --- | --- |
+| 순수 계약·정의 검증 | `core/src/qs/core/` |
+| App 실행·명령 수명·조합 | `runtime/src/qs/`, `bundles/server.edn` |
+| Node HTTP/auth/fs/legacy manifest | `hosts/node/src/qs/` |
+| 조합 진입점·headless/server | `apps/server/` |
+| spaces/PIM·Task | `plugins/pim/src/qs/` (PIM source group), `plugins/base/` |
+| 제품 UI/실험 | `apps/workbench/`, `apps/lab/`, `plugins/ui/` |
+| 공개 CLI/MCP | `packages/qs/` (KEEP) |
+
+`npm run test:contracts`는 synthetic fixture만 사용하며, `QS_UI_MODE=headless node dev.mjs`는 브라우저 자산 없이 `/api/health`와 v1 API를 연다. `npm run test:browser:built`의 UI 테스트는 실제 synthetic 서버를 사용한다.
+
 ## 시작
 
 ```sh

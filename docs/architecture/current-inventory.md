@@ -5,6 +5,8 @@ date: 2026-12-09
 ---
 # Substrate v1 기준선 (R0)
 
+> **2026-12-09 branch note:** 아래 R0는 기준 SHA의 관측 기록이다. 이행 후에는 `apps/server`·`hosts/node`·`plugins/pim`·`plugins/base`·`apps/workbench`·`apps/lab`·`plugins/ui`·`core`·`runtime`·`bundles`로 나뉘었다. branch smoke는 v1 Task와 composition, 21개 browser tests까지 포함한다. 정확한 경로와 게이트는 [refactor-map](refactor-map.md)와 [contracts](contracts.md)를 따른다.
+
 인수인계서 `0.2-refactor-proposal`의 기준 SHA `97be4df6e43669fdcf9053decad6bca7629075c2`는 작업 시작 시 로컬 `main` 및 `origin/main` 추적 ref와 일치했다. `refactor/substrate-v1`을 이 SHA에서 분기했다. 이번 세션에서는 세션 쓰기 경계 안의 `.cache/qs-substrate` worktree를 사용한다. 원래 `main` 작업 트리, `legacy` 브랜치, 운영 데이터·DSH 프로필은 변경하지 않는다.
 
 이 페이지의 R0 결과는 **기존 구현을 새 worktree에서 다시 테스트한 결과**다. 서버 smoke의 space manifest를 임시 synthetic fixture로 격리한 것과 CI 경로 변경 이외에 실행 코드는 기준 SHA와 같다.

@@ -4,6 +4,8 @@ node_modules/
 .tools/
 dev/qs-root/
 client/dist/
+ui-runtime/public/
+ui-runtime/lab-public/
 .spike/
 
 # space-local object model / entry log
