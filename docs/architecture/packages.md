@@ -5,7 +5,7 @@ date: 2026-12-09
 ---
 # Package boundaries
 
-The branch now uses six runtime packages plus the independent CLI/MCP package. Each package has its own `package.json`; the root package is the DSH adapter and packaging envelope.
+The current branch uses six runtime packages plus the independent CLI/MCP package. The target composition model removes PIM from `packages/` and moves its behavior into flat plugins; see [composition model](composition-model.md). Each package has its own `package.json`; the root package is the DSH adapter and packaging envelope.
 
 | Package | Owns | Must not own |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The branch now uses six runtime packages plus the independent CLI/MCP package. E
 | `packages/qs-base` | Standard command metadata/argument contracts, selected standard definitions | Kernel behavior or all optional features |
 | `packages/qs-host` | Node/nbb HTTP, fs, auth, discovery, compatibility manifest reading | Domain UI layout or PIM policy |
 | `packages/qs-ui` | Declarative compiler, Hiccup/Zag adapters, icons, design resources | Node filesystem access or PIM authority |
-| `packages/qs-pim` | Spaces, Markdown pages, PIM records, preview/commit/receipt, Task transitions | DOM renderer or server transport |
+| `packages/qs-pim` (current; migrating to plugins) | Spaces, Markdown pages, PIM records, preview/commit/receipt, Task transitions | DOM renderer or server transport |
 | `packages/qs` | Public CLI/MCP client over `/v1` | Server internals |
 
 ## Dependency direction

@@ -190,3 +190,13 @@ author: deepseek
 **결정.** `plugins/qs-workbench` 하나가 product Workbench plugin이 된다. shell, explorer, editor, dock, palette, page-picker, form, input-prefixes, mobile은 `features/<id>.{edn,cljc}`로 선언한다. `plugin.edn`은 `:features` map으로 default/requires/source를 소유한다. palette engine은 `src/qs/workbench_palette.cljc`에 두고, `src/qs/workbench/<feature>.cljc`처럼 feature 이름을 namespace 디렉터리로 중첩하지 않는다.
 
 **근거.** `6d09e16` 경계 보고서와 extension taxonomy draft의 2계층 모델(plugin → feature)에 맞춘다. 이전의 `workbench-shell`/`workbench-explorer`/`workbench-command-palette`/`qs-mobile` 분리는 feature를 plugin으로 승격한 중간 상태였다. command palette는 Workbench shell과 command runtime 없이 독립 활성화될 수 없으므로 독립 plugin이 아니라 Workbench feature가 맞다. `modules/`는 신규 파일에서 폐기하고, feature loader가 data feature와 code feature를 모두 처리한다.
+
+## ADR-0027 — one app, host profiles, bundle/plugin layers
+
+**결정.** 제품 앱은 `apps/qs` 하나로 둔다. `web`/`headless`는 host profile이고, `pim`/`team`/`lab`/전문직 팩은 app이 아니라 bundle/plugin 조합이다. profile은 host 수준이며, space 데이터가 bundle 템플릿/팩을 선택한다. `workbench`는 space 종류가 아니라 GUI surface bundle이다.
+
+번들/plugin에는 초기에는 `:categories`/`:tags` 메타데이터만 붙여 발견·마켓플레이스 분류에 사용하고, `pack`/`surface` 같은 별도 디렉터리나 런타임 타입을 성급히 만들지 않는다.
+
+설정 레이어는 기본적으로 **plugin config 객체 전체 교체**다. deep merge는 삭제·기본값 복귀·tenant 누수를 설명하기 어려우므로 기본값으로 쓰지 않는다. `:requires`는 존재 보장이며 순서는 profile/space composition이 소유한다. bundle 상속 대신 순서 있는 합성을 사용한다.
+
+PIM은 package에서 flat plugins(`qs-pages`, `qs-records`, `qs-tasks`, `qs-calendar` 등)와 `bundles/qs-pim` 조립으로 이동한다. generic space는 `packages/qs-base`가 소유한다. `packages/qs`는 CLI/MCP client distribution으로 남기고 두 번째 제품 app으로 만들지 않는다.

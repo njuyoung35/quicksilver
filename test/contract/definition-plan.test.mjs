@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { addClassPath, loadString } from 'nbb'
 
-for (const source of ['packages/qs-core/src/', 'packages/qs-host/src/', 'bundles/qs-workbench/src/']) {
+for (const source of ['packages/qs-core/src/', 'packages/qs-runtime/src/', 'packages/qs-host/src/', 'bundles/qs-workbench/src/']) {
   addClassPath(fileURLToPath(new URL(`../../${source}`, import.meta.url)))
 }
 
@@ -96,4 +96,45 @@ test('feature declarations load by default and validate dependencies', async t =
   assert.equal(featurePlan.ok, true)
   assert.deepEqual(featurePlan.views, ['base-view', 'child-view'])
   assert.deepEqual(featurePlan.code, [])
+})
+
+
+test('plugin and bundle metadata are validated and preserved', async t => {
+  const scratch = await realpath(tmpdir())
+  const root = await mkdtemp(join(scratch, 'qs-metadata-'))
+  t.after(async () => {
+    assert.equal(dirname(root), scratch)
+    await rm(root, { recursive: true, force: true })
+  })
+  await mkdir(join(root, 'fixture'))
+  await writeFile(join(root, 'fixture/plugin.edn'), `{:qs/plugin 1 :id "fixture"
+    :categories [:workbench] :tags [:surface :ui]
+    :features {:base {:default true :source "base.edn"}}}`)
+  await writeFile(join(root, 'fixture/base.edn'), `{:qs/feature 1 :id "base" :title "Base"
+    :contributes {:view-containers [{:qs/container 1 :id "main" :region :main :layout :column}]}}`)
+  const readPlugin = await loadString(`
+    (do (require '[qs.modules :as modules])
+        (fn [dir] (clj->js (first (modules/load-selected dir ["fixture"])))))`)
+  const plugin = readPlugin(root)
+  assert.equal(plugin.problems.length, 0)
+  assert.deepEqual(plugin.categories, ['workbench'])
+  assert.deepEqual(plugin.tags, ['surface', 'ui'])
+
+  const resolveBundle = await loadString(`
+    (do (require '[qs.runtime.composition :as composition])
+        (fn [] (clj->js
+                 (composition/resolve-profile
+                   {:qs/bundles 1
+                    :bundles {"fixture" {:kind :base :categories [:base] :tags [:substrate]}}
+                    :profiles {"web" {:bundles ["fixture"] :default-features []}}}
+                   "web" [] []))))`)
+  const profile = resolveBundle()
+  assert.deepEqual(profile['bundle-metadata'].fixture, {
+    id: 'fixture', kind: 'base', categories: ['base'], tags: ['substrate'],
+  })
+
+  await writeFile(join(root, 'fixture/plugin.edn'), `{:qs/plugin 1 :id "fixture"
+    :categories "not-a-vector" :features {:base {:default true :source "base.edn"}}}`)
+  const invalid = readPlugin(root)
+  assert.ok(invalid.problems.some(problem => problem.includes(':categories must be a vector')))
 })

@@ -14,7 +14,7 @@ The extension boundary is **package → bundle/profile → plugin → feature �
 | package | Implementation/contracts with an import direction (`qs-core` … `qs-pim`) |
 | bundle | Composition of packages/plugins/providers/features |
 | profile | Named bundle/feature/binding selection (`server`, `workbench`) |
-| plugin | Identity, version, lifecycle and feature map (`plugin.edn`) |
+| plugin | Identity, version, lifecycle, categories/tags and feature map (`plugin.edn`) |
 | feature | Additive capability inside a plugin (`features/<id>.{edn,cljc}`) |
 | contribution | View/container/command/device/input-prefix definition |
 | adapter | Trusted implementation bound by the host (renderer/engine/service) |
@@ -28,6 +28,7 @@ The extension boundary is **package → bundle/profile → plugin → feature �
 4. Duplicate IDs, missing dependencies and unknown containers are diagnosed before activation.
 5. Deactivation releases owned resources in reverse order; failed activation leaves the previous composition intact.
 6. A feature is additive. If a choice is mutually exclusive at the product level, use a bundle/profile, not a runtime mode.
+7. Bundle/plugin `:categories` and `:tags` are discovery metadata in the initial model; `pack`/`surface` are not runtime types yet.
 
 ## Workbench features
 

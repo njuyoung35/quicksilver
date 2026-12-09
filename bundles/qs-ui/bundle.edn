@@ -1,5 +1,8 @@
 {:qs/bundles 1
  :bundles {"qs-ui" {:requires ["qs-pim"]
+                    :kind :surface
+                    :categories [:ui]
+                    :tags [:web :product]
                     :providers ["browser-workbench"]
                     :runtime "qs-runtime-nexus"
                     :plugins ["qs-workbench"]

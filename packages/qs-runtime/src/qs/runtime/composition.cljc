@@ -3,6 +3,30 @@
 
 (defn- reject [message details] (throw (ex-info message details)))
 
+(defn- label-problems [value label]
+  (cond-> []
+    (and (contains? value label) (not (vector? (get value label))))
+    (conj (str ":" label " must be a vector"))
+
+    (and (vector? (get value label))
+         (some (fn [item] (not (or (keyword? item) (string? item)))) (get value label)))
+    (conj (str ":" label " items must be keywords or strings"))
+
+    (and (vector? (get value label))
+         (not= (count (get value label)) (count (distinct (get value label)))))
+    (conj (str ":" label " contains duplicate values"))))
+
+(defn- bundle-metadata-problems [id bundle]
+  (map #(str "bundle " id ": " %)
+       (concat (label-problems bundle :categories)
+               (label-problems bundle :tags))))
+
+(defn- bundle-metadata [id bundle]
+  {:id id
+   :kind (:kind bundle)
+   :categories (vec (:categories bundle))
+   :tags (vec (:tags bundle))})
+
 (defn- bundle-order [bundles requested]
   (letfn [(visit [{:keys [done] :as result} path id]
             (cond
@@ -20,6 +44,8 @@
   (when-not (= 1 (:qs/bundles document)) (reject "unsupported QS bundle version" {}))
   (let [{:keys [bundles features profiles]} document
         profile (or (get profiles profile-id) (reject "unknown QS profile" {:profile profile-id}))
+        _ (when-let [problems (seq (mapcat (fn [[id bundle]] (bundle-metadata-problems id bundle)) bundles))]
+            (reject "invalid bundle metadata" {:problems (vec problems)}))
         available (set (:default-features profile))
         unknown (seq (remove available disabled))
         enabled (vec (remove (set disabled) (:default-features profile)))
@@ -35,6 +61,7 @@
       (when-not (and (string? id) (re-matches #"[A-Za-z][A-Za-z0-9_.-]*" id))
         (reject "invalid data plugin ID" {:plugin id})))
     {:profile profile-id :bundles order :providers provider-ids :features enabled
+     :bundle-metadata (into {} (map (fn [id] [id (bundle-metadata id (get bundles id))]) order))
      :plugins (vec (distinct (concat (mapcat :plugins selected) data-plugins)))
      :trusted-features (reduce #(merge-with into %1
                                             (or (:trusted-features %2)

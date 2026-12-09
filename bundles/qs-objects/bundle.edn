@@ -1,4 +1,7 @@
 {:qs/bundles 1
  :bundles {"qs-objects" {:requires ["qs-ui"] :plugins ["qs-objects"]
+                         :kind :feature
+                         :categories [:objects]
+                         :tags [:optional :domain]
                          :trusted-features {"qs-objects" ["features/objects.cljc"]}}}
  :features {"objects-inbox" {:bundle "qs-objects"}}}

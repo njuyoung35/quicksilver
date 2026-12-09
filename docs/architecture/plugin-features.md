@@ -19,7 +19,7 @@ bundle/profile
 
 | Path | Owns |
 | --- | --- |
-| `plugin.edn` | `:id`, version, `:features` map with `:default`, `:requires`, `:source` |
+| `plugin.edn` | `:id`, version, `:categories`/`:tags`, `:features` map with `:default`, `:requires`, `:source` |
 | `features/<id>.edn` | data-only contribution; `:contributes {:views ... :view-containers ...}` |
 | `features/<id>.cljc` | feature manifest plus command/effect registration; may require `src` |
 | `src/` | reusable implementation (engine, adapter) |

@@ -11,7 +11,7 @@ This is a branch work record, not a replacement for the approved [ADR](../adr.md
 | --- | --- | --- |
 | **Single product UI** | accepted | The branch has no `legacy`/`declarative`/`headless` UI mode, no `ui-mode.mjs`/`.qs-ui-mode`, and no `client/` or `ui-runtime/`. The product Workbench is the user surface; `server` is a bundle profile for data/API tests. |
 | **Packages** | accepted | `packages/qs-core`, `qs-runtime`, `qs-base`, `qs-host`, `qs-ui`, `qs-pim` have separate manifests and source ownership. The old `core/`, `runtime/`, `hosts/`, `plugins/pim`, and `plugins/ui` paths were removed. |
-| **Bundles** | accepted | `bundles/qs-{base,pim,ui,objects}` are composition fragments; `bundles/qs-server` selects `server` or `workbench`; `bundles/qs-workbench` owns the product build/UI; `bundles/qs-lab` is separate. `apps/` is gone. |
+| **Bundles** | superseded by ADR-0027 | `bundles/qs-{base,pim,ui,objects}` are composition fragments; the single-app/profile model now targets `apps/qs` and `profiles/`. Current tree still contains `bundles/qs-server` and `bundles/qs-workbench` app code during migration. |
 | **Workbench split** | accepted | `plugins/qs-workbench` is replaced by shell/explorer/editor/dock/palette plugins. Existing IDs, placements, order and config provenance are preserved. |
 | **Nexus adapter** | active | `no.cjohansen/nexus` `2026.08.1` is used behind `qs.runtime.nexus` for Replicant action dispatch. Product browser tests pass. |
 | **re-frame2** | candidate, not active | Source is `day8/re-frame2` at `a76a8945…` with version `0.0.1.alpha`; coordinated Maven coordinates are not a public stable release. No vendoring and no default dependency. |

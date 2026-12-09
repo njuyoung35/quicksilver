@@ -19,6 +19,7 @@ date: 2026-12-09
 - [ ] Create/Capture use browser prompts for this slice; replace with the command-form sheet when the form flow is mobile-ready.
 - [ ] Mobile editor is still a textarea; CodeMirror/mobile formatting toolbar is deferred.
 - [ ] Command palette: scope-aware keybinding badges/execution, chord recorder UI, recent/section grouping, and EDN import/export.
+- [ ] Composition migration: single `apps/qs`, `profiles/` host profiles, flat PIM plugins (`qs-pages`, `qs-records`, `qs-tasks`, `qs-calendar`), `bundles/qs-pim` composition, bundle defaults/overrides, and metadata/category validation.
 
 ## Platform
 

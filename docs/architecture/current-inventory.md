@@ -44,7 +44,7 @@ DSH index.js / bundles/qs-server/dev.mjs
 
 | Command | Result |
 | --- | --- |
-| `npm run test:contracts` | 9/9 pass |
+| `npm run test:contracts` | 10/10 pass |
 | `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
 | `npm --prefix bundles/qs-workbench test` | 21 tests / 185 assertions |
 | `npm --prefix bundles/qs-workbench run test:browser:built` | 27 browser tests pass; PWA service worker registers; command palette rows show namespace/name and runtime keybindings; Ctrl+Enter keybinding capture works; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
@@ -52,7 +52,7 @@ DSH index.js / bundles/qs-server/dev.mjs
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
 | clean package boot | pass: 146-file tarball; server UI 404; workbench index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
 
-The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
+The composition model in [composition-model.md](composition-model.md) is the target; app/profile/PIM migration is not complete yet. The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 
 ## Preserved contracts
 

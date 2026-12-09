@@ -5,7 +5,9 @@ date: 2026-12-09
 ---
 # Bundles and profiles
 
-A QS bundle is a composition envelope. It selects packages, plugins, providers and features, and is instantiated by a host. It is not a fourth UI mode.
+A QS bundle is an ordered composition layer. It selects packages, plugins, providers and features, supplies defaults, and is instantiated by the one product app. It is not a fourth UI mode.
+
+The target model is [composition model](composition-model.md): one `apps/qs`, host profiles (`web`, `headless`), space-selected pack bundles, and `workbench` as a surface bundle. The tree below is the current state during migration.
 
 ## Current bundles
 
@@ -21,7 +23,7 @@ A QS bundle is a composition envelope. It selects packages, plugins, providers a
 
 ## Profiles
 
-`bundles/qs-server/bundle.edn` exposes exactly two profiles:
+The current `bundles/qs-server/bundle.edn` profile data is being moved to `profiles/`; until then it exposes:
 
 ```edn
 {:profiles {"server"    {:bundles ["qs-pim"]}

@@ -73,6 +73,23 @@
     :container (container-problems definition)
     :module (module-problems definition)))
 
+(defn- label-problems [value label]
+  (cond-> []
+    (and (contains? value label) (not (vector? (get value label))))
+    (conj (str ":" label " must be a vector"))
+
+    (and (vector? (get value label))
+         (some (fn [item] (not (or (keyword? item) (string? item)))) (get value label)))
+    (conj (str ":" label " items must be keywords or strings"))
+
+    (and (vector? (get value label))
+         (not= (count (get value label)) (count (distinct (get value label)))))
+    (conj (str ":" label " contains duplicate values"))))
+
+(defn- metadata-problems [manifest]
+  (into [] (concat (label-problems manifest :categories)
+                   (label-problems manifest :tags))))
+
 (defn- load-definition [plugin-dir rel kind]
   (let [root (path/resolve plugin-dir)
         file (path/resolve root rel)
@@ -207,6 +224,7 @@
 
                            (and (contains? manifest :modules) (not (vector? (:modules manifest))))
                            (conj ":modules must be a vector"))
+                problems (into problems (metadata-problems manifest))
                 feature-data (if feature-specs? (load-features dir features)
                                  {:features [] :problems []})
                 feature-views (mapcat (fn [feature] (or (:views feature) [])) (:features feature-data))
@@ -214,6 +232,8 @@
                 feature-modules (map (fn [feature] (:entry feature))
                                      (filter #(= :code (:kind %)) (:features feature-data)))]
             {:id (:id manifest) :dir dir :manifest manifest
+             :categories (:categories manifest)
+             :tags (:tags manifest)
              :features (:features feature-data)
              :views (into (load-list dir manifest :views :view) feature-views)
              :containers (into (load-list dir manifest :view-containers :container) feature-containers)

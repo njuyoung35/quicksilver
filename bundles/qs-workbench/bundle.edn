@@ -1,6 +1,8 @@
 {:qs/bundle 1
  :id "workbench"
  :kind :ui
+ :categories [:surface]
+ :tags [:web :product]
  :profile "workbench"
  :runtime "qs-runtime-nexus"
  :entry "public/index.html"

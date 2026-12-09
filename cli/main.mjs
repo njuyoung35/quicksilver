@@ -426,6 +426,8 @@ async function parseEdn(file) {
                   :layout (some-> (:layout m) str)
                   :host (:host m)
                   :features (:features m)
+                  :categories (:categories m)
+                  :tags (:tags m)
                   :contributes (:contributes m)
                   :feature (contains? m :qs/feature)
                   :module (contains? m :qs/module)

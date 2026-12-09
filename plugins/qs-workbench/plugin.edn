@@ -3,6 +3,8 @@
  :title "Quicksilver Workbench"
  :version "0.1.0"
  :api 1
+ :categories [:workbench]
+ :tags [:surface :ui :product]
  :features
  {:shell           {:default true  :title "Workbench shell"        :source "features/shell.edn"}
   :explorer        {:default true  :title "Explorer and search"    :requires [:shell] :source "features/explorer.edn"}
