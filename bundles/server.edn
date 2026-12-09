@@ -1,0 +1,17 @@
+{:qs/bundles 1
+ :bundles
+ {"qs-base" {:providers ["node-http"]}
+  "qs-pim" {:requires ["qs-base"] :providers ["pim-files"]}
+  "qs-ui" {:requires ["qs-pim"] :providers ["browser-workbench"]
+           :plugins ["qs-workbench" "qs-mobile"]
+           :trusted-modules {"qs-mobile" ["modules/qs-mobile.mod.cljc"]
+                             "qs-workbench" ["modules/qs-command-palette.mod.cljc"
+                                             "modules/qs-input-prefixes.mod.cljc"
+                                             "modules/qs-page-picker.mod.cljc"
+                                             "modules/qs-form.mod.cljc"]}}
+  "qs-objects-inbox" {:requires ["qs-ui"] :plugins ["qs-objects"]
+                      :trusted-modules {"qs-objects" ["modules/qs-objects.mod.cljc"]}}}
+ :features {"objects-inbox" {:bundle "qs-objects-inbox"}}
+ :profiles {"headless" {:bundles ["qs-pim"]}
+            "legacy" {:bundles ["qs-ui"] :default-features ["objects-inbox"]}
+            "declarative" {:bundles ["qs-ui"] :default-features ["objects-inbox"]}}}

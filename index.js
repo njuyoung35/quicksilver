@@ -56,7 +56,8 @@ function readConfig(config) {
   if (labDir !== undefined && (typeof labDir !== 'string' || !labDir.trim())) {
     throw new Error('quicksilver: ui.labDir must be a non-empty string when supplied')
   }
-  return { host, port, root, uiMode, clientDir, labDir }
+  return { host, port, root, uiMode, clientDir, labDir,
+    disabledFeatures: input.disabledFeatures, dataPlugins: input.dataPlugins }
 }
 
 /** Brackets IPv6 literals for display. */

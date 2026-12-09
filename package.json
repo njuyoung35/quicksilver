@@ -17,6 +17,7 @@
     "dev.mjs",
     "cordis.patch.yml",
     "apps/server",
+    "bundles",
     "core/src",
     "hosts/node",
     "runtime/src",

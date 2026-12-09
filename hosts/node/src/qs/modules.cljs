@@ -85,7 +85,9 @@
       {:path rel :definition nil :problems [(str "definition file missing: " rel)]}
 
       :else
-      (let [definition (read-edn-safe file)]
+      (let [definition (if (str/starts-with? (node-fs/realpathSync file) (str (node-fs/realpathSync root) path/sep))
+                         (read-edn-safe file)
+                         {:qs/error "definition path escapes plugin"})]
         (if (contains? definition :qs/error)
           {:path rel :definition nil :problems [(str "cannot read " rel ": " (:qs/error definition))]}
           {:path rel :definition definition :problems (definition-problems kind definition)})))))
@@ -151,6 +153,18 @@
   (if (and plugins-dir (node-fs/existsSync plugins-dir))
     (mapv (fn [dir-name] (load-plugin plugins-dir dir-name)) (plugin-paths/directories plugins-dir))
     []))
+
+(defn load-selected
+  "Reads only explicitly selected legacy directories; a missing or mismatched ID is a diagnostic."
+  [plugins-dir plugin-ids]
+  (let [available (set (plugin-paths/directories plugins-dir))]
+    (mapv (fn [id]
+            (if (contains? available id)
+              (let [plugin (load-plugin plugins-dir id)]
+                (if (= id (:id plugin)) plugin
+                    (update plugin :problems conj (str "expected legacy manifest ID " id))))
+              {:id id :problems ["selected plugin directory missing"]}))
+          (sort plugin-ids))))
 
 (defn- valid-definitions [plugins key]
   (mapcat (fn [plugin]

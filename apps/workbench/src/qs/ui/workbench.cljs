@@ -9,6 +9,7 @@
             [qs.ui.scheduler :as scheduler]
             [qs.ui.workbench.http :as http]
             [qs.ui.workbench.model :as model]
+            [qs.ui.workbench.task-inspector :as task-inspector]
             [qs.ui.workbench.view :as view]))
 
 (defonce ^:private current (atom nil))
@@ -24,6 +25,8 @@
   (r/render root (view/render-app @state)))
 
 (defn- request-render! [app]
+  (when (get-in @(:state app) [:task-inspector :open?])
+    (swap! (:state app) task-inspector/dismiss-hidden))
   ((:request! (:scheduler app))))
 
 (defn- update! [app f & args]
@@ -103,6 +106,7 @@
                                 (assoc :loading false :error nil)
                                 (assoc :mobile? (mobile-layout? (model/merge-patch state patch))))]
                    (cond-> next
+                      (not= (:space state) (:space next)) task-inspector/invalidate
                      (or (contains? patch :space) (contains? patch :currentPath))
                      (-> (assoc-in [:layout :drawer] false)
                          (assoc-in [:layout :right-drawer] false))))))
@@ -202,7 +206,9 @@
 (defn- try-switch! [app candidates path push? allow-fallback?]
   (if-let [space (first candidates)]
     (do
-      (swap! (:state app) assoc :loading true :error nil)
+      (swap! (:state app) (fn [state]
+                            (cond-> (assoc state :loading true :error nil)
+                              (not= space (:space state)) task-inspector/invalidate)))
       (request-render! app)
       (-> (http/command "navigation/switch-space" {:space space :path path} {:push push?})
           (.then
@@ -358,6 +364,8 @@
         action (resolve-action dom-event action)
         [op & args] action]
     (case op
+      :wb/task (do (when (= "submit" (.-type dom-event)) (.preventDefault dom-event))
+                   (task-inspector/dispatch! (:state app) #(request-render! app) (first args) (second args)))
       :wb/switch-space (switch-space! app (first args))
       :wb/open-page (open-page! app (first args))
       :wb/toggle-folder (update! app update :collapsed
@@ -412,7 +420,8 @@
       (try-switch! app [(:space route)] (:path route) false false)
       (try-switch! app [(:space @(:state app))] nil false false))))
 
-(defn- destroy! [{:keys [scheduler root style listeners]}]
+(defn- destroy! [{:keys [scheduler root style listeners state]}]
+  (swap! state task-inspector/invalidate)
   ((:stop! scheduler))
   (doseq [[target event handler options] listeners]
     (.removeEventListener target event handler options))

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test as base } from '@playwright/test';
+import { parseEDNString } from 'edn-data';
 import { start } from '../../../boot.mjs';
 import { labDir, workbenchDir } from '../../tool/surfaces.mjs';
 
@@ -10,11 +11,12 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 
 async function startRuntimeServer() {
   const root = await mkdtemp(join(tmpdir(), 'qs-runtime-e2e-'));
-  await mkdir(join(root, 'spaces/notes'), { recursive: true });
+  await mkdir(join(root, 'spaces/notes/Library'), { recursive: true });
   await mkdir(join(root, 'spaces/archive'), { recursive: true });
   await writeFile(join(root, 'spaces/notes/index.md'), '# Notes index\n\nWelcome.\n');
   await writeFile(join(root, 'spaces/notes/hello.md'), '# Notes hello\n\nHello from a page.\n');
   await writeFile(join(root, 'spaces/notes/save.md'), '# Save me\n\ninitial\n');
+  await writeFile(join(root, 'spaces/notes/Library/PIM.md'), '# PIM fixture\n\n```edn\n{:pim/pack 2 :pim/types {:pim/capture {:required #{:body}} :pim/task {:required #{:title}}}}\n```\n');
   await writeFile(join(root, 'spaces/archive/old.md'), '# Archive\n\nOld page.\n');
   await writeFile(join(root, 'spaces.json'), JSON.stringify({
     version: 1,
@@ -52,6 +54,25 @@ async function startRuntimeServer() {
       await rm(root, { recursive: true, force: true });
     },
   };
+}
+
+function parseEdn (text) {
+  return parseEDNString(text, { mapAs: 'object', keywordAs: 'string' });
+}
+
+async function seedJournalCapture (runtimeServer) {
+  const url = runtimeServer.url;
+  const response = await fetch(`${url}/v1/spaces/notes/previews`, {
+    method: 'POST', headers: { 'content-type': 'application/edn' },
+    body: '{:ops [{:op :record/create :temp-id "c1" :record {:type :pim/capture :fields {:pim/body "A journal capture" :pim/tags #{"role/journal"}}}}]}',
+  });
+  expect(response.status).toBe(201);
+  const preview = parseEdn(await response.text());
+  const commit = await fetch(`${url}/v1/spaces/notes/transactions/task-ui-fixture`, {
+    method: 'PUT', headers: { 'content-type': 'application/edn' },
+    body: `{:preview-id #uuid "${preview['preview-id']}" :preview-digest "${preview.digest}"}`,
+  });
+  expect(commit.status).toBe(201);
 }
 
 const test = base.extend({
@@ -108,6 +129,22 @@ test('the hosted lab query loads its own module without fetching workbench data'
   expect(assets.get('/lab/lab.css')).toBe(200);
   expect(assets.get('/lab/ui-base.css')).toBe(200);
   expect([...requests].filter((path) => path === '/js/main.js' || path.startsWith('/api/'))).toEqual([]);
+});
+
+test('derives and completes a managed task from a journal capture', async ({ page, runtimeServer }) => {
+  await seedJournalCapture(runtimeServer);
+  await page.addInitScript(() => localStorage.setItem('qs-runtime-layout', JSON.stringify({ 'right?': true })));
+  const response = await page.goto(runtimeServer.url, { waitUntil: 'networkidle' });
+  expect(response?.ok()).toBe(true);
+  await page.getByRole('button', { name: 'Tasks and journal' }).click();
+  await page.locator('#qs-task-capture').selectOption({ index: 1 });
+  await page.locator('#qs-task-title').fill('Review capture');
+  await page.getByRole('button', { name: 'Derive task' }).click();
+  await expect(page.getByText('Task derived; source capture unchanged.')).toBeVisible();
+  await page.locator('#qs-task-record').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Mark task done' }).click();
+  await expect(page.getByText('Task completion confirmed.')).toBeVisible();
+  await expect(page.locator('[data-qs-task-status]')).toHaveText('done');
 });
 
 test('loads the space, explorer tree and current page', async ({ workbench }) => {

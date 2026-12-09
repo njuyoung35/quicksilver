@@ -30,8 +30,9 @@
 
 (defn read-plan
   "Reads declarations only. Source references are not loaded or evaluated."
-  [plugins-dir]
-  (let [plugins (modules/load-all plugins-dir)
+  ([plugins-dir] (read-plan plugins-dir nil))
+  ([plugins-dir plugin-ids]
+   (let [plugins (if (nil? plugin-ids) (modules/load-all plugins-dir) (modules/load-selected plugins-dir plugin-ids))
         entries (mapcat (fn [{:keys [id dir manifest] :as plugin}]
                           (when (empty? (:problems plugin))
                             (let [owner {:plugin id}
@@ -47,7 +48,7 @@
                                         (entry :code-module (str id "/" path) {:dir dir :path path :plugin id}
                                                (assoc owner :definition-path path) []))))))
                         plugins)]
-    (validate entries (modules/diagnostics plugins))))
+     (validate entries (modules/diagnostics plugins)))))
 
 (defn code-modules [plan]
   (registry/definitions-at plan :code-module))

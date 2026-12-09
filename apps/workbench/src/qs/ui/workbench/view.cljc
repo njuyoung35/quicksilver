@@ -5,7 +5,8 @@
    status."
   (:require [clojure.string :as str]
             [qs.ui.icons :as icons]
-            [qs.ui.workbench.model :as model]))
+            [qs.ui.workbench.model :as model]
+            [qs.ui.workbench.task-view :as task-view]))
 
 (defn- container [state id]
   (get-in state [:workbench :containers id]))
@@ -209,7 +210,8 @@
     (when-let [overview (:overview state)]
       [:div {:class "qs-wb-overview"}
        [:p (str "Pages: " (:pages overview 0) " · Tasks: "
-                (get-in overview [:tasks :open] 0) " open")]])]])
+                (get-in overview [:tasks :open] 0) " open")]])
+     (task-view/render state)]])
 
 (defn- render-panel [state]
   (let [active (or (:panel-tab state) "overview")]

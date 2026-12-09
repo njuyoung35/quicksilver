@@ -23,6 +23,7 @@ const config = {
   clientDir,
   labDir: uiMode === 'declarative' ? (process.env.QS_LAB ?? labDirFor(uiMode)) : undefined,
   uiMode,
+  disabledFeatures: process.env.QS_DISABLE_FEATURES?.split(',').map(feature => feature.trim()).filter(Boolean),
 }
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {

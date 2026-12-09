@@ -11,6 +11,7 @@
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [qs.fs :as fs]
+            [qs.pim.task :as task]
             [qs.spaces :as spaces]
             ["node:crypto" :as crypto]
             ["node:fs" :as node-fs]
@@ -228,13 +229,14 @@
   (if (map? fields) (dissoc fields :body :pim/body) fields))
 
 (defn- missing-blobs [root request]
-  ;; Vocabulary digests and raw body text are data, not material references.
+  ;; Vocabulary digests and raw body/title text are data, not material references.
   (let [references (-> (dissoc request :vocabulary)
                        (update :ops (fn [ops]
                                       (mapv (fn [op]
                                               (case (:op op)
                                                 :record/create (update-in op [:record :fields] without-body-text)
                                                 :record/patch (update op :set-fields without-body-text)
+                                                :task/derive (dissoc op :title)
                                                 op))
                                             ops))))]
     (->> (walk-strings references)
@@ -242,80 +244,170 @@
          (remove #(node-fs/existsSync (blob-file root %)))
          set)))
 
-(defn- item-status [op]
-  (case (:op op)
-    :record/create :new
-    :record/patch :changed
-    :record/tombstone :changed
-    :link/add :changed
-    :link/remove :changed
-    :changed))
+(defn- temp-ref? [ref]
+  (and (vector? ref) (contains? #{:new "new"} (first ref))))
+
+(defn- resolve-op-ref [temp-map value]
+  (cond
+    (temp-ref? value) (get temp-map (second value))
+    (vector? value) value
+    :else nil))
+
+(defn- validate-record [vocab {:keys [type fields]}]
+  (if-not (valid-type? vocab type)
+    {:ok false :message (str "unknown PIM type: " type)}
+    (if-let [missing (seq (missing-required vocab type fields))]
+      {:ok false :message (str "missing required fields: " (str/join ", " (sort (map name missing))))}
+      {:ok true})))
 
 (defn- validate-create [vocab op]
-  (let [record (:record op)
-        type (:type record)
-        fields (:fields record)]
-    (cond
-      (nil? (:temp-id op)) {:ok false :message "record/create needs :temp-id"}
-      (not (valid-type? vocab type)) {:ok false :message (str "unknown PIM type: " type)}
-      (seq (missing-required vocab type fields))
-      {:ok false :message (str "missing required fields: " (str/join ", " (sort (map name (missing-required vocab type fields)))))}
-      :else {:ok true})))
+  (if (nil? (:temp-id op))
+    {:ok false :message "record/create needs :temp-id"}
+    (validate-record vocab (:record op))))
 
-(defn- validate-op [vocab op index]
-  (let [result (case (:op op)
-                 :record/create (validate-create vocab op)
-                 :record/patch (if (:ref op) {:ok true} {:ok false :message "record/patch needs :ref"})
-                 :record/tombstone (if (:ref op) {:ok true} {:ok false :message "record/tombstone needs :ref"})
-                 :link/add (if (and (:from op) (:relation op) (:to op)) {:ok true} {:ok false :message "link/add needs :from :relation :to"})
-                 :link/remove (if (and (:from op) (:relation op) (:to op)) {:ok true} {:ok false :message "link/remove needs :from :relation :to"})
-                 {:ok false :message (str "unknown op: " (:op op))})]
-    (if (:ok result) result (assoc result :op-index index))))
+(defn- task-plan [state vocab op]
+  (let [plan (task/plan (:space-id state) #(record-entry state %) op)]
+    (if-not (:ok plan)
+      plan
+      (let [record (or (:record plan) (get-in plan [:entry :record]))
+            validation (validate-record vocab record)]
+        (if (:ok validation) plan (assoc validation :details {:action (:op op)}))))))
 
-(defn- preview-items [vocab ops]
-  (mapv (fn [op index]
-          (cond-> {:op-index index :status (item-status op)}
-            (:temp-id op) (assoc :temp-id (:temp-id op))
-            (:ref op) (assoc :ref (:ref op))
-            (= :record/create (:op op)) (assoc :type (get-in op [:record :type]))))
-        ops (range)))
+(defn- generic-task-problem [state temp-map task-temps op]
+  (let [action (:op op)
+        refs (case action
+               (:record/patch :record/tombstone) [(:ref op)]
+               (:link/add :link/remove) [(:from op) (:to op)]
+               [])
+        target (some (fn [ref]
+                       (if (and (temp-ref? ref) (contains? task-temps (second ref)))
+                         ref
+                         (let [resolved (or (resolve-op-ref temp-map ref)
+                                            (when (string? ref) (parse-ref (:space-id state) ref)))]
+                           (when (and resolved (task/managed? (record-entry state resolved))) resolved))))
+                     refs)
+        forged? (case action
+                  :record/create (some task/reserved-meta? [(:meta op) (:record op) (get-in op [:record :meta])])
+                  :record/patch (task/reserved-meta? (:set-meta op))
+                  false)]
+    (when (or target forged?)
+      {:ok false :status 409 :code :managed-task
+       :message "Generic operations cannot create or change managed Task state or links"
+       :details (cond-> {:action action} target (assoc :ref target))})))
+
+(defn- validate-generic-op [vocab op]
+  (case (:op op)
+    :record/create (validate-create vocab op)
+    :record/patch (if (:ref op) {:ok true} {:ok false :message "record/patch needs :ref"})
+    :record/tombstone (if (:ref op) {:ok true} {:ok false :message "record/tombstone needs :ref"})
+    :link/add (if (and (:from op) (:relation op) (:to op)) {:ok true} {:ok false :message "link/add needs :from :relation :to"})
+    :link/remove (if (and (:from op) (:relation op) (:to op)) {:ok true} {:ok false :message "link/remove needs :from :relation :to"})
+    {:ok false :message (str "unknown op: " (:op op))}))
+
+(defn- validate-preview-ops [state vocab ops]
+  (let [task-temps (into #{} (keep #(when (= :task/derive (:op %)) (:temp-id %))) ops)
+        temp-counts (frequencies (keep :temp-id ops))
+        completes (frequencies (keep #(when (= :task/complete (:op %)) (:ref %)) ops))]
+    (mapv (fn [op]
+            (let [action (:op op)]
+              (cond
+                (and (= :task/derive action) (> (get temp-counts (:temp-id op) 0) 1))
+                {:ok false :message "Task derivation needs a unique temp-id in the preview" :details {:action action}}
+
+                (and (= :task/complete action) (> (get completes (:ref op) 0) 1))
+                {:ok false :status 409 :code :invalid-transition :message "A preview cannot complete the same Task twice"
+                 :details {:action action :ref (:ref op)}}
+
+                (task/task-op? action) (task-plan state vocab op)
+                :else (or (generic-task-problem state {} task-temps op) (validate-generic-op vocab op)))))
+          ops)))
+
+(defn- operation-error [result index]
+  (-> result
+      (assoc :ok false :status (or (:status result) 422) :code (or (:code result) :validation-failed))
+      (update :details assoc :op-index index)))
+
+(defn- preview-items [ops validations]
+  (mapv (fn [op validation index]
+          (let [action (:op op)]
+            (cond-> (merge {:op-index index :status (if (contains? #{:record/create :task/derive} action) :new :changed)}
+                           (:descriptor validation))
+              (:temp-id op) (assoc :temp-id (:temp-id op))
+              (:ref op) (assoc :ref (:ref op))
+              (= :record/create action) (assoc :type (get-in op [:record :type]))
+              (task/task-op? action) (assoc :type :pim/task))))
+        ops validations (range)))
 
 (defn- preview-path [root id] (path/join (previews-dir root) (str id ".edn")))
 (defn- transaction-path [root id] (path/join (transactions-dir root) (str id ".edn")))
+
+(defn- read-receipt [root id]
+  (let [receipt (read-edn-file (transaction-path root id))]
+    (when (and (= id (:transaction-id receipt))
+               (contains? #{:committed :unchanged} (:status receipt))
+               (string? (:preview-digest receipt))
+               (vector? (:items receipt)))
+      receipt)))
+
+(defn- pending-receipt [root id]
+  (get-in (read-edn-file (state-file root)) [:pending-receipts id]))
+
+(defn- reconciliation-required [id marker]
+  {:ok false :status 409 :code :transaction-reconciliation-required
+   :message "An operation has persisted state but no verified receipt; reconcile state and history before retrying"
+   :details (assoc marker :transaction-id id :requires-reconciliation true)})
+
+(defn- receipt-marker [receipt]
+  (select-keys receipt [:preview-id :preview-digest :seq]))
+
+(defn- remember-pending-receipt [root state receipt]
+  ;; A marker is installed in the same state-file rename as the domain write.
+  ;; Retain unresolved markers across later writes; discard only those with a
+  ;; matching readable receipt. This does not repair a missing log or receipt.
+  (let [pending (into {}
+                      (remove (fn [[id marker]]
+                                (let [saved (read-receipt root id)]
+                                  (and (= id (:transaction-id saved))
+                                       (= :committed (:status saved))
+                                       (= marker (receipt-marker saved))))))
+                      (:pending-receipts state))]
+    (assoc state :pending-receipts (assoc pending (:transaction-id receipt) (receipt-marker receipt)))))
 
 (defn create-preview [cfg space request subject]
   (if-let [root (spaces/space-root cfg space)]
     (let [vocab (vocabulary cfg space)
           ops (:ops request)
-          base-vocab (:vocabulary request)
-          digest (sha256-string (canonical-edn request))
-          validations (mapv #(validate-op vocab %1 %2) ops (range))
-          invalid (first (remove :ok validations))]
+          base-vocab (:vocabulary request)]
       (cond
         (not (vector? ops)) {:ok false :status 400 :code :invalid-request :message " :ops must be a vector"}
         (empty? ops) {:ok false :status 400 :code :invalid-request :message ":ops must not be empty"}
         (> (count ops) 200) {:ok false :status 413 :code :limit-exceeded :message "too many ops"}
         (and base-vocab (:digest base-vocab) (not= (:digest base-vocab) (get-in vocab [:vocabulary :digest])))
         {:ok false :status 409 :code :vocabulary-changed :message "vocabulary digest changed"}
-        invalid {:ok false :status 422 :code :validation-failed :message (:message invalid) :op-index (:op-index invalid)}
         :else
-        (let [id (uuid)
-              expires (.toISOString (js/Date. (+ (.getTime (now)) preview-ttl-ms)))
-              preview {:preview-id id
-                       :digest digest
-                       :request request
-                       :created-at (now)
-                       :expires-at expires
-                       :prepared-by subject
-                       :items (preview-items vocab ops)
-                       :warnings []}
-              response (assoc preview
-                              :vocabulary (:vocabulary vocab)
-                              :base-seq (:head-seq (state cfg space))
-                              :missing-blobs (missing-blobs root request))]
-          (ensure-store! root)
-          (write-edn! (preview-path root id) preview)
-          {:ok true :status 201 :body response})))
+        (let [current (state cfg space)
+              validations (validate-preview-ops current vocab ops)
+              invalid (first (keep-indexed (fn [index result]
+                                             (when-not (:ok result) (operation-error result index)))
+                                           validations))]
+          (if invalid
+            invalid
+            (let [id (uuid)
+                  expires (.toISOString (js/Date. (+ (.getTime (now)) preview-ttl-ms)))
+                  preview {:preview-id id
+                           :digest (sha256-string (canonical-edn request))
+                           :request request
+                           :created-at (now)
+                           :expires-at expires
+                           :prepared-by subject
+                           :items (preview-items ops validations)
+                           :warnings []}
+                  response (assoc preview
+                                  :vocabulary (:vocabulary vocab)
+                                  :base-seq (:head-seq current)
+                                  :missing-blobs (missing-blobs root request))]
+              (write-edn! (preview-path root id) preview)
+              {:ok true :status 201 :body response})))))
     {:ok false :status 404 :code :not-found :message "unknown space"}))
 
 (defn get-preview [cfg space id]
@@ -332,13 +424,6 @@
                   (when ref [(entry-key ref) (:revision item)]))))
         (:base request)))
 
-(defn- resolve-op-ref [temp-map value]
-  (cond
-    (and (vector? value) (= :new (first value))) (get temp-map (second value))
-    (and (vector? value) (= "new" (first value))) (get temp-map (second value))
-    (vector? value) value
-    :else nil))
-
 (defn- link-present? [links from relation to]
   (boolean (some #(= [from relation to] %) links)))
 
@@ -350,31 +435,32 @@
 (defn- remove-link [links from relation to]
   (vec (remove #(= [from relation to] %) links)))
 
-(defn- apply-op [state op temp-map base seq]
-  (let [sid (:space-id state)
-        op-ref (resolve-op-ref temp-map (:ref op))
-        temp ((juxt :temp-id identity) op)]
+(defn- active-version [seq transaction-id]
+  {:state :active :seq seq :committed-at (now) :transaction-id transaction-id})
+
+(defn- apply-create [state op temp-map seq transaction-id]
+  (let [temp-id (:temp-id op)
+        record (:record op)
+        ref (record-ref (:space-id state) (str "r-" (uuid)))
+        revision (str "rev:" (uuid))
+        fields (or (:fields record) {})
+        entry {:record (merge record
+                              {:ref ref
+                               :revision revision
+                               :recorded-at (or (:recorded-at record) (now))
+                               :fields fields})
+               :meta (or (:meta op) {})
+               :version (active-version seq transaction-id)
+               :links []}]
+    {:state (assoc-in state [:records (entry-key ref)] entry)
+     :temp-map (assoc temp-map temp-id ref)
+     :item {:status :new :temp-id temp-id :ref ref :revision revision}
+     :changed true}))
+
+(defn- apply-generic-op [state op temp-map seq]
+  (let [op-ref (resolve-op-ref temp-map (:ref op))]
     (case (:op op)
-      :record/create
-      (let [temp-id (:temp-id op)
-            record (:record op)
-            id (str "r-" (uuid))
-            ref (record-ref sid id)
-            revision (str "rev:" (uuid))
-            fields (or (:fields record) {})
-            entry {:record (merge record
-                                  {:ref ref
-                                   :revision revision
-                                   :recorded-at (or (:recorded-at record) (now))
-                                   :fields fields})
-                   :meta (or (:meta op) {})
-                   :version {:state :active :seq seq :committed-at (now) :transaction-id nil}
-                   :links []}
-            state (assoc-in state [:records (entry-key ref)] entry)]
-        {:state state
-         :temp-map (assoc temp-map temp-id ref)
-         :item {:op-index nil :status :new :temp-id temp-id :ref ref :revision revision}
-         :changed true})
+      :record/create (apply-create state op temp-map seq nil)
 
       :record/patch
       (if-let [entry (record-entry state op-ref)]
@@ -445,6 +531,38 @@
 
       {:error {:status 400 :code :invalid-request :message (str "unknown op: " (:op op))}})))
 
+(defn- apply-task-op [state vocab op temp-map seq transaction-id]
+  (let [{:keys [ok descriptor] :as plan} (task-plan state vocab op)]
+    (cond
+      (not ok) {:error plan}
+
+      (= :task/derive (:op op))
+      (let [created (apply-create state (assoc plan :temp-id (:temp-id op)) temp-map seq transaction-id)
+            ref (get-in created [:item :ref])]
+        (-> created
+            (assoc-in [:state :records (entry-key ref) :links] [[ref :derived-from (:source descriptor)]])
+            (update :item merge descriptor)))
+
+      :else
+      (let [ref (:ref op)
+            revision (str "rev:" (uuid))
+            entry (-> (:entry plan)
+                      (assoc-in [:record :revision] revision)
+                      (assoc :version (active-version seq transaction-id)))]
+        {:state (assoc-in state [:records (entry-key ref)] entry)
+         :temp-map temp-map
+         :item (assoc descriptor :status :changed :ref ref :revision revision)
+         :changed true}))))
+
+(defn- apply-op [state vocab op temp-map seq transaction-id]
+  (if (task/task-op? (:op op))
+    (apply-task-op state vocab op temp-map seq transaction-id)
+    (if-let [blocked (generic-task-problem state temp-map #{} op)]
+      {:error blocked}
+      (let [result (apply-generic-op state op temp-map seq)]
+        (cond-> result
+          (:error result) (assoc-in [:error :code] :validation-failed))))))
+
 (defn- invalid-patch-op [state vocab op]
   (when (= :record/patch (:op op))
     (let [ref (parse-ref (:space-id state) (:ref op))
@@ -463,89 +581,93 @@
     (or (nil? expected)
         (= expected current))))
 
+(defn- apply-ops [state vocab ops seq transaction-id]
+  (reduce (fn [{:keys [state temp-map items changed]} op]
+            (let [result (apply-op state vocab op temp-map seq transaction-id)]
+              (if-let [error (:error result)]
+                (reduced {:error (operation-error error (count items))})
+                {:state (:state result)
+                 :temp-map (:temp-map result)
+                 :items (conj items (assoc (:item result) :op-index (count items)))
+                 :changed (or changed (:changed result))})))
+          {:state state :temp-map {} :items [] :changed false}
+          ops))
+
+(defn- durable-change [item]
+  (when (:ref item)
+    (assoc (select-keys item [:ref :revision :action :before :after :source :source-revision]) :state :active)))
+
+(defn- persist-commit! [root vocab next-seq preview request transaction-id subject {:keys [state items changed]}]
+  (let [committed-at (now)
+        items (mapv (fn [item]
+                      (cond-> item
+                        (:ref item) (update :ref #(parse-ref (:space-id state) %))))
+                    items)
+        receipt {:transaction-id transaction-id
+                 :preview-id (:preview-id request)
+                 :preview-digest (:preview-digest request)
+                 :vocabulary (:vocabulary vocab)
+                 :status (if changed :committed :unchanged)
+                 :prepared-by (:prepared-by preview)
+                 :committed-by subject
+                 :completed-at committed-at
+                 :committed-at (when changed committed-at)
+                 :seq (when changed next-seq)
+                 :items items}]
+    (when changed
+      (let [next-state (remember-pending-receipt root (assoc state :head-seq next-seq) receipt)]
+        (write-edn! (state-file root) next-state)
+        (append-edn! (commits-file root)
+                     {:seq next-seq
+                      :committed-at committed-at
+                      :transaction-id transaction-id
+                      :changed (into [] (keep durable-change) items)
+                      :entries (into [] (keep #(when-let [ref (:ref %)] (record-entry next-state ref))) items)})))
+    (write-edn! (transaction-path root transaction-id) receipt)
+    {:ok true :status 201 :body receipt}))
+
+(defn- commit-ops [cfg space root transaction-id request subject preview]
+  (let [current (state cfg space)
+        ops (:ops (:request preview))
+        missing (missing-blobs root (:request preview))
+        vocab (vocabulary cfg space)
+        invalid-patch (some #(invalid-patch-op current vocab %) ops)
+        base (base-map (:request preview))
+        invalid-base (first (remove #(base-ok? current base %) ops))]
+    (cond
+      (seq missing)
+      {:ok false :status 409 :code :missing-blob :message "preview references missing blobs" :details {:blobs missing}}
+
+      invalid-patch
+      {:ok false :status 422 :code :validation-failed :message (str "missing required fields: " (str/join ", " (sort (map name (:missing invalid-patch))))) :details {:ref (:ref invalid-patch)}}
+
+      invalid-base
+      {:ok false :status 409 :code :revision-conflict :message "base revision conflict" :details {:ref (:ref invalid-base)}}
+
+      :else
+      (let [next-seq (inc (or (:head-seq current) 0))
+            applied (apply-ops current vocab ops next-seq transaction-id)]
+        (or (:error applied)
+            (persist-commit! root vocab next-seq preview request transaction-id subject applied))))))
+
 (defn commit-preview [cfg space transaction-id request subject]
   (if-let [root (spaces/space-root cfg space)]
-    (let [existing (read-edn-file (transaction-path root transaction-id))]
-      (if existing
-        (if (and (= (:preview-id existing) (:preview-id request))
-                 (= (:preview-digest existing) (:preview-digest request)))
-          {:ok true :status 200 :body existing}
-          {:ok false :status 409 :code :operation-id-reused :message "operation id reused"})
+    (if-let [existing (read-receipt root transaction-id)]
+      (if (and (= (:preview-id existing) (:preview-id request))
+               (= (:preview-digest existing) (:preview-digest request)))
+        {:ok true :status 200 :body existing}
+        {:ok false :status 409 :code :operation-id-reused :message "operation id reused"})
+      (if-let [marker (pending-receipt root transaction-id)]
+        (reconciliation-required transaction-id marker)
         (if-let [preview (read-edn-file (preview-path root (:preview-id request)))]
-          (let [now-ms (.getTime (js/Date.))]
-            (cond
-              (not= (:preview-digest request) (:digest preview))
-              {:ok false :status 409 :code :preview-expired :message "preview digest mismatch"}
+          (cond
+            (not= (:preview-digest request) (:digest preview))
+            {:ok false :status 409 :code :preview-expired :message "preview digest mismatch"}
 
-              (> now-ms (.getTime (js/Date. (:expires-at preview))))
-              {:ok false :status 410 :code :preview-expired :message "preview expired"}
+            (> (.getTime (now)) (.getTime (js/Date. (:expires-at preview))))
+            {:ok false :status 410 :code :preview-expired :message "preview expired"}
 
-              :else
-              (let [state (state cfg space)
-                    missing (missing-blobs root (:request preview))
-                    vocab (vocabulary cfg space)
-                    invalid-patch (some #(invalid-patch-op state vocab %) (:ops (:request preview)))
-                    base (base-map (:request preview))
-                    invalid-base (first (remove #(base-ok? state base %) (:ops (:request preview))))]
-                (cond
-                  (seq missing)
-                  {:ok false :status 409 :code :missing-blob :message "preview references missing blobs" :details {:blobs missing}}
-
-                  invalid-patch
-                  {:ok false :status 422 :code :validation-failed :message (str "missing required fields: " (str/join ", " (sort (map name (:missing invalid-patch))))) :details {:ref (:ref invalid-patch)}}
-
-                  invalid-base
-                  {:ok false :status 409 :code :revision-conflict :message "base revision conflict" :details {:ref (:ref invalid-base)}}
-
-                  :else
-                  (let [next-seq (inc (or (:head-seq state) 0))
-                        applied (reduce (fn [{:keys [state temp-map items] :as acc} op]
-                                          (if (:error acc)
-                                            (reduced acc)
-                                            (let [result (apply-op state op temp-map base next-seq)]
-                                              (if (:error result)
-                                                (reduced result)
-                                                {:state (:state result)
-                                                 :temp-map (:temp-map result)
-                                                 :items (conj items (assoc (:item result) :op-index (count items)))
-                                                 :changed (or (:changed acc) (:changed result))}))))
-                                        {:state state :temp-map {} :items [] :changed false}
-                                        (:ops (:request preview)))
-                        changed (:changed applied)]
-                    (if (:error applied)
-                      (assoc applied :ok false :status 409 :code :validation-failed :message (get-in applied [:error :message]))
-                      (let [next-state (if changed
-                                         (assoc (:state applied) :head-seq next-seq)
-                                         (:state applied))
-                            committed-at (now)
-                            items (mapv (fn [item]
-                                          (cond-> item
-                                            (:ref item) (update :ref #(parse-ref (:space-id state) %))))
-                                        (:items applied))
-                            receipt {:transaction-id transaction-id
-                                     :preview-id (:preview-id request)
-                                     :preview-digest (:preview-digest request)
-                                     :vocabulary (:vocabulary (vocabulary cfg space))
-                                     :status (if changed :committed :unchanged)
-                                     :prepared-by (:prepared-by preview)
-                                     :committed-by subject
-                                     :completed-at committed-at
-                                     :committed-at (when changed committed-at)
-                                     :seq (when changed next-seq)
-                                     :items items}]
-                        (when changed
-                          (write-edn! (state-file root) next-state)
-                          (append-edn! (commits-file root)
-                                       {:seq next-seq
-                                        :committed-at committed-at
-                                        :transaction-id transaction-id
-                                        :changed (vec (keep #(when (:ref %) {:ref (:ref %) :revision (:revision %) :state :active}) items))
-                                        :entries (vec (keep (fn [item]
-                                                              (when (:ref item)
-                                                                (get-in next-state [:records (entry-key (parse-ref (:space-id state) (:ref item)))])))
-                                                            items))}))
-                        (write-edn! (transaction-path root transaction-id) receipt)
-                        {:ok true :status 201 :body receipt})))))))
+            :else (commit-ops cfg space root transaction-id request subject preview))
           {:ok false :status 404 :code :not-found :message "preview not found"})))
     {:ok false :status 404 :code :not-found :message "unknown space"}))
 
@@ -678,11 +800,12 @@
 
 (defn get-transaction [cfg space transaction-id]
   (if-let [root (spaces/space-root cfg space)]
-    (if-let [receipt (read-edn-file (transaction-path root transaction-id))]
+    (if-let [receipt (read-receipt root transaction-id)]
       {:ok true :body receipt}
-      {:ok false :status 404 :code :not-found :message "transaction not found"})
+      (if-let [marker (pending-receipt root transaction-id)]
+        (reconciliation-required transaction-id marker)
+        {:ok false :status 404 :code :not-found :message "transaction not found"}))
     {:ok false :status 404 :code :not-found :message "unknown space"}))
-
 
 (defn object-model [cfg space]
   (let [model (model-page cfg space)]

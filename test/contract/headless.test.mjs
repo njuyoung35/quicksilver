@@ -25,7 +25,7 @@ test('headless composition boots and restores v1 records without workbench sourc
   })
 
   // No plugins/qs-workbench, browser source, render.mjs, Java build or UI artifacts.
-  for (const source of ['boot.mjs', 'apps/server', 'core/src', 'runtime/src', 'hosts/node', 'plugins/pim']) {
+  for (const source of ['boot.mjs', 'apps/server', 'bundles', 'core/src', 'runtime/src', 'hosts/node', 'plugins/pim']) {
     const dest = join(app, source)
     await mkdir(dirname(dest), { recursive: true })
     await cp(join(repo, source), dest, { recursive: true })
