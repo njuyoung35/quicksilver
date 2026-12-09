@@ -16,8 +16,8 @@ date: 2026-12-09
 | **A2** Task + Inspector | 일부 통과 | [도메인 규칙](../../plugins/pim/src/qs/pim/task.cljc)과 [PIM 커밋 연결](../../plugins/pim/src/qs/pim.cljs)은 Capture를 보존한 Task 파생·완료, stale/forged 거절, 상태-영수증 불일치 진단을 제공한다. [Inspector](../../apps/workbench/src/qs/ui/workbench/task_inspector.cljs)는 명시적 preview→commit, 실패 시 새 쓰기 자동 재시도 금지를 적용한다. [도메인](../../test/contract/task.test.mjs)·[브라우저](../../ui-runtime/test/browser/workbench.spec.mjs) 테스트가 synthetic fixture에서 확인한다. 전체 취소·crash 복구·외부 인증 UX는 별도다. |
 | **B3** 실행·수명 | 일부 통과 | [실행 인스턴스](../../runtime/src/qs/runtime/application.cljs)와 [명령 실행](../../runtime/src/qs/commands.cljc)이 등록·취소·짧은 trace를 소유한다. [계약 테스트](../../test/contract/runtime-lifecycle.test.mjs)는 두 문맥·실패/역순 정리·늦은 완료를 검증한다. 엔진·스키마·인덱스 비교는 별도 게이트다. |
 | **B4** 확장 | 일부 통과 | `bundles`의 명시 조합, data-only 정의·trusted 구현 결속, feature off와 dispose/실패 검증. [조합 테스트](../../test/contract/bundle-profile.test.mjs)와 [코어 registry 테스트](../../test/contract/definition-plan.test.mjs)가 있다. 동적 unload·외부 코드는 아직 아니다. |
-| **B5** UI·기술 실험 | 예정 | 필요한 기술에 대해 version/host/rollback을 기록. 기능 동작이 검증되지 않으면 기본 의존성에 추가하지 않음. |
-| **R1** 배포·profile | 일부 통과 | 생성된 제품 자산의 pack 포함 규칙을 수정했고, clean tarball을 별도 디렉터리에 풀어 `headless`와 `declarative`를 각각 기동했다. 제품 `/js/main.js`는 200, Lab 경로는 404였다. UI 기본값·legacy 제거·운영 데이터 이관은 별도 승인이다. |
+| **B5** UI·기술 실험 | 보류 결정 | [decision ledger](decisions.md)에 re-frame2/Nexus/Statecharts를 아직 채택하지 않은 근거와 재개 조건을 기록했다. 현재 runtime의 두 문맥·늦은 완료·정리 계약은 B3 테스트로 고정했고, 후보 엔진의 실제 nbb 호스트·버전·정리 검증 없이는 의존성을 추가하지 않는다. |
+| **R1** 배포·profile | 통과(패키징) | 생성된 제품 자산의 pack 포함 규칙을 수정했고, clean tarball을 별도 디렉터리에 풀어 `headless`·`declarative`·`legacy`를 각각 기동했다. declarative 제품 `/js/main.js`와 legacy `/assets/app.js`는 200, Lab 경로는 404였다. UI 기본값·legacy 제거·운영 데이터 이관은 별도 승인이다. |
 
 ## 파일 및 데이터 경계
 
