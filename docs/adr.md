@@ -179,6 +179,8 @@ author: deepseek
 
 ## ADR-0025 — Workbench split and plugin vocabulary
 
+> Superseded by ADR-0026, which consolidates the split plugins into `plugins/qs-workbench` features.
+
 **결정.** 거대한 `plugins/qs-workbench`를 `workbench-shell`, `workbench-explorer`, `workbench-editor`, `workbench-dock`, `workbench-palette`로 나눈다. Workbench server assembly·routing·asset host는 `bundles/qs-workbench`가 소유한다. `module`은 사용자 선택 단위에서 폐기하고, bundle의 plugin/feature 선택으로 대체한다.
 
 **근거.** view container 하나와 view 하나를 위해 거대한 plugin을 유지하면 소유권·배포·테스트가 섞인다. 기존 view/command ID, placement/order/config provenance는 유지한다.
