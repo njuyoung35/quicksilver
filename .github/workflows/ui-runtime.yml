@@ -4,6 +4,20 @@ on:
   pull_request:
     paths:
       - 'ui-runtime/**'
+      - 'apps/**'
+      - 'bundles/**'
+      - 'core/**'
+      - 'hosts/**'
+      - 'plugins/**'
+      - 'resources/**'
+      - 'runtime/**'
+      - 'server/**'
+      - 'test/**'
+      - 'boot.mjs'
+      - 'render.mjs'
+      - 'ui-mode.mjs'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/ui-runtime.yml'
 
 permissions:

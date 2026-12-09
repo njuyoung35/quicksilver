@@ -1,0 +1,33 @@
+---
+author: deepseek
+status: migration ledger
+date: 2026-12-09
+---
+# Substrate v1 이행 원장
+
+인수인계서 `0.2-refactor-proposal` §§4–7, 11을 구현 위치와 테스트에 연결한다. 빈 패키지나 미검증 엔진을 목표 트리 모양만 맞추려고 만들지 않는다. [기준 인벤토리](current-inventory.md)는 R0 결과, [공개 계약](contracts.md)은 이전 중에도 유지할 경계를 기록한다.
+
+| 게이트 | 상태 | 산출물 / 인수 기준 |
+| --- | --- | --- |
+| **R0** 기준선 | 통과 | synthetic 루트 서버 smoke 74/74, legacy smoke, CLI 2/2, UI unit 19/171·browser 18/18. pack의 기존 누락을 기록. |
+| **A1** Journal | 이행 중 | 기존 v1 Capture에 한 번만 쓰고, CLI에서 원문·ref/instant·zone 날짜 조회, 재시작 후 조회/export 확인. |
+| **B1** Headless | 이행 중 | `apps/server`가 `hosts/node`와 PIM을 조립. UI 소스·artifact 없이 별도 부팅, UI 호스트에서 기존 계약 유지. |
+| **B2** 정의·자원 | 예정 | `apps/workbench`·`apps/lab` 분리, 제품/실험 EDN 소유권 및 compile 경계, legacy manifest의 순수 normalize와 진단. |
+| **A2** Task + Inspector | 예정 | 파생 Task와 원본 ref/revision, 성공 receipt·실패·중복·stale, 키보드 접근 기록. |
+| **B3** 실행·수명 | 예정 | `core`의 최소 참조/호출 계약과 `runtime`의 인스턴스, registry 수명·trace. optional 엔진은 실제 호스트에서 비교. |
+| **B4** 확장 | 예정 | `bundles`의 명시 조합, data-only 정의·trusted 구현 결속, feature off와 dispose/실패 검증. |
+| **B5** UI·기술 실험 | 예정 | 필요한 기술에 대해 version/host/rollback을 기록. 기능 동작이 검증되지 않으면 기본 의존성에 추가하지 않음. |
+| **R1** 배포·profile | 예정 | clean pack/install smoke, v1/CLI/legacy 호환과 배포 구성 비교. 운영 이관·활성 전환은 별도 결정. |
+
+## 파일 및 데이터 경계
+
+| 현재 책임 | 목표 방향 (이동과 의미 변경을 분리) |
+| --- | --- |
+| 루트 dev/부트, HTTP, auth, fs | `hosts/node`로 Node 구현 분리, `apps/server`에 합성. 루트 CLI 및 DSH 진입점 호환. |
+| workbench projection 및 UI 파일/페이지 명령 | UI 플러그인에서 소유. domain 페이지/space는 `plugins/pim` 내부에 두고 서버/브라우저 transport에 투영. |
+| 명령의 등록과 invocation | command 정의 및 application-local runtime 분리. 초기에 기존 식별자와 wire effects 유지. |
+| PIM preview/commit 및 Objects | 기존 디스크 형식·원본·정의 유지. provider와 domain 정책을 단계적으로 분리. |
+| Replicant 제품, Zag lab, 컴파일러 | 앱별 진입점과 fixture 소유를 분리하고, 공통 렌더링/디자인을 `plugins/ui`로. 선언에 적힌 위젯과 실제 bind된 위젯을 구별. |
+| 배포의 `index.js`/Cordis 패치, CLI/MCP, legacy Lit | 구조 개선 중 호환을 유지. QS 조합과 DSH 설치를 혼동하지 않고 rollback 표면 삭제는 별도 승인. |
+
+Source-only 이행은 운영 vault를 수정하지 않는다. 파일 정본 이관이 필요해지면 synthetic 복제본의 dry run, 변경 개수·hash·ref 검증, export/restore, rollback을 먼저 준비한다.

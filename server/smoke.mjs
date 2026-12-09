@@ -12,6 +12,17 @@ import { start } from '../boot.mjs'
 
 const REPO = fileURLToPath(new URL('..', import.meta.url))
 const root = await mkdtemp(join(tmpdir(), 'qs-smoke-'))
+const spacesFile = join(root, 'spaces.edn')
+// Exercise manifest resolution/default selection without loading deployment paths.
+await mkdir(join(root, 'spaces/docs'), { recursive: true })
+await mkdir(join(root, 'spaces/monospace'), { recursive: true })
+await writeFile(join(root, 'spaces/docs/index.md'), '# Synthetic Docs\n')
+await writeFile(join(root, 'spaces/docs/adr.md'), '# Synthetic ADR\n')
+await writeFile(spacesFile, `{:version 1 :default "monospace"
+ :spaces [{:name "docs" :path "spaces/docs" :kind "docs"}
+          {:name "monospace" :path "spaces/monospace"}]}`)
+// v1 loopback authorization is the contract under test, not the operator's token.
+delete process.env.QS_API_TOKEN
 let handle
 for (let attempt = 0; attempt < 5 && !handle; attempt += 1) {
   const port = 20000 + Math.floor(Math.random() * 20000)
@@ -22,7 +33,7 @@ for (let attempt = 0; attempt < 5 && !handle; attempt += 1) {
       root,
       pluginsDir: join(REPO, 'plugins'),
       registryFile: join(REPO, 'registry/index.json'),
-      spacesFile: join(REPO, 'spaces.edn'),
+      spacesFile,
       clientDir: join(REPO, 'client/dist'),
     })
   } catch (error) {
@@ -276,4 +287,4 @@ if (failed) {
   console.error('\nserver smoke failed')
   process.exit(1)
 }
-console.log('\nserver smoke passed')
+console.log(`\nserver smoke passed (${checks.length} checks)`)
