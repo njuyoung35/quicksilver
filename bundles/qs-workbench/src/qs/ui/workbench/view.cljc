@@ -114,20 +114,21 @@
    [:button {:type "button" :class "qs-wb-space-option is-muted" :disabled true}
     "Manage spaces…"]])
 
-(defn- render-drawer-footer [state]
+(defn- render-drawer-footer [state rail?]
   (let [entries [{:id "explorer" :icon "explorer" :title "Explorer"}
                  {:id "search" :icon "search" :title "Search"}
                  {:id "calendar" :icon "calendar" :title "Calendar"}]]
     [:div {:class "qs-wb-drawer-footer"}
-     [:div {:class "qs-wb-pane-tabs" :role "tablist" :aria-label "Sidebar views"}
-      (for [entry entries]
-        [:button {:type "button" :role "tab"
-                  :class (str "qs-wb-pane-tab" (when (= (:activity state) (:id entry)) " is-active"))
-                  :aria-selected (str (= (:activity state) (:id entry)))
-                  :title (:title entry)
-                  :data-wb-pane-tab (:id entry)
-                  :on {:click [:wb/set-activity (:id entry)]}}
-         (icons/icon (:icon entry) {:size 18})])]
+     (when-not rail?
+       [:div {:class "qs-wb-pane-tabs" :role "tablist" :aria-label "Sidebar views"}
+        (for [entry entries]
+          [:button {:type "button" :role "tab"
+                    :class (str "qs-wb-pane-tab" (when (= (:activity state) (:id entry)) " is-active"))
+                    :aria-selected (str (= (:activity state) (:id entry)))
+                    :title (:title entry)
+                    :data-wb-pane-tab (:id entry)
+                    :on {:click [:wb/set-activity (:id entry)]}}
+           (icons/icon (:icon entry) {:size 18})])])
      [:div {:class "qs-wb-space-row"}
       [:button {:type "button" :class "qs-wb-space-trigger"
                 :data-wb-space-trigger true
@@ -389,11 +390,13 @@
                :on {:click [:wb/close-drawers]}}
       (icons/icon "x" {:size 14})]
      (if (and mobile? (= side "left"))
-       (list
-        [:div {:class "qs-wb-drawer-body"}
-         (when (contains? containers "ilhs")
-           [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])]
-        (render-drawer-footer state))
+       (let [rail? (= :rail (get-in (model/mobile-config state) [:drawer :navigation]))]
+         (list
+          [:div {:class "qs-wb-drawer-body"}
+           (when (and rail? (contains? containers "lhs")) (render-activity state))
+           (when (contains? containers "ilhs")
+             [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])]
+          (render-drawer-footer state rail?)))
        (list
         (when (contains? containers "lhs") (render-activity state))
         (when (contains? containers "ilhs")

@@ -15,6 +15,7 @@ date: 2026-12-09
   - Add tests for restore after reload, invalid/stale snapshot, and layout state not overwriting a newer page context.
 - [ ] Evaluate read-only offline page snapshot for PWA (current PWA caches the shell only; `/api`, `/v1`, `/mcp` remain network-only).
 - [ ] Space picker “Manage spaces…” is a disabled placeholder until space administration exists.
+- [ ] If the activity rail is reintroduced, set `:drawer :navigation :rail` in the mobile device config and validate the 44px rail + 92% drawer together.
 - [ ] Create/Capture use browser prompts for this slice; replace with the command-form sheet when the form flow is mobile-ready.
 - [ ] Mobile editor is still a textarea; CodeMirror/mobile formatting toolbar is deferred.
 

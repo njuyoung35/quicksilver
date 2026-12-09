@@ -170,7 +170,8 @@ Mobile App (phone portrait, PWA)
 
 - 폭: viewport의 약 86–92%, 오른쪽은 backdrop. full width보다 “content가 뒤에 남아 있다”는 맥락을 준다.
 - 왼쪽 edge swipe로 열고, backdrop tap 또는 왼쪽 swipe로 닫는다.
-- **activity rail을 없앤다.** drawer body는 pane 하나가 전체 폭을 사용한다.
+- **activity rail을 기본으로 두지 않는다.** drawer body는 pane 하나가 전체 폭을 사용한다.
+- 향후 Discord식 rail이 필요하면 mobile device config의 `:drawer :navigation`을 `:rail`로 바꾼다. 이때 rail은 body 왼쪽 44px에 나타나고, footer의 pane tabs는 숨겨진다. 기본값은 `:footer`.
 - Footer는 두 줄이다.
   1. pane tabs: Explorer / Search / Tasks / Calendar (가로 아이콘, 하단 정렬)
   2. space profile: current space name + chevron, Settings gear
@@ -305,7 +306,7 @@ Palette:  full-screen search/command                     ← nav 숨김
 
 - 모바일 titlebar에서 space selector 제거. back, page title/breadcrumb, save, page overflow만 유지.
 - floating nav: `Navigator / Search / Create / Objects / More`.
-- LeftDrawer: activity rail 제거, full-width pane, 하단 pane tabs, space trigger, 원형 Settings gear.
+- LeftDrawer: activity rail 기본 제거(설정 시 `:navigation :rail`로 재도입 가능), full-width pane, 하단 pane tabs, space trigger, 원형 Settings gear.
 - Space picker는 footer 위쪽으로 열리고 `index.md` 기준으로 전환.
 - Settings는 Space/App 별도 탭. App theme toggle 동작.
 - Objects slot은 `objects/open-inbox` effect를 받아 entry 통계와 최근 entry를 bottom sheet로 표시.

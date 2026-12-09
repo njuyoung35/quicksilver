@@ -50,10 +50,12 @@
   (let [state (assoc model/initial-state :workbench
                      {:devices {:mobile {:breakpoint 600
                                          :hide-containers ["lhs"]
-                                         :drawer {:width "88%"}}}})]
+                                         :drawer {:width "88%" :navigation :rail}}}})]
     (is (= 600 (:breakpoint (model/mobile-config state))))
     (is (= #{"lhs"} (model/hidden-containers state)))
     (is (= "88%" (get-in (model/mobile-config state) [:drawer :width])))
+    (is (= :rail (get-in (model/mobile-config state) [:drawer :navigation])))
+    (is (= :footer (get-in (model/mobile-config model/initial-state) [:drawer :navigation])))
     (is (= #{"lhs" "ilhs"} (model/drawer-containers state)))
     (is (= #{"rhs"} (model/right-drawer-containers state))))
   (is (= #{"lhs" "ilhs" "bhs" "rhs"} (model/hidden-containers model/initial-state)))

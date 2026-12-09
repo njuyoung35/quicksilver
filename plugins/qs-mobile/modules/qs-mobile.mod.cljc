@@ -15,4 +15,5 @@
                        :edge :left
                        :edge-width 28
                        :width "92%"
+                       :navigation :footer
                        :toggle true}}}}}

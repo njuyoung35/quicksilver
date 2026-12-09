@@ -6,10 +6,12 @@ author: deepseek
 Device layout overrides for phones.
 
 - hides `lhs`/`ilhs`/`bhs`/`rhs` by default (dock off)
-- `lhs` + `ilhs` become a full-width left drawer over the center row; `rhs` becomes a right inspector drawer
+- `lhs` + `ilhs` become a 92%-wide left drawer over the center row; `rhs` becomes a right inspector drawer
 - left-edge swipe opens the left drawer; right-edge swipe opens the right drawer; reverse swipes close
-- topbar and statusbar stay fixed
-- breakpoint / drawer width are EDN (`modules/qs-mobile.mod.cljc`)
+- mobile top bar owns page context; the statusbar is hidden
+- drawer footer holds pane tabs plus the space selector and Settings
+- `:drawer :navigation` is `:footer` by default; set it to `:rail` to reintroduce the vertical activity rail
+- breakpoint / drawer width / navigation mode are EDN (`modules/qs-mobile.mod.cljc`)
 
-The payload carries this as `:devices {:mobile {...}}`; the Lit shell applies it
+The payload carries this as `:devices {:mobile {...}}`; the Replicant workbench applies it
 when the viewport is below the breakpoint or the client is mobile.

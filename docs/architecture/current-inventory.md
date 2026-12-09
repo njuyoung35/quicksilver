@@ -45,7 +45,7 @@ DSH index.js / bundles/qs-server/dev.mjs
 | --- | --- |
 | `npm run test:contracts` | 8/8 pass |
 | `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
-| `npm --prefix bundles/qs-workbench test` | 19 tests / 171 assertions |
+| `npm --prefix bundles/qs-workbench test` | 19 tests / 173 assertions |
 | `npm --prefix bundles/qs-workbench run test:browser:built` | 25 browser tests pass; PWA service worker registers; titlebar command-palette button works; mobile floating nav, drawer-footer space/settings, objects and page sheets are covered; product artifact has no lab markers |
 | `npm --prefix packages/qs test` | 11/11 unit tests |
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
