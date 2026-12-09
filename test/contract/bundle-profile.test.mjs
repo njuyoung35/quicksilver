@@ -23,7 +23,7 @@ test('only selected features and explicitly bound definitions take effect', asyn
     }
   })
   await mkdir(pluginsDir)
-  for (const plugin of ['qs-mobile', 'qs-objects', 'workbench-shell', 'workbench-explorer', 'workbench-editor', 'workbench-dock', 'workbench-command-palette', 'workbench-palette']) {
+  for (const plugin of ['qs-workbench', 'qs-objects']) {
     await cp(join(repo, 'plugins', plugin), join(pluginsDir, plugin), { recursive: true })
   }
   for (const id of ['extra-panel', 'unbound']) await mkdir(join(pluginsDir, id))
@@ -44,7 +44,7 @@ test('only selected features and explicitly bound definitions take effect', asyn
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }),
   })).json()
 
-  await assert.rejects(open({ dataPlugins: ['unbound'] }), /unbound code module unbound\/entry\.cljs/)
+  await assert.rejects(open({ dataPlugins: ['unbound'] }), /unbound feature implementation unbound\/entry\.cljs/)
   await assert.rejects(open({ dataPlugins: ['unknown'] }), /selected plugin directory missing/)
   await assert.rejects(open({ disabledFeatures: ['unknown-feature'] }), /not available in this profile/)
   handle = await open({ dataPlugins: ['extra-panel'] })

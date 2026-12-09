@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "page-name"
- :title "Page name"
- :type :titlebar/page-name
- :placements [{:container "titlebar" :slot :items :order 10}]}

@@ -1,7 +1,7 @@
 (ns qs.ui.workbench-test
   (:require [cljs.test :refer-macros [deftest is testing]]
             [qs.ui.workbench.model :as model]
-            [qs.workbench.command-palette :as palette]))
+            [qs.workbench-palette :as palette]))
 
 (def spaces [{:name "notes"} {:name "archive"}])
 

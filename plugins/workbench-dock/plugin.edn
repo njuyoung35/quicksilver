@@ -1,7 +1,0 @@
-{:qs/plugin 1
- :id "workbench-dock"
- :title "Workbench dock"
- :version "0.1.0"
- :views ["views/overview.edn"
-         "views/console.edn"]
-}

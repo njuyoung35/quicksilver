@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "activity"
- :title "Activity"
- :type :activity/bar
- :placements [{:container "lhs" :slot :items :order 10}]}

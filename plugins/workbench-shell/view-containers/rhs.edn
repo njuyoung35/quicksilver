@@ -1,9 +1,0 @@
-{:qs/container 1
- :id "rhs"
- :title "Secondary sidebar"
- :region :rhs
- :layout :column
- :size {:width 320 :min-width 240 :max-width 480}
- :rules {:resizable true}
- :slots {:items {:layout :column :align :stretch}
- :toolbar {:position :top :gap 4}}}

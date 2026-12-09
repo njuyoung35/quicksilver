@@ -1,8 +1,0 @@
-{:qs/container 1
- :id "overlay"
- :title "Overlay"
- :region :overlay
- :layout :overlay
- :size {:width 640 :max-width 720 :max-height 480}
- :rules {:modal true :backdrop true :align :top}
- :slots {:items {:layout :overlay}}}

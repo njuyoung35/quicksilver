@@ -39,8 +39,7 @@ seed:
 
 check:
     cd "{{repo}}" && npm run check
-    cd "{{repo}}" && node bin/qs.mjs dev check plugins/workbench-shell
-    cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-mobile
+    cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-workbench
     cd "{{repo}}" && node bin/qs.mjs dev check plugins/qs-objects
 
 # Contract tests use synthetic roots and loopback only.

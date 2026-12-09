@@ -38,7 +38,7 @@ test('legacy declarations are read without evaluating their implementation; inva
         (fn [dir]
           (let [value (plan/read-plan dir)]
             (clj->js {:ok (:ok? value) :problems (:problems value)
-                      :views (mapv :id (plan/views-of value)) :code (plan/code-modules value)}))))`)
+                      :views (mapv :id (plan/views-of value)) :code (plan/code-features value)}))))`)
   const initial = load(root)
   assert.equal(initial.ok, true)
   assert.deepEqual(initial.views, ['sample'])
@@ -63,4 +63,37 @@ test('legacy declarations are read without evaluating their implementation; inva
     { plugin: 'beta', 'definition-path': 'rename.edn' },
   ])
   assert.deepEqual(invalid.views, [])
+})
+
+test('feature declarations load by default and validate dependencies', async t => {
+  const scratch = await realpath(tmpdir())
+  const root = await mkdtemp(join(scratch, 'qs-features-'))
+  t.after(async () => {
+    assert.equal(dirname(root), scratch)
+    await rm(root, { recursive: true, force: true })
+  })
+  await mkdir(join(root, 'gamma/features'), { recursive: true })
+  await writeFile(join(root, 'gamma/plugin.edn'), `{:qs/plugin 1 :id "gamma"
+    :features {:base {:default true :source "features/base.edn"}
+               :child {:default true :requires [:base] :source "features/child.edn"}
+               :off {:default false :source "features/missing.edn"}}}`)
+  await writeFile(join(root, 'gamma/features/base.edn'), `{:qs/feature 1 :id "base" :title "Base"
+    :contributes {:view-containers [{:qs/container 1 :id "main" :region :main :layout :column}]
+                  :views [{:qs/view 1 :id "base-view" :title "Base" :type :example/render
+                           :placements [{:container "main" :slot :items}]}]}}`)
+  await writeFile(join(root, 'gamma/features/child.edn'), `{:qs/feature 1 :id "child" :title "Child"
+    :contributes {:views [{:qs/view 1 :id "child-view" :title "Child" :type :example/render
+                           :placements [{:container "main" :slot :items}]}]}}`)
+  const load = await loadString(`
+    (do (require '[qs.workbench.legacy-plan :as plan])
+        (fn [dir]
+          (let [value (plan/read-plan dir)]
+            (clj->js {:ok (:ok? value) :problems (:problems value)
+                      :views (mapv :id (plan/views-of value))
+                      :features (mapv :id (get-in value [:entries]))
+                      :code (plan/code-features value)}))))`)
+  const featurePlan = load(root)
+  assert.equal(featurePlan.ok, true)
+  assert.deepEqual(featurePlan.views, ['base-view', 'child-view'])
+  assert.deepEqual(featurePlan.code, [])
 })

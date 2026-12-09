@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "console"
- :title "Console"
- :type :view/console
- :placements [{:container "bhs" :slot :items :order 30}]}

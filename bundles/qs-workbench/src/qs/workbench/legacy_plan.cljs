@@ -3,7 +3,7 @@
   (:require [qs.core.registry :as registry]
             [qs.modules :as modules]))
 
-(def ^:private points #{:plugin :view :container :data-module :code-module})
+(def ^:private points #{:plugin :view :container :data-module :code-feature})
 
 (defn- entry [point id value owner requires]
   {:point point :id id :value value :owner owner :requires requires})
@@ -45,13 +45,18 @@
                                            data-modules)
                                       (for [{:keys [code path problems]} (:modules plugin)
                                             :when (and code (empty? problems))]
-                                        (entry :code-module (str id "/" path) {:dir dir :path path :plugin id}
+                                        (entry :code-feature (str id "/" path) {:dir dir :path path :plugin id}
                                                (assoc owner :definition-path path) []))))))
                         plugins)]
      (validate entries (modules/diagnostics plugins)))))
 
-(defn code-modules [plan]
-  (registry/definitions-at plan :code-module))
+(defn code-features [plan]
+  (registry/definitions-at plan :code-feature))
+
+(defn code-modules
+  "Deprecated alias for code-features; retained for old call sites."
+  [plan]
+  (code-features plan))
 
 (defn with-trusted-contributions
   "Combines the loaded first-party module declarations before a listener is mounted."

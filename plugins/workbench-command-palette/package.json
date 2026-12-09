@@ -1,1 +1,0 @@
-{"name":"@qs/workbench-command-palette","version":"0.1.0","private":true,"description":"Command palette: command catalog, matching, keybindings and chords","type":"module","files":["plugin.edn","modules","src","README.md"]}

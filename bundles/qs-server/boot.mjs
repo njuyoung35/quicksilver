@@ -27,24 +27,24 @@ function inside(root, file) {
 }
 
 /** Resolve only bindings shipped with this app; configured plugin roots own EDN, not executable code. */
-async function bindModules(modules, trusted) {
+async function bindFeatures(features, trusted) {
   const unresolved = new Map(Object.entries(trusted).flatMap(([plugin, paths]) =>
     paths.map(path => [`${plugin}/${path}`, { plugin, path }])))
-  for (const { plugin, path } of modules) {
+  for (const { plugin, path } of features) {
     const ref = `${plugin}/${path}`
-    if (!unresolved.delete(ref)) throw new Error(`quicksilver: unbound code module ${ref}; data plugins cannot execute code`)
+    if (!unresolved.delete(ref)) throw new Error(`quicksilver: unbound feature implementation ${ref}; data plugins cannot execute code`)
   }
-  if (unresolved.size) throw new Error(`quicksilver: missing declared code module ${unresolved.keys().next().value}`)
+  if (unresolved.size) throw new Error(`quicksilver: missing declared feature implementation ${unresolved.keys().next().value}`)
 
   const result = []
-  for (const { path, plugin } of modules) {
+  for (const { path, plugin } of features) {
     const ref = `${plugin}/${path}`
     if (!implementations.has(ref)) {
       const root = realpathSync(join(SHIPPED_PLUGINS, plugin))
       const file = realpathSync(join(root, path))
       if (!inside(root, file)) throw new Error(`quicksilver: invalid implementation path for ${ref}`)
       implementations.set(ref, await loadFile(file))
-      console.log(`[quicksilver] bound module ${path} from ${plugin}`)
+      console.log(`[quicksilver] bound feature ${path} from ${plugin}`)
     }
     result.push({ value: implementations.get(ref), plugin, path })
   }
@@ -56,14 +56,14 @@ async function bindBrowser(pluginsDir, selection) {
     const source = join(ROOT, 'bundles/qs-workbench/src')
     addSource(join(ROOT, 'packages/qs-base/src'))
     addSource(join(SHIPPED_PLUGINS, 'qs-objects', 'src'))
-    addSource(join(SHIPPED_PLUGINS, 'workbench-command-palette', 'src'))
+    addSource(join(SHIPPED_PLUGINS, 'qs-workbench', 'src'))
     addSource(source)
     const read = await loadString(`
       (do (require '[qs.workbench.legacy-plan :as plan])
           (fn [dir plugins] (plan/read-plan dir (js->clj plugins))))`)
     const describe = await loadString(`
       (fn [plan] (clj->js {:ok (:ok? plan) :diagnostics (:diagnostics plan)
-                          :modules (qs.workbench.legacy-plan/code-modules plan)}))`)
+                          :features (qs.workbench.legacy-plan/code-features plan)}))`)
     browserAPI = { read, describe }
   }
   const plan = browserAPI.read(pluginsDir, selection.plugins)
@@ -71,7 +71,7 @@ async function bindBrowser(pluginsDir, selection) {
   if (!description.ok || description.diagnostics.length) {
     throw new Error(`quicksilver: invalid browser definitions: ${description.diagnostics.join('; ')}`)
   }
-  const modules = await bindModules(description.modules, selection['trusted-modules'])
+  const features = await bindFeatures(description.features, selection['trusted-features'] ?? selection['trusted-modules'])
   if (!browserAPI.bind) {
     const { renderMarkdown } = await import('../../render.mjs')
     const bind = await loadString(`
@@ -80,9 +80,9 @@ async function bindBrowser(pluginsDir, selection) {
             (host/bind-routes render plan
               (mapv (fn [binding] {:value (.-value binding)
                                   :owner {:plugin (.-plugin binding) :definition-path (.-path binding)}}) bindings))))`)
-    browserAPI.bind = (plan, modules) => bind(renderMarkdown, plan, modules)
+    browserAPI.bind = (plan, features) => bind(renderMarkdown, plan, features)
   }
-  return browserAPI.bind(plan, modules)
+  return browserAPI.bind(plan, features)
 }
 
 function optionList(config, key) {

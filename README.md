@@ -40,8 +40,9 @@ npm run preview:lab       # 127.0.0.1:8766
 | `bundles/qs-workbench/` | Product UI build, Workbench server composition and browser tests |
 | `bundles/qs-lab/` | Independent experimental UI bundle |
 | `bundles/qs-{base,pim,ui,objects}/` | Bundle manifests/providers |
-| `plugins/workbench-*` | Workbench feature plugins |
-| `plugins/qs-mobile/`, `plugins/qs-objects/` | Device and objects feature plugins |
+| `plugins/qs-workbench/` | Workbench plugin with shell/explorer/editor/dock/palette/mobile features |
+| `plugins/qs-workbench/` | Product Workbench plugin with shell/explorer/editor/dock/palette/mobile features |
+| `plugins/qs-objects/` | Objects domain plugin |
 | `packages/qs/` | Public CLI/MCP package |
 | `docs/` | Product documentation; `docs/_agent/` is working notes |
 

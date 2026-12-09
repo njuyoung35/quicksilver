@@ -109,6 +109,67 @@
             rels)
       [])))
 
+(defn- feature-spec-problems [id spec]
+  (cond-> []
+    (not (or (keyword? id) (string? id))) (conj "feature id must be a string or keyword")
+    (not (map? spec)) (conj "feature spec must be a map")
+    (and (map? spec) (not (string? (:source spec)))) (conj "feature :source must be a string")
+    (and (map? spec) (contains? spec :default) (not (boolean? (:default spec))))
+    (conj "feature :default must be boolean")))
+
+(defn- feature-entries [plugin-dir id rel definition]
+  (let [root (path/resolve plugin-dir)
+        file (path/resolve root rel)
+        inside? (str/starts-with? file (str root path/sep))
+        feature (if inside? (read-edn-safe file) {:qs/error "feature path escapes plugin"})]
+    (if (contains? feature :qs/error)
+      {:views [] :containers [] :problems [(str "cannot read feature " id ": " (:qs/error feature))]}
+      (let [views (get-in feature [:contributes :views] [])
+            containers (get-in feature [:contributes :view-containers] [])
+            problems (cond-> []
+                       (not= 1 (:qs/feature feature)) (conj "missing or invalid :qs/feature (expected 1)")
+                       (not (vector? views)) (conj "feature :views must be a vector")
+                       (not (vector? containers)) (conj "feature :view-containers must be a vector"))
+            view-entries (mapv (fn [view]
+                                {:path rel :definition view
+                                 :problems (if (map? view) (view-problems view) ["view must be a map"])})
+                              views)
+            container-entries (mapv (fn [container]
+                                     {:path rel :definition container
+                                      :problems (if (map? container) (container-problems container) ["container must be a map"])})
+                                   containers)]
+        {:views view-entries :containers container-entries :problems problems}))))
+
+(defn- load-features [plugin-dir features]
+  (let [loaded (atom [])
+        problems (atom [])]
+    (doseq [[raw-id spec] (sort-by (comp str key) features)
+            :let [id (name raw-id)
+                  problems-for (feature-spec-problems raw-id spec)]]
+      (if (seq problems-for)
+        (swap! problems into (map #(str "feature " id ": " %) problems-for))
+        (if (false? (:default spec))
+          nil
+          (let [rel (:source spec)
+                code? (code-module? rel)
+                entry (if code?
+                        {:path rel :definition nil :problems [] :code true}
+                        (feature-entries plugin-dir id rel nil))]
+            (if code?
+              (swap! loaded conj {:kind :code :id id :spec spec :entry entry})
+              (do
+                (swap! problems into (map #(str "feature " id ": " %) (:problems entry)))
+                (swap! loaded conj {:kind :data :id id :spec spec
+                                    :views (:views entry) :containers (:containers entry)})))))))
+    (let [loaded-ids (set (map :id @loaded))
+          missing (for [feature @loaded
+                        requirement (or (get-in feature [:spec :requires]) [])
+                        :when (not (contains? loaded-ids (name requirement)))]
+                    (str "feature " (:id feature) ": missing required feature " requirement))]
+      {:features @loaded :problems (into @problems missing)})))
+
+
+
 (defn- load-plugin [plugins-dir dir-name]
   (let [dir (path/join plugins-dir dir-name)
         manifest-file (path/join dir "plugin.edn")]
@@ -122,6 +183,8 @@
            :views [] :containers [] :modules []
            :problems [(str "cannot read plugin.edn: " (:qs/error manifest))]}
           (let [lists [:views :view-containers :modules]
+                features (:features manifest)
+                feature-specs? (map? features)
                 problems (cond-> []
                            (not= 1 (:qs/plugin manifest))
                            (conj "missing or invalid :qs/plugin (expected 1)")
@@ -129,8 +192,11 @@
                            (not (and (string? (:id manifest)) (seq (:id manifest))))
                            (conj "missing :id")
 
-                           (not-any? #(contains? manifest %) lists)
-                           (conj "missing :views, :view-containers or :modules")
+                           (and (contains? manifest :features) (not (map? features)))
+                           (conj ":features must be a map")
+
+                           (and (not feature-specs?) (not-any? #(contains? manifest %) lists))
+                           (conj "missing :views, :view-containers, :modules or :features")
 
                            (and (contains? manifest :views) (not (vector? (:views manifest))))
                            (conj ":views must be a vector")
@@ -140,12 +206,19 @@
                            (conj ":view-containers must be a vector")
 
                            (and (contains? manifest :modules) (not (vector? (:modules manifest))))
-                           (conj ":modules must be a vector"))]
+                           (conj ":modules must be a vector"))
+                feature-data (if feature-specs? (load-features dir features)
+                                 {:features [] :problems []})
+                feature-views (mapcat (fn [feature] (or (:views feature) [])) (:features feature-data))
+                feature-containers (mapcat (fn [feature] (or (:containers feature) [])) (:features feature-data))
+                feature-modules (map (fn [feature] (:entry feature))
+                                     (filter #(= :code (:kind %)) (:features feature-data)))]
             {:id (:id manifest) :dir dir :manifest manifest
-             :views (load-list dir manifest :views :view)
-             :containers (load-list dir manifest :view-containers :container)
-             :modules (load-list dir manifest :modules :module)
-             :problems problems}))))))
+             :features (:features feature-data)
+             :views (into (load-list dir manifest :views :view) feature-views)
+             :containers (into (load-list dir manifest :view-containers :container) feature-containers)
+             :modules (into (load-list dir manifest :modules :module) feature-modules)
+             :problems (into problems (:problems feature-data))}))))))
 
 (defn load-all
   "Loads every plugin directory under `plugins-dir`."
@@ -189,8 +262,9 @@
              (map (fn [problem] (str (:id plugin) ": " problem)) (:problems plugin))
              (for [[kind entries] [[:view (:views plugin)]
                                    [:container (:containers plugin)]
-                                   [:module (:modules plugin)]]
+                                   [:module (:modules plugin)]
+                                   [:feature (get plugin :features [])]]
                    entry entries
-                   problem (:problems entry)]
+                   problem (if (= kind :feature) [] (:problems entry))]
                (str (:id plugin) "/" (:path entry) " (" (name kind) "): " problem))))
           plugins))

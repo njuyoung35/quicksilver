@@ -1,0 +1,15 @@
+{:qs/plugin 1
+ :id "qs-workbench"
+ :title "Quicksilver Workbench"
+ :version "0.1.0"
+ :api 1
+ :features
+ {:shell           {:default true  :title "Workbench shell"        :source "features/shell.edn"}
+  :explorer        {:default true  :title "Explorer and search"    :requires [:shell] :source "features/explorer.edn"}
+  :editor          {:default true  :title "Editor"                 :requires [:shell] :source "features/editor.edn"}
+  :dock            {:default true  :title "Workbench dock"         :requires [:shell] :source "features/dock.edn"}
+  :palette         {:default true  :title "Command palette"        :requires [:shell] :source "features/palette.cljc"}
+  :page-picker     {:default true  :title "Page picker"            :requires [:shell] :source "features/page-picker.cljc"}
+  :form            {:default true  :title "Command forms"          :requires [:shell] :source "features/form.cljc"}
+  :input-prefixes  {:default true  :title "Input prefixes"         :requires [:shell] :source "features/input-prefixes.cljc"}
+  :mobile          {:default true  :title "Mobile workbench"       :requires [:shell] :source "features/mobile.cljc"}}}

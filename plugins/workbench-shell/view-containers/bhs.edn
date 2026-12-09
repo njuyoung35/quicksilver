@@ -1,9 +1,0 @@
-{:qs/container 1
- :id "bhs"
- :title "Dock"
- :region :bhs
- :layout :tabs
- :size {:height 240 :min-height 120 :max-height 480}
- :rules {:resizable true}
- :slots {:items {:layout :tabs}
- :toolbar {:position :end :gap 4}}}

@@ -1,8 +1,0 @@
-{:qs/plugin 1
- :id "workbench-palette"
- :title "Command input"
- :version "0.1.0"
- :modules ["modules/qs-input-prefixes.mod.cljc"
-           "modules/qs-page-picker.mod.cljc"
-           "modules/qs-form.mod.cljc"]
-}

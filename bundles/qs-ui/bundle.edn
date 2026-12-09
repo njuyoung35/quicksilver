@@ -1,9 +1,10 @@
 {:qs/bundles 1
- :bundles {"qs-ui" {:requires ["qs-pim"] :providers ["browser-workbench"] :runtime "qs-runtime-nexus"
-                    :plugins ["workbench-shell" "workbench-explorer" "workbench-editor"
-                              "workbench-dock" "workbench-command-palette" "workbench-palette" "qs-mobile"]
-                    :trusted-modules {"qs-mobile" ["modules/qs-mobile.mod.cljc"]
-                                      "workbench-command-palette" ["modules/command-palette.mod.cljc"]
-                                      "workbench-palette" ["modules/qs-input-prefixes.mod.cljc"
-                                                           "modules/qs-page-picker.mod.cljc"
-                                                           "modules/qs-form.mod.cljc"]}}}}
+ :bundles {"qs-ui" {:requires ["qs-pim"]
+                    :providers ["browser-workbench"]
+                    :runtime "qs-runtime-nexus"
+                    :plugins ["qs-workbench"]
+                    :trusted-features {"qs-workbench" ["features/palette.cljc"
+                                                      "features/page-picker.cljc"
+                                                      "features/form.cljc"
+                                                      "features/input-prefixes.cljc"
+                                                      "features/mobile.cljc"]}}}}

@@ -182,3 +182,9 @@ author: deepseek
 **결정.** 거대한 `plugins/qs-workbench`를 `workbench-shell`, `workbench-explorer`, `workbench-editor`, `workbench-dock`, `workbench-palette`로 나눈다. Workbench server assembly·routing·asset host는 `bundles/qs-workbench`가 소유한다. `module`은 사용자 선택 단위에서 폐기하고, bundle의 plugin/feature 선택으로 대체한다.
 
 **근거.** view container 하나와 view 하나를 위해 거대한 plugin을 유지하면 소유권·배포·테스트가 섞인다. 기존 view/command ID, placement/order/config provenance는 유지한다.
+
+## ADR-0026 — one qs-workbench plugin with features
+
+**결정.** `plugins/qs-workbench` 하나가 product Workbench plugin이 된다. shell, explorer, editor, dock, palette, page-picker, form, input-prefixes, mobile은 `features/<id>.{edn,cljc}`로 선언한다. `plugin.edn`은 `:features` map으로 default/requires/source를 소유한다. palette engine은 `src/qs/workbench_palette.cljc`에 두고, `src/qs/workbench/<feature>.cljc`처럼 feature 이름을 namespace 디렉터리로 중첩하지 않는다.
+
+**근거.** `6d09e16` 경계 보고서와 extension taxonomy draft의 2계층 모델(plugin → feature)에 맞춘다. 이전의 `workbench-shell`/`workbench-explorer`/`workbench-command-palette`/`qs-mobile` 분리는 feature를 plugin으로 승격한 중간 상태였다. command palette는 Workbench shell과 command runtime 없이 독립 활성화될 수 없으므로 독립 plugin이 아니라 Workbench feature가 맞다. `modules/`는 신규 파일에서 폐기하고, feature loader가 data feature와 code feature를 모두 처리한다.

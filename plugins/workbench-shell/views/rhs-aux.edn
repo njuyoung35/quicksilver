@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "rhs-aux"
- :title "Inspector"
- :type :rhs/aux
- :placements [{:container "rhs" :slot :items :order 10}]}

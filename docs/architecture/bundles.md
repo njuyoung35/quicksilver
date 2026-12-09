@@ -33,22 +33,18 @@ A QS bundle is a composition envelope. It selects packages, plugins, providers a
 - The DSH row and `bundles/qs-server/dev.mjs` default to `workbench`.
 - `QS_PROFILE=server` is a developer/test composition selector, not a user-facing UI mode.
 
-## Workbench split
+## Workbench feature plugin
 
-The former `plugins/qs-workbench` monolith is gone. Its declarations are split by ownership:
+`bundles/qs-workbench` is the product UI build and server assembly. Its declarations are one plugin:
 
-| Plugin | Contribution |
+| Plugin | Features |
 | --- | --- |
-| `plugins/workbench-shell` | Containers, titlebar, activity, statusbar, save/theme/layout controls, inspector shell |
-| `plugins/workbench-explorer` | Explorer, search and calendar views |
-| `plugins/workbench-editor` | Text editor view |
-| `plugins/workbench-dock` | Overview and console views |
-| `plugins/workbench-command-palette` | Command palette command/declaration and pure palette engine |
-| `plugins/workbench-palette` | Page picker, form and input-prefix modules |
-| `plugins/qs-mobile` | Device layout feature |
-| `plugins/qs-objects` | Objects inbox and read-only object projection |
+| `plugins/qs-workbench` | shell, explorer, editor, dock, palette, page-picker, form, input-prefixes, mobile |
+| `plugins/qs-objects` | objects |
 
-The server-side assembly (`qs.workbench`, routing, browser asset hosting, legacy manifest normalization) lives with `bundles/qs-workbench`, not in a feature plugin. Existing view IDs, command IDs, placements, order and config provenance are preserved.
+The old split directories (`workbench-shell`, `workbench-explorer`, `workbench-editor`, `workbench-dock`, `workbench-command-palette`, `workbench-palette`, `qs-mobile`) are removed. Existing view/command IDs, placements, order and config provenance are preserved.
+
+The pure command-palette engine is `plugins/qs-workbench/src/qs/workbench_palette.cljc`; its feature declaration is `features/palette.cljc`. The browser adapter remains in `bundles/qs-workbench`.
 
 ## Selection rules
 

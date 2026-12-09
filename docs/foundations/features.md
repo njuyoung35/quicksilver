@@ -57,17 +57,17 @@ author: deepseek
 - [x] when AST compiler and squint client core scaffold
 - [x] file commands (`file:*`) with explorer as consumer
 - [x] page-not-found recovery surface
-- [x] schema-driven command forms (`qs-form.mod`)
+- [x] schema-driven command forms (`features/form.cljc`)
 - [x] command palette namespace prefix (`/`, `:`), shortcut persistence
 - [x] editor `Ctrl/Cmd+S` scoped save
 - [x] object index MVP (`qs-objects`: entries, pages, taxa/frames, @/# mentions, backlinks)
 - [x] time inbox (`Mod-Shift-T`, client/time provenance, `refers-to`)
 - [x] command registry (`qs.commands/register!`, `/api/commands`)
-- [x] code modules (`modules/*.mod.cljc`, self-contained manifest)
+- [x] code features (`features/*.cljc`, self-contained manifest)
 - [x] cooperative cancellation (`qs.cancellation`, `/api/commands/cancel`)
 - [x] PWA (manifest/service worker, standalone)
-- [x] mobile layout (`@qs/mobile`: drawer, bhs off, swipe)
-- [x] command palette (`Ctrl-/`, registry 명령 목록)
+- [x] mobile layout (`qs-workbench` mobile feature: drawer, bhs off, swipe)
+- [x] command palette (`Ctrl-/`, registry 명령 목록; `qs-workbench` palette feature)
 - [x] page picker (`Mod-K`)
 - [x] search (explorer 필터)
 - [ ] full-text search

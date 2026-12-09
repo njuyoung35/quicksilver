@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "search"
- :title "Search"
- :type :view/search
- :placements [{:container "ilhs" :slot :items :order 20}]}

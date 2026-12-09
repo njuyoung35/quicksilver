@@ -10,20 +10,19 @@ The palette is both a product surface and the **command catalog UI**. It is impl
 ## Plugin location
 
 ```text
-plugins/workbench-command-palette/
+plugins/qs-workbench/
 ├─ plugin.edn
-├─ package.json
-├─ modules/command-palette.mod.cljc     ; palette/open + overlay view
-└─ src/qs/workbench/command_palette.cljc ; pure engine
+├─ features/palette.cljc              ; palette/open + overlay view
+└─ src/qs/workbench_palette.cljc      ; pure engine
 ```
 
-The old `workbench-palette` plugin now owns only page picker, command form and input-prefix modules.
+The palette is a feature of the single `qs-workbench` plugin; page picker, command form and input prefixes are sibling features.
 
 Wiring:
 
-- `bundles/qs-ui/bundle.edn` selects the plugin and trusts `modules/command-palette.mod.cljc`.
-- `bundles/qs-workbench/shadow-cljs.edn` adds the plugin `src` to the browser build.
-- `bundles/qs-server/boot.mjs` adds the same source to nbb.
+- `bundles/qs-ui/bundle.edn` selects `qs-workbench` and trusts `features/palette.cljc`.
+- `bundles/qs-workbench/shadow-cljs.edn` adds `plugins/qs-workbench/src` to the browser build.
+- `bundles/qs-server/boot.mjs` adds the same source and feature files to nbb.
 - `bundles/qs-workbench/src/qs/ui/workbench/view.cljc` renders the palette.
 - `bundles/qs-workbench/src/qs/ui/workbench.cljs` owns focus, capture, persistence and execution side effects.
 

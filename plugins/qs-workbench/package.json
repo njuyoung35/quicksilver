@@ -1,0 +1,8 @@
+{
+  "name": "@qs/workbench-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quicksilver Workbench plugin and features",
+  "type": "module",
+  "files": ["plugin.edn", "features", "src", "README.md"]
+}

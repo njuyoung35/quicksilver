@@ -9,7 +9,7 @@
             [qs.runtime.nexus :as runtime-nexus]
             [qs.ui.design.resources :as design-data]
             [qs.ui.scheduler :as scheduler]
-            [qs.workbench.command-palette :as palette]
+            [qs.workbench-palette :as palette]
             [qs.ui.workbench.http :as http]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-inspector :as task-inspector]

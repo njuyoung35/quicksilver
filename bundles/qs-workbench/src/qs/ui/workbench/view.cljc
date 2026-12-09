@@ -5,7 +5,7 @@
    status."
   (:require [clojure.string :as str]
             [qs.ui.icons :as icons]
-            [qs.workbench.command-palette :as palette]
+            [qs.workbench-palette :as palette]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-view :as task-view]))
 

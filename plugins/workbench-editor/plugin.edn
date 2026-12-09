@@ -1,6 +1,0 @@
-{:qs/plugin 1
- :id "workbench-editor"
- :title "Editor"
- :version "0.1.0"
- :views ["views/texteditor.edn"]
-}

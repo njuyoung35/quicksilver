@@ -1,5 +1,0 @@
-{:qs/view 1
- :id "statusbar-save-state"
- :title "Save state"
- :type :statusbar/save-state
- :placements [{:container "statusbar" :slot :items :order 20}]}

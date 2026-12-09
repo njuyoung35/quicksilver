@@ -2,5 +2,6 @@
  :id "qs-objects"
  :title "Objects"
  :version "0.1.0"
- :description "Object index MVP: time entries, space model, mentions, backlinks."
- :modules ["modules/qs-objects.mod.cljc"]}
+ :api 1
+ :features
+ {:objects {:default true :title "Objects inbox and index" :source "features/objects.cljc"}}}

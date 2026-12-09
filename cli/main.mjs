@@ -53,7 +53,7 @@ usage:
 
 examples:
   qd new notes-widget
-  qd check plugins/workbench-shell
+  qd check plugins/qs-workbench
 `)
 }
 
@@ -173,7 +173,19 @@ async function check(argv) {
   }
   if (typeof pkg.name !== 'string' || pkg.name.length === 0) fail('package.json에 name이 없습니다')
   if (typeof pkg.version !== 'string' || pkg.version.length === 0) fail('package.json에 version이 없습니다')
-  if (typeof pkg.dsh?.bundle?.patch !== 'string') fail('package.json에 dsh.bundle.patch가 없습니다')
+
+  const ednFile = join(dir, 'plugin.edn')
+  let discoveredManifest = null
+  if (existsSync(ednFile)) {
+    try {
+      discoveredManifest = await parseEdn(ednFile)
+    } catch {
+      // The full manifest diagnostic is emitted below.
+    }
+  }
+  const featurePlugin = Boolean(discoveredManifest?.features)
+
+  if (!featurePlugin && typeof pkg.dsh?.bundle?.patch !== 'string') fail('package.json에 dsh.bundle.patch가 없습니다')
 
   const patchRel = pkg.dsh?.bundle?.patch
   if (typeof patchRel === 'string') {
@@ -190,9 +202,8 @@ async function check(argv) {
   }
 
   const indexFile = join(dir, pkg.exports?.['.'] ?? 'index.js')
-  if (!existsSync(indexFile)) warn('index.js(또는 exports["."]) 파일이 없습니다')
+  if (!featurePlugin && !existsSync(indexFile)) warn('index.js(또는 exports["."]) 파일이 없습니다')
 
-  const ednFile = join(dir, 'plugin.edn')
   if (!existsSync(ednFile)) {
     fail('plugin.edn이 없습니다')
   } else {
@@ -203,8 +214,41 @@ async function check(argv) {
         const views = Array.isArray(manifest.views) ? manifest.views : []
         const containers = Array.isArray(manifest['view-containers']) ? manifest['view-containers'] : []
         const modules = Array.isArray(manifest.modules) ? manifest.modules : []
-        if (views.length + containers.length + modules.length === 0) {
-          fail('plugin.edn에 :views, :view-containers 또는 :modules가 없습니다')
+        const features = manifest.features && typeof manifest.features === 'object'
+          ? Object.entries(manifest.features)
+          : []
+        if (views.length + containers.length + modules.length + features.length === 0) {
+          fail('plugin.edn에 :views, :view-containers, :modules 또는 :features가 없습니다')
+        }
+
+        for (const [id, spec] of features) {
+          if (!spec || typeof spec.source !== 'string') {
+            fail(`feature ${id}: :source가 없습니다`)
+            continue
+          }
+          const sourceFile = join(dir, spec.source)
+          if (!existsSync(sourceFile)) {
+            fail(`feature ${id}: source 파일이 없습니다: ${spec.source}`)
+            continue
+          }
+          if (/\.(clj|cljc|cljs)$/i.test(spec.source)) {
+            ok(`feature ${id}: code feature`)
+            continue
+          }
+          try {
+            const feature = await parseEdn(sourceFile)
+            if (!feature.feature) {
+              fail(`feature ${id}: :qs/feature 1이 없습니다`)
+              continue
+            }
+            const contributions = feature.contributes ?? {}
+            const contributionCount = (Array.isArray(contributions.views) ? contributions.views.length : 0) +
+              (Array.isArray(contributions['view-containers']) ? contributions['view-containers'].length : 0)
+            if (contributionCount === 0) fail(`feature ${id}: contributes가 비어 있습니다`)
+            else ok(`feature ${id}: ${contributionCount} contributions`)
+          } catch (error) {
+            fail(`feature ${id}: EDN 파싱 실패: ${error.message}`)
+          }
         }
 
         for (const rel of containers) {
@@ -381,6 +425,9 @@ async function parseEdn(file) {
                   :region (some-> (:region m) str)
                   :layout (some-> (:layout m) str)
                   :host (:host m)
+                  :features (:features m)
+                  :contributes (:contributes m)
+                  :feature (contains? m :qs/feature)
                   :module (contains? m :qs/module)
                   :view (contains? m :qs/view)
                   :container (contains? m :qs/container)

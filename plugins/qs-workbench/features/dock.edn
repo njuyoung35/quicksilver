@@ -1,0 +1,1 @@
+{:qs/feature 1, :id "dock", :title "Workbench dock", :contributes {:views [{:qs/view 1, :id "overview", :title "Overview", :type :view/overview, :placements [{:container "bhs", :slot :items, :order 10}]} {:qs/view 1, :id "console", :title "Console", :type :view/console, :placements [{:container "bhs", :slot :items, :order 30}]}], :view-containers []}}

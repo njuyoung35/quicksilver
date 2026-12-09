@@ -36,4 +36,8 @@
         (reject "invalid data plugin ID" {:plugin id})))
     {:profile profile-id :bundles order :providers provider-ids :features enabled
      :plugins (vec (distinct (concat (mapcat :plugins selected) data-plugins)))
-     :trusted-modules (reduce #(merge-with into %1 (:trusted-modules %2)) {} selected)}))
+     :trusted-features (reduce #(merge-with into %1
+                                            (or (:trusted-features %2)
+                                                (:trusted-modules %2)))
+                               {}
+                               selected)}))

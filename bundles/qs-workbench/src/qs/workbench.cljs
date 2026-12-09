@@ -187,7 +187,7 @@
 (defn payload
   "Assembles the workbench and attaches the command catalog."
   [cfg space]
-  (let [{:keys [definition-snapshot command-runtime module-manifests]} cfg
+  (let [{:keys [definition-snapshot command-runtime feature-manifests]} cfg
         snapshot definition-snapshot
         result (assemble (legacy-plan/views-of snapshot) (legacy-plan/containers-of snapshot) cfg space)]
     (qswhen/compile-deep
@@ -196,5 +196,5 @@
                       (into (vec (:diagnostics snapshot)) problems)))
             :commands (commands/metadata command-runtime)
             :command-namespaces (commands/namespaces command-runtime)
-            :devices (contributions/devices module-manifests)
-            :input-prefixes (contributions/input-prefixes module-manifests)))))
+            :devices (contributions/devices feature-manifests)
+            :input-prefixes (contributions/input-prefixes feature-manifests)))))

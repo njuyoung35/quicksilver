@@ -9,7 +9,7 @@ This directory is the `docs` space itself and the human entry point to the repos
 ## Start here
 
 - [Foundations: glossary](foundations/glossary.md) — package, bundle, plugin, feature, definition and retired terms.
-- [Architecture](architecture/README.md) — package boundaries, bundles/profiles, runtime adapters and contracts.
+- [Architecture](architecture/README.md) — package boundaries, bundles/profiles, plugin/feature layout, runtime adapters and contracts.
 - [ADR](adr.md) — decisions, including the removal of UI modes and the Nexus/re-frame2 adapter policy.
 - [Approved UX](approved/ux.md) — human-owned product UX (do not edit from agent work).
 - [Development](architecture/dev.md) — build and test commands.

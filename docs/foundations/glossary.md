@@ -18,14 +18,14 @@ Quicksilver has one product UI and several independently selectable execution un
 | **PIM** | Spaces, Markdown pages, PIM records and managed Task semantics. | `packages/qs-pim/src/qs` |
 | **Bundle** | QS composition of packages/plugins/providers/features. It is executable through a host. An application directory is a bundle, not a separate `apps/` layer. | `bundles/` |
 | **Profile** | Named selection of bundles, features and bindings. `server` is data/API only; `workbench` is the product UI composition. | `bundles/qs-server/bundle.edn` |
-| **Plugin** | Identity and contribution unit with a legacy-compatible `plugin.edn` while the new manifest format is introduced. | `plugins/<plugin-id>/` |
-| **Feature** | Additive group of contributions selected by a profile. It is not a package or an activation mode. | `bundle.edn` feature entries |
+| **Plugin** | Identity/lifecycle/version unit with a `plugin.edn` feature map. | `plugins/<plugin-id>/plugin.edn` |
+| **Feature** | Additive capability inside a plugin, declared in `features/<id>.{edn,cljc}`. It is not a package or an activation mode. | `plugins/<plugin-id>/features/` |
 | **Definition** | Immutable declared value (view, command, plugin, schema contribution). | plugin/package resources |
 | **Contribution point** | Contract describing the shape, ownership and resolution of definitions. | `qs.core.registry` + UI/command owners |
 | **Contribution** | One definition placed at a contribution point. | plugin manifests |
 | **Implementation / adapter** | Executable code bound to a definition by a trusted host package (for example a Zag or runtime engine adapter). | `packages/qs-ui`, `packages/qs-runtime` |
 | **Instance** | Process-local live object/resource produced by activating a definition. | runtime application |
-| **Module** | **Retired as a public selection unit.** Legacy `.mod.cljc` declarations are compatibility input; they no longer define what a user enables. | compatibility only |
+| **Module** | **Retired.** Do not add `modules/` or new `.mod.cljc`; use a feature. Legacy declarations are compatibility input only. | compatibility only |
 | **UI mode** | **Removed.** Do not add `legacy`, `declarative`, `headless`, or `ui-runtime` switches. Choose a bundle/profile at build or deployment time. | — |
 
 ## Rules

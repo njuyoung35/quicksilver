@@ -1,6 +1,6 @@
 {:source-paths ["src" "test"
                 "../qs-lab/src" "../qs-lab/resources" "../qs-lab/test"
-                "../../packages/qs-runtime/src" "../../packages/qs-ui/src" "../../plugins/workbench-command-palette/src" "../../packages/qs-ui/resources" "../../packages/qs-ui/test"]
+                "../../packages/qs-runtime/src" "../../packages/qs-ui/src" "../../plugins/qs-workbench/src" "../../packages/qs-ui/resources" "../../packages/qs-ui/test"]
  :dependencies [[no.cjohansen/replicant "2026.07.1"]
                  [no.cjohansen/nexus "2026.08.1"]]
  :maven {:repositories {"central" {:url "https://repo.maven.apache.org/maven2/"}

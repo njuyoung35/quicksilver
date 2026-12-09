@@ -11,7 +11,7 @@
     "index.js",
     "cordis.patch.yml",
     "plugin.edn",
-    "modules",
+    "features",
     "src"
   ],
   "dsh": {

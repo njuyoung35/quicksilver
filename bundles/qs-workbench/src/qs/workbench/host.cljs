@@ -53,16 +53,16 @@
 (declare routes)
 
 (defn bind-routes [render-markdown plan bindings]
-  (let [modules (mapv (fn [{:keys [value owner]}] (contributions/module value owner)) bindings)
-        manifests (mapv :manifest modules)
+  (let [features (mapv (fn [{:keys [value owner]}] (contributions/feature value owner)) bindings)
+        manifests (mapv :manifest features)
         snapshot (legacy-plan/with-trusted-contributions plan manifests)
         definitions (into (mapv #(assoc % :owner {:plugin "qs-workbench"})
                                 (concat builtin/definitions files/definitions ui/definitions))
-                          (mapcat :commands modules))]
+                          (mapcat :commands features))]
     (when-not (:ok? snapshot)
       (throw (ex-info "invalid trusted browser contributions" {:diagnostics (:diagnostics snapshot)})))
     (fn [cfg]
-      (routes (assoc cfg :definition-snapshot snapshot :module-manifests manifests
+      (routes (assoc cfg :definition-snapshot snapshot :feature-manifests manifests
                      :command-runtime (commands/create! (:application cfg) definitions))
               render-markdown))))
 
