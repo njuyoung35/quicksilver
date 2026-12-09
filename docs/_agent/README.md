@@ -23,6 +23,7 @@ author: deepseek
 - [Contract v0](contract-module-v0.md) — module 스키마, 조립, config, `/api/workbench`, 렌더러 계약
 - [Codebase boundaries review](review-codebase-boundaries.md) — core/UI/plugin 경계와 동작 경로 리뷰
 - [Draft: extension taxonomy](draft-extension-taxonomy.md) — plugin + feature 2계층, 사례 조사, plugin 배분 계획
+- [아키텍처 인수인계 후속안](plan-architecture-increments.md) — Daily Journal/Task Inspector와 UI 없는 부팅을 검증하는 이행 초안
 
 ## 규칙
 
