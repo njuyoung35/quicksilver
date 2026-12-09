@@ -10,7 +10,8 @@
                    "view-containers/bhs.edn"
                    "view-containers/statusbar.edn"
                    "view-containers/overlay.edn"]
- :views ["views/page-name.edn"
+ :views ["views/command-palette-button.edn"
+         "views/page-name.edn"
          "views/space-switcher.edn"
          "views/toggle-left-button.edn"
          "views/toggle-right-button.edn"

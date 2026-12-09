@@ -82,7 +82,7 @@ try {
   check('command form module', Boolean(workbench.views?.['command-form']))
   check('container toolbar slot', workbench.containers?.titlebar?.slots?.toolbar?.position === 'end')
   check('toolbar order preserved by startup snapshot', JSON.stringify(workbench.containers?.titlebar?.toolbar?.map(item => item.id)) ===
-    JSON.stringify(['toggle-left-button', 'toggle-right-button', 'toggle-panel-button', 'objects-time-button', 'save-button', 'theme-button']))
+    JSON.stringify(['command-palette-button', 'toggle-left-button', 'toggle-right-button', 'toggle-panel-button', 'objects-time-button', 'save-button', 'theme-button']))
   check('layered config and provenance preserved', workbench.config?.explorer?.['show-empty-folders'] === true &&
     workbench.provenance?.config?.['explorer/show-empty-folders'] === 'space')
   const toggle = await post('view:toggle-left-sidebar')

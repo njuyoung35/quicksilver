@@ -17,6 +17,7 @@
    "explorer" "FolderTree"
    "files" "Files"
    "search" "Search"
+   "command" "Command"
    "calendar" "CalendarDays"
    "calendar-days" "CalendarDays"
    "close" "X"

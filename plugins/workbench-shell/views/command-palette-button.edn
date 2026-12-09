@@ -1,0 +1,8 @@
+{:qs/view 1
+ :id "command-palette-button"
+ :title "Command palette"
+ :type :ui/icon-button
+ :props {:title "Command palette"
+         :icon "command"
+         :command [:command :palette/open]}
+ :placements [{:container "titlebar" :slot :toolbar :order 5}]}

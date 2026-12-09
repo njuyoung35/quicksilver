@@ -140,6 +140,17 @@ test('serves installable PWA metadata and registers the service worker', async (
   expect(registration.script).toBe(`${runtimeServer.url}/sw.js`);
 });
 
+test('opens the command palette from the titlebar layout controls', async ({ workbench }) => {
+  const { page } = workbench;
+  const button = page.locator('[data-wb-command="palette/open"]');
+  await expect(button).toHaveCount(1);
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.locator('.qs-wb-palette')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.qs-wb-palette')).toBeHidden();
+});
+
 test('derives and completes a managed task from a journal capture', async ({ page, runtimeServer }) => {
   await seedJournalCapture(runtimeServer);
   await page.addInitScript(() => localStorage.setItem('qs-runtime-layout', JSON.stringify({ 'right?': true })));
@@ -165,7 +176,7 @@ test('loads the space, explorer tree and current page', async ({ workbench }) =>
   await expect(page.locator('.qs-wb-status-path')).toHaveText('hello.md');
   await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Notes hello/);
   await expect(page.locator('.qs-wb-statusbar')).toContainText('QS');
-  await expect(page.locator('.qs-wb-toolbar .qs-wb-icon')).toHaveCount(6);
+  await expect(page.locator('.qs-wb-toolbar .qs-wb-icon')).toHaveCount(7);
   await expect(page.locator('.qs-wb-activity .qs-wb-icon')).toHaveCount(3);
 });
 
