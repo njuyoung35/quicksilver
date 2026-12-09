@@ -664,5 +664,82 @@
 .qs-wb-objects-entry span { color: var(--qs-color-fg-muted, #aab9cc); font-size: .88em; }
 
 body.qs-wb-swiping { user-select: none; -webkit-user-select: none; }
-.qs-wb-brand-icon { width: 17px; height: 17px; border-radius: 4px; object-fit: cover; }
-.qs-wb-mobile-brand-icon { width: 22px; height: 22px; border-radius: 6px; object-fit: cover; }
+.qs-wb-brand-icon { width: 20px; height: 20px; object-fit: contain; }
+.qs-wb-mobile-brand-icon { width: 24px; height: 24px; object-fit: contain; }
+
+/* Command palette: namespace + command on the left, dim runtime keybinding on the right. */
+.qs-wb-palette-copy { display: flex; align-items: baseline; gap: 3px; min-width: 0; }
+.qs-wb-palette-namespace { color: var(--qs-color-fg-muted, #aab9cc); font-size: .86em; }
+.qs-wb-palette-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-wb-palette-key {
+  flex: 0 0 auto;
+  color: var(--qs-color-fg-muted, #aab9cc);
+  opacity: .72;
+  font: inherit;
+  font-size: .82em;
+  font-family: var(--qs-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  letter-spacing: .01em;
+}
+.qs-wb-palette-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--qs-color-border, #47576c);
+  color: var(--qs-color-fg-muted, #aab9cc);
+  font-size: .78em;
+}
+.qs-wb-palette-footer kbd { font-family: var(--qs-font-mono, ui-monospace, monospace); }
+
+/* Runtime-assembled tooltips for command-bound icon buttons. */
+.qs-wb-icon-button { position: relative; overflow: visible; }
+.qs-wb-tooltip {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  z-index: 85;
+  align-items: center;
+  gap: 10px;
+  min-width: max-content;
+  max-width: 280px;
+  padding: 5px 8px;
+  border: 1px solid var(--qs-color-border, #47576c);
+  border-radius: 6px;
+  background: var(--qs-color-bg-raised, #202b3b);
+  box-shadow: 0 8px 22px rgb(0 0 0 / .3);
+  color: var(--qs-color-fg, #edf3fa);
+  font: inherit;
+  font-size: .82em;
+  font-weight: 400;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.qs-wb-icon-button:hover .qs-wb-tooltip,
+.qs-wb-icon-button:focus-visible .qs-wb-tooltip { display: flex; }
+.qs-wb-tooltip-key {
+  color: var(--qs-color-fg-muted, #aab9cc);
+  opacity: .72;
+  font-family: var(--qs-font-mono, ui-monospace, monospace);
+  font-size: .92em;
+}
+.qs-wb.is-mobile .qs-wb-tooltip { display: none !important; }
+
+.qs-wb-keybinding-editor { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.qs-wb-keybinding-editor p { margin: 0; color: var(--qs-color-fg-muted, #aab9cc); }
+.qs-wb-keybinding-capture {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 1px dashed var(--qs-color-border, #47576c);
+  border-radius: 8px;
+}
+.qs-wb-keybinding-capture kbd {
+  color: var(--qs-color-fg, #edf3fa);
+  font-family: var(--qs-font-mono, ui-monospace, monospace);
+  font-size: 1.05em;
+}
+.qs-wb-keybinding-actions { flex-direction: row; justify-content: flex-end; }
+.qs-wb-keybinding-actions .qs-wb-sheet-action { width: auto; min-height: 36px; border: 1px solid var(--qs-color-border, #47576c); }

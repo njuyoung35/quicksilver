@@ -46,11 +46,11 @@ DSH index.js / bundles/qs-server/dev.mjs
 | --- | --- |
 | `npm run test:contracts` | 8/8 pass |
 | `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
-| `npm --prefix bundles/qs-workbench test` | 19 tests / 173 assertions |
-| `npm --prefix bundles/qs-workbench run test:browser:built` | 26 browser tests pass; PWA service worker registers; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
+| `npm --prefix bundles/qs-workbench test` | 20 tests / 179 assertions |
+| `npm --prefix bundles/qs-workbench run test:browser:built` | 27 browser tests pass; PWA service worker registers; command palette rows show namespace/name and runtime keybindings; Ctrl+Enter keybinding capture works; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
 | `npm --prefix packages/qs test` | 11/11 unit tests |
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
-| clean package boot | pass: 176-file tarball; server UI 404; workbench index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
+| clean package boot | pass: 178-file tarball; server UI 404; workbench index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
 
 The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 

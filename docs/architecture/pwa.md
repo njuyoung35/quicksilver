@@ -20,7 +20,7 @@ The product Workbench is installable as a standalone PWA on HTTPS or `localhost`
 
 ## Asset source
 
-The supplied icon pack lives in `assets/brand/qs/` with its original `asset-manifest.json`. The web subset is copied into the product bundle; desktop/mobile native variants remain source assets until a native host exists. See [`assets/brand/qs/README.md`](../../assets/brand/qs/README.md) for the source-to-served mapping. The in-app brand uses the dark or light 192 icon according to the active theme.
+The supplied icon pack lives in `assets/brand/qs/` with its original `asset-manifest.json`. The web subset is copied into the product bundle; desktop/mobile native variants remain source assets until a native host exists. See [`assets/brand/qs/README.md`](../../assets/brand/qs/README.md) for the source-to-served mapping. The in-app brand uses the monochrome light/dark symbol according to the active theme; full-color icons are reserved for install surfaces.
 
 ## Hosting rules
 

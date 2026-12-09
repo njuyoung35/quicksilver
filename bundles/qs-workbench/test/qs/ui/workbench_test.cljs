@@ -67,3 +67,21 @@
   (is (= :open-right (model/edge-swipe-end {:x 385 :y 10} 290 12 true 28 390 false false)))
   (is (= :close-left (model/edge-swipe-end {:x 250 :y 10} 100 12 true 28 390 true false)))
   (is (nil? (model/edge-swipe-end {:x 250 :y 10} 100 200 true 28 390 true false))))
+
+(deftest command-palette-labels-and-keybindings
+  (is (= {:id "editor/save" :namespace "editor" :name "Save page"}
+         (model/command-parts {:id "editor/save" :title "Save page"})))
+  (is (= "view: Toggle panel"
+         (let [{:keys [namespace name]} (model/command-parts {:id "view:toggle-panel" :title "Toggle panel"})]
+           (str namespace ": " name))))
+  (is (= "Ctrl+Shift+O" (model/display-key "Mod-Shift-O")))
+  (is (= "Ctrl+/" (model/display-key "Ctrl-/")))
+  (is (= "Ctrl+K"
+         (model/command-keybinding
+          {:keybindings {"editor/save" "Ctrl-K"}
+           :workbench {:commands [{:id "editor/save" :key "Mod-S" :title "Save page"}]}}
+          "editor/save")))
+  (is (= "Ctrl+Shift+O"
+         (model/command-keybinding
+          {:workbench {:commands [{:id "objects/open-model" :key "Mod-Shift-O" :title "Open"}]}}
+          "objects/open-model"))))

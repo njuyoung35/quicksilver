@@ -12,6 +12,8 @@ const shellFiles = [
   'js/main.js',
   'manifest.webmanifest',
   'pwa/pwa-icon-192x192.png',
+  'pwa/qs-brand-light-1024.png',
+  'pwa/qs-brand-dark-1024.png',
   'pwa/pwa-icon-512x512.png',
   'pwa/pwa-maskable-512x512.png',
   'pwa/pwa-light-192x192.png',

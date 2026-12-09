@@ -7,6 +7,8 @@ const SHELL = [
   '/js/main.js',
   '/manifest.webmanifest',
   '/assets/pwa/pwa-icon-192x192.png',
+  '/assets/pwa/qs-brand-light-1024.png',
+  '/assets/pwa/qs-brand-dark-1024.png',
   '/assets/pwa/pwa-icon-512x512.png',
   '/assets/pwa/pwa-maskable-512x512.png',
   '/assets/pwa/pwa-light-192x192.png',

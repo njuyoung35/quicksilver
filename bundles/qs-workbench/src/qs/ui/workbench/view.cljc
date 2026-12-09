@@ -20,10 +20,16 @@
 (defn- item-label [item]
   (or (:title item) (:id item) (:type item) "view"))
 
-(defn- icon-button [name title action & [disabled]]
-  [:button {:type "button" :class "qs-wb-icon-button" :title title
+(defn- tooltip [label keybinding]
+  [:span {:class "qs-wb-tooltip" :aria-hidden "true"}
+   [:span label]
+   (when keybinding [:kbd {:class "qs-wb-tooltip-key"} keybinding])])
+
+(defn- icon-button [name title action & [disabled keybinding]]
+  [:button {:type "button" :class "qs-wb-icon-button"
             :aria-label title :disabled (boolean disabled)
             :on {:click action}}
+   (tooltip title keybinding)
    (icons/icon name {:size 16})])
 
 (defn- space-select [state]
@@ -36,13 +42,16 @@
 
 (defn- render-toolbar-item [state item]
   (let [command (model/command-id (:command item))
+        keybinding (when command (model/command-keybinding state command))
         disabled (and (= (:id item) "save-button") (nil? (:currentPath state)))]
     (case (str (:type item))
       "ui/icon-button"
-      [:button {:type "button" :class "qs-wb-icon-button" :title (item-label item)
+      [:button {:type "button" :class "qs-wb-icon-button"
                 :data-wb-command (or command "")
+                :aria-label (item-label item)
                 :disabled (boolean disabled)
                 :on {:click (or (when command [:wb/run-command command]) [:wb/noop])}}
+       (tooltip (item-label item) keybinding)
        (icons/icon (or (:icon item) "circle") {:size 15})]
       [:span {:class "qs-wb-muted"} (item-label item)])))
 
@@ -59,8 +68,8 @@
 
 (defn- brand-icon [state]
   (if (= :light (get-in state [:theme :theme/mode]))
-    "/assets/pwa/pwa-light-192x192.png"
-    "/assets/pwa/pwa-icon-192x192.png"))
+    "/assets/pwa/qs-brand-dark-1024.png"
+    "/assets/pwa/qs-brand-light-1024.png"))
 
 (defn- page-label [path]
   (when-not (str/blank? (str path))
@@ -81,7 +90,7 @@
       [:span {:class "qs-wb-mobile-crumb"}
        (str (or (:space state) "—") (when path (str " / " path)))]]
      [:div {:class "qs-wb-mobile-actions"}
-      (icon-button "save" "Save page" [:wb/save] (nil? path))
+      (icon-button "save" "Save page" [:wb/save] (nil? path) (model/command-keybinding state "editor/save"))
       [:button {:type "button" :class "qs-wb-icon-button" :title "Page actions"
                 :aria-label "Page actions" :data-wb-page-menu true
                 :on {:click [:wb/open-page-menu]}}
@@ -181,10 +190,14 @@
          (into [:div {:class "qs-wb-toolbar"}]
                (map #(render-toolbar-item state %)) tool-items)
          [:div {:class "qs-wb-toolbar"}
-          (icon-button "panel-left" "Toggle left sidebar" [:wb/toggle-left])
-          (icon-button "panel-right" "Toggle right sidebar" [:wb/toggle-right])
-          (icon-button "panel-bottom" "Toggle panel" [:wb/toggle-panel])
-          (icon-button "save" "Save page" [:wb/save] (nil? (:currentPath state)))]))]))
+          (icon-button "panel-left" "Toggle left sidebar" [:wb/toggle-left]
+                       false (model/command-keybinding state "view:toggle-left-sidebar"))
+          (icon-button "panel-right" "Toggle right sidebar" [:wb/toggle-right]
+                       false (model/command-keybinding state "view:toggle-right-sidebar"))
+          (icon-button "panel-bottom" "Toggle panel" [:wb/toggle-panel]
+                       false (model/command-keybinding state "view:toggle-panel"))
+          (icon-button "save" "Save page" [:wb/save] (nil? (:currentPath state))
+                       (model/command-keybinding state "editor/save"))]))]))
 
 (defn- render-activity [state]
   (let [active (:activity state)
@@ -369,18 +382,24 @@
                :placeholder "Type a command" :value (:palette-query state)
                :aria-label "Command palette"
                :on {:input [:wb/palette-query :event/target.value]
-                    :keydown [:wb/palette-key :event/key]}}]
+                    :keydown [:wb/palette-key :event/key :event/ctrlKey :event/metaKey]}}]
       [:ul {:class "qs-wb-palette-list"}
        (if (seq commands)
          (for [[item-index command] (map-indexed vector commands)]
-           [:li
-            [:button {:type "button"
-                      :class (str "qs-wb-palette-item" (when (= item-index index) " is-active"))
-                      :on {:click [:wb/run-command (:id command)]}}
-             [:span (:title command)]
-             [:span {:class "qs-wb-muted"} (or (:category command) "")]]])
+           (let [{:keys [namespace name]} (model/command-parts command)
+                 keybinding (model/command-keybinding state command)]
+             [:li
+              [:button {:type "button"
+                        :class (str "qs-wb-palette-item" (when (= item-index index) " is-active"))
+                        :on {:click [:wb/run-command (:id command)]}}
+               [:span {:class "qs-wb-palette-copy"}
+                [:span {:class "qs-wb-palette-namespace"} (str namespace ": ")]
+                [:span {:class "qs-wb-palette-title"} name]]
+               (when keybinding
+                 [:kbd {:class "qs-wb-palette-key"} keybinding])]]))
          [:li {:class "qs-wb-empty"} "No commands"])]
-      [:div {:class "qs-wb-palette-hint"} "↑↓ 이동 · Enter 실행 · Esc 닫기"]]]))
+      [:div {:class "qs-wb-palette-footer"}
+       [:span "Ctrl+Enter  Add keybinding…"]]]]))
 
 (defn- render-drawer [state side open?]
   (let [containers (if (= side "left")
@@ -436,6 +455,7 @@
        (not (:more state))
        (not (:page-menu state))
        (not (:objects-inbox state))
+       (not (:keybinding-editor state))
        (not (get-in state [:layout :drawer]))
        (not (get-in state [:layout :right-drawer]))))
 
@@ -548,6 +568,29 @@
              :on {:click [:wb/open-more]}}
     (icons/icon "more" {:size 19})]])
 
+(defn- render-keybinding-editor [state]
+  (let [editor (:keybinding-editor state)
+        command {:id (:id editor) :title (:title editor)}
+        {:keys [namespace name]} (model/command-parts command)
+        draft (:draft editor)]
+    (sheet-layer
+     [:wb/keybinding-close]
+     (sheet-header "Add keybinding" [:wb/keybinding-close])
+     [:div {:class "qs-wb-keybinding-editor" :data-wb-keybinding-editor true}
+      [:p [:strong (str namespace ": ")] name]
+      [:div {:class "qs-wb-keybinding-capture"}
+       [:span {:class "qs-wb-muted"} "Press a key combination"]
+       [:kbd (if draft (model/display-key draft) "…")]]
+      [:p {:class "qs-wb-muted"} "The binding is stored in this browser and assembled into the UI at runtime."]
+      [:div {:class "qs-wb-sheet-actions qs-wb-keybinding-actions"}
+       [:button {:type "button" :class "qs-wb-sheet-action"
+                 :on {:click [:wb/keybinding-clear]}} "Clear"]
+       [:button {:type "button" :class "qs-wb-sheet-action"
+                 :disabled (nil? draft)
+                 :on {:click [:wb/keybinding-save]}} "Save"]
+       [:button {:type "button" :class "qs-wb-sheet-action"
+                 :on {:click [:wb/keybinding-close]}} "Cancel"]]])))
+
 (defn render-app [state]
   (let [mobile? (:mobile? state)]
     [:div {:class (str "qs-wb" (when mobile? " is-mobile"))
@@ -578,6 +621,7 @@
      (when (and mobile? (:create state)) (render-create-sheet state))
      (when (and mobile? (:more state)) (render-more-sheet state))
      (when (and mobile? (:page-menu state)) (render-page-menu state))
+     (when (:keybinding-editor state) (render-keybinding-editor state))
      (when (:loading state) [:div {:class "qs-wb-loading" :aria-label "Loading"}])
      (when-let [error (:error state)]
        [:div {:class "qs-wb-error"} [:span error]

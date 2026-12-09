@@ -23,7 +23,13 @@
          (fn [logs] (vec (take 50 (cons {:at (now-string) :message (str message)} logs))))))
 
 (defn- render! [{:keys [root state]}]
-  (r/render root (view/render-app @state)))
+  (r/render root (view/render-app @state))
+  ;; Focus after Replicant has mounted the palette. Focusing before the render
+  ;; loses focus when the input node is replaced.
+  (when (:palette @state)
+    (when-let [input (.querySelector root ".qs-wb-palette-input")]
+      (when-not (= input (.-activeElement js/document))
+        (.focus input)))))
 
 (defn- request-render! [app]
   (when (get-in @(:state app) [:task-inspector :open?])
@@ -41,6 +47,20 @@
         (if (map? value) value {}))
       {})
     (catch :default _ {})))
+
+(defn- read-keybindings []
+  (try
+    (if-let [raw (js/localStorage.getItem "qs-runtime-keybindings")]
+      (let [value (js->clj (js/JSON.parse raw))]
+        (if (map? value) value {}))
+      {})
+    (catch :default _ {})))
+
+(defn- persist-keybindings! [app]
+  (try
+    (js/localStorage.setItem "qs-runtime-keybindings"
+                             (js/JSON.stringify (clj->js (:keybindings @(:state app)))))
+    (catch :default _ nil)))
 
 (defn- persist-layout! [app]
   (try
@@ -358,7 +378,23 @@
     (apply-theme! app)
     (request-render! app)))
 
-(defn- palette-key! [app key]
+(defn- event-keybinding [event]
+  (let [key (.-key event)]
+    (when-not (contains? #{"Control" "Shift" "Alt" "Meta"} key)
+      (str (when (.-ctrlKey event) "Ctrl-")
+           (when (.-metaKey event) "Meta-")
+           (when (.-altKey event) "Alt-")
+           (when (.-shiftKey event) "Shift-")
+           (if (= " " key) "Space" key)))))
+
+(defn- open-keybinding-editor! [app command]
+  (update! app assoc :palette false
+           :keybinding-editor {:id (:id command)
+                               :title (:title command)
+                               :namespace (:namespace (model/command-parts command))
+                               :draft (get (:keybindings @(:state app)) (:id command))}))
+
+(defn- palette-key! [app key ctrl? meta?]
   (let [state @(:state app)
         commands (model/visible-commands state)
         index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))]
@@ -367,8 +403,10 @@
       "ArrowDown" (update! app assoc :palette-index (min (max 0 (dec (count commands))) (inc index)))
       "ArrowUp" (update! app assoc :palette-index (max 0 (dec index)))
       "Enter" (when-let [command (nth commands index nil)]
-                (update! app assoc :palette false)
-                (execute! app (:id command) {}))
+                (if (or ctrl? meta?)
+                  (open-keybinding-editor! app command)
+                  (do (update! app assoc :palette false)
+                      (execute! app (:id command) {}))))
       nil)))
 
 (defn- open-palette! [app]
@@ -511,6 +549,8 @@
 (defn- resolve-action [event action]
   (walk/postwalk #(event-value event %) action))
 
+(declare save-keybinding! clear-keybinding!)
+
 (defn- dom-dispatch! [app event action]
   (let [dom-event (or (:replicant/dom-event event) event)
         action (resolve-action dom-event action)
@@ -568,10 +608,13 @@
       :wb/set-panel-tab (update! app assoc :panel-tab (first args))
       :wb/toggle-drawer (toggle-drawer! app (keyword (first args)))
       :wb/close-drawers (close-drawers! app)
+      :wb/keybinding-save (save-keybinding! app)
+      :wb/keybinding-clear (clear-keybinding! app)
+      :wb/keybinding-close (update! app assoc :keybinding-editor nil)
       :wb/palette-open (open-palette! app)
       :wb/palette-close (update! app assoc :palette false)
       :wb/palette-query (update! app assoc :palette-query (or (first args) "") :palette-index 0)
-      :wb/palette-key (palette-key! app (first args))
+      :wb/palette-key (palette-key! app (first args) (second args) (nth args 2))
       :wb/run-command (do (update! app assoc :palette false)
                           (execute! app (first args) {}))
       :wb/resize-start (resize! app (first args) dom-event)
@@ -580,18 +623,57 @@
       (do (log! app (str "unhandled action: " (pr-str action)))
           (request-render! app)))))
 
+(defn- save-keybinding! [app]
+  (when-let [editor (:keybinding-editor @(:state app))]
+    (when-let [key (not-empty (:draft editor))]
+      (swap! (:state app) assoc-in [:keybindings (:id editor)] key)
+      (persist-keybindings! app)
+      (update! app assoc :keybinding-editor nil))))
+
+(defn- clear-keybinding! [app]
+  (when-let [editor (:keybinding-editor @(:state app))]
+    (swap! (:state app) update :keybindings dissoc (:id editor))
+    (persist-keybindings! app)
+    (update! app assoc :keybinding-editor nil)))
+
 (defn- on-keydown [app event]
-  (let [mod (or (.-ctrlKey event) (.-metaKey event))]
+  (let [state @(:state app)
+        mod (or (.-ctrlKey event) (.-metaKey event))]
     (cond
+      (:keybinding-editor state)
+      (if (= "Escape" (.-key event))
+        (do (.preventDefault event) (update! app assoc :keybinding-editor nil))
+        (when-let [key (event-keybinding event)]
+          (.preventDefault event)
+          (update! app assoc-in [:keybinding-editor :draft] key)))
+
       (and mod (= "s" (str/lower-case (.-key event)))) (do (.preventDefault event) (save! app))
       (and mod (contains? #{"?" "/"} (.-key event))) (do (.preventDefault event) (open-palette! app))
       (= "Escape" (.-key event))
       (cond
-        (:palette @(:state app)) (do (.preventDefault event) (update! app assoc :palette false))
-        (or (get-in @(:state app) [:layout :drawer])
-            (get-in @(:state app) [:layout :right-drawer])) (close-drawers! app)
+        (:palette state) (do (.preventDefault event) (update! app assoc :palette false))
+        (:objects-inbox state) (do (.preventDefault event) (update! app assoc :objects-inbox false))
+        (:settings state) (do (.preventDefault event) (update! app assoc :settings nil))
+        (:create state) (do (.preventDefault event) (update! app assoc :create false))
+        (:more state) (do (.preventDefault event) (update! app assoc :more false))
+        (:page-menu state) (do (.preventDefault event) (update! app assoc :page-menu false))
+        (or (get-in state [:layout :drawer])
+            (get-in state [:layout :right-drawer])) (close-drawers! app)
         :else nil)
-      :else nil)))
+      :else
+      (let [target (.-target event)
+            editing? (boolean
+                      (and target
+                           (or (true? (.-isContentEditable target))
+                               (contains? #{"INPUT" "TEXTAREA" "SELECT"} (.-tagName target)))))
+            key (some-> (event-keybinding event) model/display-key)
+            match (some (fn [[id binding]]
+                          (when (= key (model/display-key binding)) id))
+                        (:keybindings state))]
+        (when (and match (not (:palette state)) (not (:keybinding-editor state))
+                   (or (not editing?) mod))
+          (.preventDefault event)
+          (execute! app match {}))))))
 
 (defn- on-popstate [app]
   (let [spaces (:spaces @(:state app))
@@ -611,7 +693,8 @@
 (def ^:private nexus-actions
   [:wb/back :wb/capture :wb/choose-space :wb/close-create :wb/close-drawers
    :wb/close-more :wb/close-page-menu :wb/close-settings :wb/copy-page-link
-   :wb/create-page :wb/delete-page :wb/dismiss-error :wb/filter :wb/move-page
+   :wb/create-page :wb/delete-page :wb/dismiss-error :wb/filter :wb/keybinding-clear
+   :wb/keybinding-close :wb/keybinding-save :wb/move-page
    :wb/close-objects :wb/noop :wb/open-calendar :wb/open-create :wb/open-more :wb/open-objects
    :wb/open-page :wb/open-page-info :wb/open-page-menu :wb/open-settings
    :wb/open-space-picker :wb/palette-close :wb/palette-key
@@ -648,6 +731,7 @@
         style (.createElement js/document "style")
         state (atom (assoc model/initial-state
                            :layout (merge model/initial-layout (read-layout))
+                           :keybindings (read-keybindings)
                            :mobile? false))
         app* (atom nil)
         scheduler (scheduler/create #(js/requestAnimationFrame %) #(js/cancelAnimationFrame %)

@@ -151,6 +151,25 @@ test('opens the command palette from the titlebar layout controls', async ({ wor
   await expect(page.locator('.qs-wb-palette')).toBeHidden();
 });
 
+test('renders namespace command rows, runtime keys and the keybinding editor', async ({ workbench }) => {
+  const { page } = workbench;
+  const paletteButton = page.locator('[data-wb-command="palette/open"]');
+  await paletteButton.hover();
+  await expect(paletteButton.locator('.qs-wb-tooltip')).toBeVisible();
+  await expect(paletteButton.locator('.qs-wb-tooltip-key')).toHaveText('Ctrl+/');
+  await paletteButton.click();
+  await expect(page.locator('.qs-wb-palette-item').first().locator('.qs-wb-palette-copy')).toContainText('developer: Inspect Quicksilver');
+  await expect(page.locator('.qs-wb-palette-footer')).toHaveText('Ctrl+Enter  Add keybinding…');
+  await expect(page.locator('.qs-wb-palette-item', { hasText: 'Command palette' }).locator('.qs-wb-palette-key')).toHaveText('Ctrl+/');
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('[data-wb-keybinding-editor]')).toBeVisible();
+  await page.keyboard.press('Control+K');
+  await expect(page.locator('.qs-wb-keybinding-capture kbd')).toHaveText('Ctrl+K');
+  await page.locator('.qs-wb-keybinding-actions button', { hasText: 'Save' }).click();
+  await page.keyboard.press('Control+/');
+  await expect(page.locator('.qs-wb-palette-item').first().locator('.qs-wb-palette-key')).toHaveText('Ctrl+K');
+});
+
 test('derives and completes a managed task from a journal capture', async ({ page, runtimeServer }) => {
   await seedJournalCapture(runtimeServer);
   await page.addInitScript(() => localStorage.setItem('qs-runtime-layout', JSON.stringify({ 'right?': true })));
