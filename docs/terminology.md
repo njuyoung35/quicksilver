@@ -6,9 +6,23 @@ date: 2026-12-06
 
 # 용어 구분
 
-> 2026-12-07: `plugin`/`module`/`bundle`의 재정의 초안이 [extension taxonomy](_agent/draft-extension-taxonomy.md)에 있다. 아래는 현행 정의이며, 확정 전까지 구현과 함께 읽는다.
+> 2026-12-07: `plugin`/`module`/`bundle`의 재정의 초안이 [extension taxonomy](_agent/draft-extension-taxonomy.md)에 있다. 아래는 `main`의 현행 정의이며, `refactor/substrate-v1`에서는 [architecture ledger](architecture/decisions.md)와 [composition](../bundles/server.edn)을 함께 읽는다. 새 브랜치에서 `module`은 더 이상 사용자가 켜는 단위가 아니고, 표준 기능 선택은 feature/bundle 조합이다.
 
 Quicksilver에서 "Clojure", "EDN", "모듈", "패키지"는 서로 다른 층이다.
+
+### Substrate v1 위치
+
+| 역할 | `refactor/substrate-v1` 위치 |
+| --- | --- |
+| pure core contract | `core/src/qs/core/` |
+| app execution / command runtime | `runtime/src/qs/` |
+| Node host | `hosts/node/src/qs/`, `apps/server/` |
+| PIM/spaces/Task | `plugins/pim/src/qs/` |
+| standard command metadata | `plugins/base/src/qs/command/` |
+| product/lab UI | `apps/workbench/`, `apps/lab/`, `plugins/ui/` |
+| standard selection | `bundles/server.edn` |
+
+`module`은 이 branch에서 일반 사용자 토글 단위가 아니다. 선택적 기능은 bundle/profile의 명시적 plugin·feature 목록으로 결정하고, `plugin.edn :modules`는 호환 declaration으로만 읽는다. 아래 표는 `main`의 역사적 정의와의 차이를 설명하기 위해 남긴다.
 
 | 용어 | 뜻 | 이 저장소에서 |
 | --- | --- | --- |

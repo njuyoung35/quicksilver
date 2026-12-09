@@ -191,6 +191,33 @@ sorted), so semantically identical requests produce the same digest. Commit:
 saved receipt; a different body on the same ID is `409`. Space state, commit
 feed and receipt are written together; a failed op writes no state.
 
+### Managed Task operations
+
+The Task Inspector uses the same preview/commit path for two namespaced
+operations. They are not generic `:record/patch` calls:
+
+```clojure
+{:op :task/derive
+ :temp-id "task"
+ :source ["space-id" "record-id"]
+ :source-revision "rev:…"
+ :title "Review source"}
+
+{:op :task/complete
+ :ref ["space-id" "task-id"]
+ :revision "rev:…"}
+```
+
+Derivation creates a `:pim/task` record with `:pim/status :open`, a
+`:derived-from` link to the source, and source ref/revision metadata. The
+source Capture is not modified. Completion requires the exact current revision
+and an open managed Task. Preview/commit items expose `:action`, `:before`,
+`:after`, `:source`, and `:source-revision`; receipts retain the existing
+transaction/preview/digest fields. Generic mutations that would forge or change
+managed Task state return `:managed-task`. A state write whose receipt is
+missing returns `:transaction-reconciliation-required`; callers must not
+blindly create a new operation or replay the write.
+
 ## 4. Object Index API and EXT-025
 
 The current implementation exposes a **read-only projection**:

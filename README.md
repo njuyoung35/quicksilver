@@ -54,14 +54,23 @@ The external API, CLI and MCP are documented in [docs/api-v1.md](docs/api-v1.md)
 | Path | Purpose |
 | --- | --- |
 | `index.js` | DSH Host entry: starts/stops the spaces server |
-| `boot.mjs` | Loads the ClojureScript server through nbb; installs the JS edge |
+| `boot.mjs` | Compatibility re-export of `apps/server/boot.mjs` |
+| `apps/server/` | Composition root: headless/declarative/legacy startup and app lifecycle |
+| `hosts/node/src/qs/` | Node HTTP/auth/fs/config/legacy manifest adapter |
+| `core/src/qs/core/` | Pure contribution-point validation and stable contracts |
+| `runtime/src/qs/` | App execution, command invocation, composition resolution |
+| `plugins/pim/src/qs/` | Spaces, Markdown/PIM v1, Task domain provider |
+| `plugins/base/src/qs/` | Standard command metadata contracts |
+| `apps/workbench/` | Declarative product shell, controller and Task Inspector |
+| `apps/lab/` | Experimental Zag/Replicant catalog and fixtures |
+| `plugins/ui/` | Shared UI compiler, renderer adapters, design inputs |
+| `bundles/server.edn` | QS profile/bundle/feature composition |
 | `render.mjs` | Markdown → HTML on the JS edge (markdown-it) |
 | `dev.mjs` | Plain Node dev process (no DSH) |
-| `client/` | Workbench client: Lit 3, Zag vanilla, CodeMirror editor filling the main area 6, daisyUI/Tailwind |
-| `client/dist/` | Built client bundle (gitignored; `just client`) |
-| `server/qs/*.cljs` | Server edge: config, fs, http, modules, static, discovery, main |
-| `plugins/qs-workbench/src/qs/` | Core: commands, contributions, spaces, pages, workbench |
-| `plugins/<name>/` | Plugins (DSH bundles); `view-containers/` + `views/` + optional `.clj*` modules |
+| `client/` | Legacy Lit 3 + CodeMirror rollback/reference client |
+| `client/dist/` | Built legacy bundle (gitignored; `just client`) |
+| `ui-runtime/public/` | Built declarative product assets (generated; packaged) |
+| `plugins/<name>/` | Legacy/compatibility declarations and trusted local modules |
 | `registry/index.json` | Static plugin index (discovery) |
 | `spaces.edn` | Workspace spaces manifest (`docs`, `monospace`) |
 | `docs/` | Documentation, hosted as the `docs` space; terminology is in `docs/terminology.md`; `docs/_agent/` is agent-authored |

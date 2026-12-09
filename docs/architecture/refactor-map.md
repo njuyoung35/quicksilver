@@ -5,7 +5,7 @@ date: 2026-12-09
 ---
 # Substrate v1 이행 원장
 
-인수인계서 `0.2-refactor-proposal` §§4–7, 11을 구현 위치와 테스트에 연결한다. 빈 패키지나 미검증 엔진을 목표 트리 모양만 맞추려고 만들지 않는다. [기준 인벤토리](current-inventory.md)는 R0 결과, [공개 계약](contracts.md)은 이전 중에도 유지할 경계를 기록한다.
+인수인계서 `0.2-refactor-proposal` §§4–7, 11을 구현 위치와 테스트에 연결한다. 결정 상태는 [decision ledger](decisions.md)에 분리했다. 빈 패키지나 미검증 엔진을 목표 트리 모양만 맞추려고 만들지 않는다. [기준 인벤토리](current-inventory.md)는 R0 결과, [공개 계약](contracts.md)은 이전 중에도 유지할 경계를 기록한다.
 
 | 게이트 | 상태 | 산출물 / 인수 기준 |
 | --- | --- | --- |

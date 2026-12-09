@@ -72,7 +72,7 @@ just dev                    # http://127.0.0.1:18081/
 - 용어 구분은 `docs/terminology.md`를 따른다. **plugin** = `plugins/<name>/` DSH 번들. `plugin.edn`이 view container/view/module 목록을 담는다.
 - **view container** = `view-containers/<region>.edn`. region/layout/size/rules(`:qs/container`).
 - **view** = `views/<name>.edn` 또는 code module이 등록한 view. type/props/config/placements(`:qs/view`).
-- **module** = 자기 완결 manifest(`:qs/module 1`, `:id`, `:version`, `:api`)를 가진 기능 단위. 코드 module은 `modules/<name>.mod.cljc`이며 부팅 시 로드되어 `qs.contributions/register!`·`qs.commands/register!`를 호출한다. command palette/page picker/input prefix/mobile이 module이다. `plugins/qs-workbench/src/qs`는 module이 아니라 core source다. 자세한 용어는 `docs/terminology.md`.
+- **module** = 기존 manifest(`:qs/module 1`, `:id`, `:version`, `:api`)의 호환 단위. `refactor/substrate-v1`의 first-party code module은 load 시 등록하지 않고 `{:manifest ... :commands [...]}` 정의를 반환하며, host가 명시적 selection 뒤에 결속한다. command palette/page picker/input prefix/mobile은 `bundles/server.edn`의 선택적 정의다. 자세한 용어는 `docs/terminology.md`.
 - 서버는 `/api/workbench?space=<name>`에서 둘을 로드·검증하고 layered config를 적용해 **EDN**을 반환한다.
 - config 파일: `<root>/server.edn`, `<space>/space.edn`, `<root>/users.edn` (기기/실행 레이어는 클라이언트).
 - 진단은 응답의 `:diagnostics`에 담긴다(깨진 module이 서버를 죽이지 않는다).
@@ -83,8 +83,8 @@ curl 'http://127.0.0.1:18081/api/workbench?space=docs'
 
 ## Commands
 
-- `qs.commands`(CLJC)에 명령을 programmatic하게 등록한다. UI 명령은 `plugins/qs-workbench/src/qs/commands/ui.cljc`, navigation/editor 명령은 `.../commands/builtin.cljs`에 있다. 핸들러는 서버에서 실행되고 effect를 반환한다.
-- code module은 `modules/<name>.mod.cljc`에서 자기 manifest와 `qs.contributions/register!`(view/container/input-prefixes), `qs.commands/register!`를 함께 등록한다. `plugin.edn :modules`에 나열한다. UI renderer(Lit)는 client source에 남고 module은 view/command/prefix semantics를 소유한다.
+- 명령 정의는 `plugins/base/src/qs/command/`와 first-party namespace의 `definitions`로 반환한다. host는 `bundles/server.edn`과 trusted module binding으로 실행 목록을 만들며, `runtime/src/qs/commands.cljc`의 app-scoped runtime이 실행·취소를 소유한다. 핸들러는 서버에서 실행되고 effect를 반환한다.
+- code module은 `modules/<name>.mod.cljc`에서 자기 manifest와 view/command/prefix 선언을 반환한다. `plugin.edn :modules`와 trusted selection에 명시된 module만 결속하며, 선언 파일을 읽는 것과 실행하는 것을 분리한다. 레거시 Lit renderer는 `client/`에 남아 있다.
 - 취소: `POST /api/commands`의 `requestId` → `qs.cancellation` 토큰. handler는 `throw-if-cancelled!`/`on-cancel!`로 협력한다. `POST /api/commands/cancel`로 취소한다. 클라이언트는 새 command·Esc에서 이전 요청을 abort한다.
 - `.cljc`=공유(nbb/CLJS에서 JVM 전용 코드 없으면 실행), `.cljs`=JS interop, `.clj`=JVM 전용이라 이 런타임에서 로드되지 않는다. **module 파일은 `.mod.cljc` 규칙**을 쓰고, core source는 일반 `.cljc`/`.cljs`다.
 - 클라이언트는 `POST /api/commands`로 실행하고, `store/patch`·overlay·history·dock·theme·notify effect를 적용한다.
