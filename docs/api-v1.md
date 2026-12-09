@@ -118,6 +118,11 @@ All success bodies are EDN unless noted.
           :max-page-size 100}}
 ```
 
+Once PIM writes a record, the persisted space ID remains authoritative. If an
+existing model page declares a different ID, space metadata includes
+`:space/identity-conflict` with `:committed-id` and `:model-id`; reading the
+space does not rewrite the model page or any record references.
+
 ### Record
 
 ```clojure

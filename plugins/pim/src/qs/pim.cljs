@@ -70,8 +70,15 @@
   (when-let [page (spaces/read-page cfg space "Library/Objects.md")]
     (model-block (:body page))))
 
+(defn persisted-space-id
+  "The identity already used by committed PIM refs, without initializing storage."
+  [cfg space]
+  (when-let [root (spaces/space-root cfg space)]
+    (:space-id (read-edn-file (state-file root)))))
+
 (defn space-id [cfg space]
-  (or (:space/id (model-page cfg space))
+  (or (persisted-space-id cfg space)
+      (:space/id (model-page cfg space))
       (str "sp-" (safe-name space))))
 
 (defn- pim-page [cfg space]
@@ -140,21 +147,25 @@
 
 (defn space-info [cfg space]
   (let [root (spaces/space-root cfg space)
-        sid (space-id cfg space)
         s (state cfg space)
+        model (model-page cfg space)
+        model-id (:space/id model)
+        committed-id (:space-id s)
         vocab (vocabulary cfg space)]
-    {:space/id sid
-     :space/name space
-     :space/zone (or (get-in (model-page cfg space) [:policies :time/display-zone]) "UTC")
-     :space/head-seq (or (:head-seq s) 0)
-     :api/version api-version
-     :api/capabilities #{:records :query :changes :blobs :previews :transactions :vocabulary}
-     :vocabulary (select-keys (:vocabulary vocab) [:id :version :digest])
-     :limits {:max-edn-bytes (* 4 1024 1024)
-              :max-blob-bytes (* 256 1024 1024)
-              :max-ops 200
-              :max-page-size max-page-size}
-     :paths {:root root}}))
+    (cond-> {:space/id (or committed-id model-id (str "sp-" (safe-name space)))
+             :space/name space
+             :space/zone (or (get-in model [:policies :time/display-zone]) "UTC")
+             :space/head-seq (or (:head-seq s) 0)
+             :api/version api-version
+             :api/capabilities #{:records :query :changes :blobs :previews :transactions :vocabulary}
+             :vocabulary (select-keys (:vocabulary vocab) [:id :version :digest])
+             :limits {:max-edn-bytes (* 4 1024 1024)
+                      :max-blob-bytes (* 256 1024 1024)
+                      :max-ops 200
+                      :max-page-size max-page-size}
+             :paths {:root root}}
+      (and committed-id model-id (not= committed-id model-id))
+      (assoc :space/identity-conflict {:committed-id committed-id :model-id model-id}))))
 
 (defn- sha256-buffer [buffer]
   (str "sha256:" (.toString (.digest (.update (crypto/createHash "sha256") buffer)) "hex")))

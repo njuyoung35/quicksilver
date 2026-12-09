@@ -15,6 +15,7 @@
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [qs.fs :as fs]
+            [qs.pim :as pim]
             [qs.spaces :as spaces]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
@@ -60,9 +61,9 @@
         (.error js/console (str "qs.objects: cannot read " file ": " (.-message error)))
         nil))))
 
-(defn- default-model [space]
+(defn- default-model [cfg space]
   {:space-model/version 1
-   :space/id (str (random-uuid))
+   :space/id (or (pim/persisted-space-id cfg space) (str (random-uuid)))
    :space/name space
    :taxa default-taxa
    :frames default-frames
@@ -124,7 +125,7 @@
   (when-let [root (spaces/space-root cfg space)]
     (if (spaces/read-page cfg space model-page-path)
       model-page-path
-      (let [model (or (legacy-model cfg space) (default-model space))]
+      (let [model (or (legacy-model cfg space) (default-model cfg space))]
         (ensure-dir! root "Library")
         (when (spaces/write-page! cfg space model-page-path (model-page-text model))
           model-page-path)))))
@@ -145,7 +146,7 @@
         page (when page-path (spaces/read-page cfg space page-path))
         saved (or (model-block (:body page))
                   (legacy-model cfg space)
-                  (default-model space))]
+                  (default-model cfg space))]
     (normalize-model saved space)))
 
 (defn read-entries

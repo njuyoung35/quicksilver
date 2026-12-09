@@ -187,7 +187,7 @@ try {
 
   // v1 API: seed a small active vocabulary in the temp notes space.
   await mkdir(join(root, 'spaces/notes/Library'), { recursive: true })
-  await writeFile(join(root, 'spaces/notes/Library/PIM.md'), [
+  const vocabularyFixture = [
     '---', 'qs/doc: pim', '---', '',
     '```edn',
     '{:pim/pack 2',
@@ -195,7 +195,8 @@ try {
     ' :pim/fields {:body {:value :value/text}}',
     ' :pim/relations {}}',
     '```', '',
-  ].join('\n'))
+  ].join('\n')
+  await writeFile(join(root, 'spaces/notes/Library/PIM.md'), vocabularyFixture)
   const api = async (method, path, body, headers = {}) => {
     const response = await fetch(`${base}${path}`, {
       method,
@@ -263,6 +264,30 @@ try {
   check('v1 blob mismatch', badBlob.response.status === 422 && badBlob.text.includes(':digest-mismatch'))
   const changesApi = await api('GET', '/v1/spaces/notes/changes')
   check('v1 changes feed', changesApi.response.status === 200 && changesApi.text.includes(':through 2'))
+
+  // The manifest's monospace name here refers only to a synthetic space under root.
+  const earlyLibrary = join(root, 'spaces/monospace/Library')
+  await mkdir(earlyLibrary, { recursive: true })
+  await writeFile(join(earlyLibrary, 'PIM.md'), vocabularyFixture)
+  const earlyBase = '/v1/spaces/monospace'
+  const beforeModel = await api('POST', `${earlyBase}/previews`,
+    '{:ops [{:op :record/create :temp-id "early" :record {:type :pim/capture :fields {:pim/body "before model"}}}]}')
+  const earlyPreview = parseEDNString(beforeModel.text, { mapAs: 'object', keywordAs: 'string' })
+  const earlyCommit = await api('PUT', `${earlyBase}/transactions/${randomUUID()}`,
+    `{:preview-id #uuid "${earlyPreview['preview-id']}" :preview-digest "${earlyPreview.digest}"}`)
+  const earlyRef = parseEDNString(earlyCommit.text, { mapAs: 'object', keywordAs: 'string' }).items?.[0]?.ref
+  const seeded = await post('objects/open-model', { space: 'monospace' })
+  check('model seeded after first v1 record inherits committed ID', earlyCommit.response.status === 201 &&
+    seeded.ok === true && pagePatch(seeded)?.text?.includes(`:space/id ${JSON.stringify(earlyRef?.[0])}`))
+
+  const changedModel = '# Synthetic conflicting model\n\n```edn\n{:space/id "fixture-conflict"}\n```\n'
+  await writeFile(join(earlyLibrary, 'Objects.md'), changedModel)
+  const spaceAfterModel = parseEDNString((await api('GET', earlyBase)).text, { mapAs: 'object', keywordAs: 'string' })
+  const earlyRead = await api('GET', `${earlyBase}/records/${earlyRef?.[1]}`)
+  check('model conflict is diagnosed without changing committed ID or record',
+    spaceAfterModel['space/id'] === earlyRef?.[0] &&
+    spaceAfterModel['space/identity-conflict']?.['model-id'] === 'fixture-conflict' &&
+    earlyRead.response.status === 200 && earlyRead.text.includes('before model'))
 
   const unknown = await post('does/not-exist')
   check('unknown command fails', unknown.ok === false)

@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import { parseArgs } from 'node:util'
 import { QsClient, QsError } from '../lib/client.js'
 import { loadConfig, saveConfig, DEFAULT_URL } from '../lib/config.js'
+import { stringifyEdn } from '../lib/edn.js'
+import { captureJournal, journalReceipt, readJournal } from '../lib/journal.js'
+
+const JOURNAL_HELP = `  qs journal capture (<text> | --text TEXT | --file FILE | --stdin) [--at ISO-INSTANT] [--space name]
+  qs journal list --zone IANA-ZONE [--day YYYY-MM-DD] [--space name]
+  qs journal export --zone IANA-ZONE [--day YYYY-MM-DD] [--space name]
+  qs journal receipt <operation-id> <preview-id> <preview-digest> [--space name]`
 
 const HELP = `qs — Quicksilver PIM CLI
 
@@ -16,6 +24,7 @@ usage:
   qs records query [--body EDN | --file FILE | --type TYPE] [--tag TAG] [--space name]
   qs preview --file ops.edn [--space name]
   qs commit <preview-id> <preview-digest> [--operation-id uuid] [--space name]
+${JOURNAL_HELP}
   qs changes [--after N] [--space name]
   qs blob put <file> [--sha sha256:...] [--space name]
   qs blob get <sha256> [--out FILE] [--space name]
@@ -71,6 +80,54 @@ function requireValue (flags, name) {
   return value
 }
 
+async function journal (sub, argv) {
+  if (!sub || ['help', '--help', '-h'].includes(sub)) return print(`usage:\n${JOURNAL_HELP}`)
+  const options = { space: { type: 'string' } }
+  if (sub === 'capture') {
+    Object.assign(options, {
+      text: { type: 'string' }, file: { type: 'string' }, stdin: { type: 'boolean' }, at: { type: 'string' },
+    })
+  } else if (sub === 'list' || sub === 'export') {
+    Object.assign(options, { zone: { type: 'string' }, day: { type: 'string' } })
+  } else if (sub !== 'receipt') {
+    throw new QsError(`unknown Journal command "${sub}" (try qs journal help)`)
+  }
+  const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true })
+  const c = client(values)
+  const space = c.defaultSpace
+  if (typeof space !== 'string' || !space.trim()) throw new QsError('space is required (set QS_SPACE or pass --space)')
+
+  if (sub === 'capture') {
+    const sources = positionals.length + Number(values.text !== undefined) + Number(values.file !== undefined) + Number(values.stdin === true)
+    if (sources !== 1) throw new QsError('supply exactly one Journal input: quoted text, --text, --file, or --stdin')
+    let text = values.text ?? positionals[0]
+    if (values.file !== undefined || values.stdin) {
+      let bytes
+      if (values.stdin) {
+        const chunks = []
+        for await (const chunk of process.stdin) chunks.push(chunk)
+        bytes = Buffer.concat(chunks)
+      } else {
+        bytes = await readFile(requireValue(values, 'file'))
+      }
+      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) } catch {
+        throw new QsError('Journal input is not valid UTF-8')
+      }
+    }
+    const prepared = tuple => new Promise((resolve, reject) => {
+      process.stderr.write(`qs: Journal commit prepared ${JSON.stringify(tuple)}\n`, error => error ? reject(error) : resolve())
+    })
+    return print(await captureJournal(c, space, text, values.at, prepared))
+  }
+  if (sub === 'receipt') {
+    if (positionals.length !== 3) throw new QsError('usage: qs journal receipt <operation-id> <preview-id> <preview-digest>')
+    return print(await journalReceipt(c, space, ...positionals))
+  }
+  if (positionals.length) throw new QsError(`usage: qs journal ${sub} --zone IANA-ZONE [--day YYYY-MM-DD]`)
+  const snapshot = await readJournal(c, space, values.zone, values.day)
+  return print(sub === 'export' ? stringifyEdn(snapshot) : snapshot)
+}
+
 async function main (argv) {
   const [command, ...rest] = argv
   if (!command || command === 'help' || command === '--help' || command === '-h') return process.stdout.write(HELP)
@@ -110,6 +167,8 @@ async function main (argv) {
     if (!positional[0]) throw new QsError('usage: qs resolve <qs://space/name/...>')
     return print(await client(flags).resolve(`{:uri ${JSON.stringify(positional[0])}}`))
   }
+
+  if (command === 'journal') return journal(rest[0], rest.slice(1))
 
   if (command === 'records') {
     const [sub, ...tail] = rest
