@@ -53,7 +53,7 @@ usage:
 
 examples:
   qd new notes-widget
-  qd check plugins/hello
+  qd check plugins/workbench-shell
 `)
 }
 

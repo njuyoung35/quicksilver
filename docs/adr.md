@@ -67,11 +67,11 @@ author: deepseek
 
 ## ADR-0007 — 서버 우선, `docs/`를 첫 space로
 
-클라이언트보다 서버를 먼저 만든다. SilverBullet처럼 `docs/` 폴더 자체를 space로 호스팅해 초기 실험과 디버깅에 쓴다. 언어 경계는 [Drafting](_agent/draft-effect-boundary.md)을 따른다: 의미·조정은 Clojure/EDN, 외부 세계 접촉은 JS/TS.
+클라이언트보다 서버를 먼저 만든다. SilverBullet처럼 `docs/` 폴더 자체를 space로 호스팅해 초기 실험과 디버깅에 쓴다. 언어 경계는 [Drafting](architecture/contracts.md)을 따른다: 의미·조정은 Clojure/EDN, 외부 세계 접촉은 JS/TS.
 
 ## ADR-0008 — VS Code extension API를 참조한 플러그인 모델
 
-세 기둥을 차용한다: **activation events**, **contribution points**, **API namespaces**. 단, 선언은 `package.json`이 아니라 `plugin.edn`에 둔다. JSON 중심 선언을 EDN/Clojure 중심으로 옮기는 것이 이 프로젝트의 의의다. 상세는 [Extension](extension.md).
+세 기둥을 차용한다: **activation events**, **contribution points**, **API namespaces**. 단, 선언은 `package.json`이 아니라 `plugin.edn`에 둔다. JSON 중심 선언을 EDN/Clojure 중심으로 옮기는 것이 이 프로젝트의 의의다. 상세는 [Extension](architecture/extension.md).
 
 ## ADR-0009 — DOM + daisyUI/Tailwind + Radix UI (superseded by ADR-0013)
 
@@ -81,7 +81,7 @@ author: deepseek
 
 ## ADR-0010 — 에디터는 클라이언트 JS 플러그인(T1)
 
-**결정.** CodeMirror 6 기반 텍스트 에디터는 클라이언트 JS의 시각 플러그인(T1)으로 둔다. 서버(Clojure)는 페이지 읽기/쓰기를 맡고, 에디터는 렌더링·입력만 담당한다. 계약·엔진·기능 패키지를 분리한다([naming draft](_agent/draft-naming.md)).
+**결정.** CodeMirror 6 기반 텍스트 에디터는 클라이언트 JS의 시각 플러그인(T1)으로 둔다. 서버(Clojure)는 페이지 읽기/쓰기를 맡고, 에디터는 렌더링·입력만 담당한다. 계약·엔진·기능 패키지를 분리한다([naming draft](foundations/glossary.md)).
 
 **근거.** CM6은 브라우저 JS 전용이다. qs 코어는 셸·커맨드 버스·레지스트리·토큰만 갖고 "슴슴"하게 유지한다.
 
@@ -107,7 +107,7 @@ author: deepseek
 
 ## ADR-0014 — qs-workbench을 core로 둔다
 
-**결정.** command registry, contributions, spaces, pages, workbench 조립을 `plugins/qs-workbench/src/qs/`로 옮긴다. `server/qs/`에는 HTTP/config/fs/modules/static/discovery/main 엣지만 남긴다. boot는 `plugins/qs-workbench/src`를 main보다 먼저 classpath에 추가한다. command ID는 `namespace/action` 문법을 강제한다(예: `editor/save`, `navigation/open-page`).
+**결정.** command registry, contributions, spaces, pages, workbench 조립을 `plugins/qs-workbench/src/qs/`로 옮긴다. `packages/qs-host/src/qs/`에는 HTTP/config/fs/modules/static/discovery/main 엣지만 남긴다. boot는 `plugins/qs-workbench/src`를 main보다 먼저 classpath에 추가한다. command ID는 `namespace/action` 문법을 강제한다(예: `editor/save`, `navigation/open-page`).
 
 **근거.** workbench는 spaces/pages/commands/contributions에 의존하므로 별도 core 묶음이 자연스럽다. "특별한 이름"의 서버 내부 디렉터리보다, 하나의 core plugin이 자기 의존성을 함께 소유하는 편이 경계가 명확하다.
 
@@ -158,3 +158,27 @@ author: deepseek
 - 플러그인 capability 협상과 버전 규약
 - 로그 병합(envelope compaction)의 경계
 - 인덱서와 `search/indexes/` 계약
+
+## ADR-0022 — single product UI, no UI mode switch
+
+**결정.** `legacy`, `declarative`, `headless`를 사용자 UI 모드로 제공하지 않는다. 이 branch는 하나의 제품 Workbench를 가지며, 브라우저 없는 서버 조합은 `profile=server` bundle 선택으로만 사용한다. `ui-mode.mjs`, `.qs-ui-mode`, `just use`, legacy `client/`와 기존 `ui-runtime/` 디렉터리는 제거한다.
+
+**근거.** UI 호스팅 방식은 배포·branch 수준의 선택이지 사용자 상태가 아니다. 같은 서버가 여러 UI 구현을 동시에 지원하면 API·자산·테스트·문서의 단일 계약이 무너진다. `legacy`는 과거 branch에 보존하고 이 branch에서는 제품 Workbench만 유지한다.
+
+## ADR-0023 — packages and bundles
+
+**결정.** 실행 코드는 `packages/qs-core`, `qs-runtime`, `qs-base`, `qs-host`, `qs-ui`, `qs-pim`으로 나눈다. `bundles/`는 이 패키지와 플러그인을 조합하는 실행 단위다. `apps/`는 두지 않는다. `bundles/qs-server`가 서버 조합을, `bundles/qs-workbench`가 제품 UI 빌드와 Workbench 서버측 조합을, `bundles/qs-lab`이 실험 조합을 소유한다.
+
+**근거.** "앱"은 독립 계층이 아니라 선택된 패키지·플러그인의 조합이다. 패키지는 import 방향과 소유권을, bundle은 배포·profile·feature 선택을 표현한다.
+
+## ADR-0024 — engine port and adapters
+
+**결정.** `qs-runtime`은 application/action/effect 수명주기의 port를 소유한다. Nexus는 UI-local dispatch adapter의 실제 후보로 검증한다. re-frame2는 공개된 안정 배포 좌표가 확인되기 전에는 vendoring하거나 기본 의존성으로 추가하지 않는다. 두 엔진을 동시에 같은 상태의 정본으로 사용하지 않는다.
+
+**근거.** Nexus 2026.08.1은 공개 Clojars 좌표와 Replicant 연동 문서가 확인된다. re-frame2는 소스 VERSION이 `0.0.1.alpha`이고 좌표 집합이 아직 공개 release가 아니므로, 검증 없이 "도입 완료"로 표기하지 않는다. 제품 bundle은 하나의 adapter를 선택한다.
+
+## ADR-0025 — Workbench split and plugin vocabulary
+
+**결정.** 거대한 `plugins/qs-workbench`를 `workbench-shell`, `workbench-explorer`, `workbench-editor`, `workbench-dock`, `workbench-palette`로 나눈다. Workbench server assembly·routing·asset host는 `bundles/qs-workbench`가 소유한다. `module`은 사용자 선택 단위에서 폐기하고, bundle의 plugin/feature 선택으로 대체한다.
+
+**근거.** view container 하나와 view 하나를 위해 거대한 plugin을 유지하면 소유권·배포·테스트가 섞인다. 기존 view/command ID, placement/order/config provenance는 유지한다.

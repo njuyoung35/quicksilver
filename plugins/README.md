@@ -1,74 +1,26 @@
 ---
 author: deepseek
 ---
-# Plugins, views and view containers
+# Plugins
 
-- **plugin** — a DSH bundle directory under `plugins/` (install/enable unit).
-- `plugins/qs-workbench/` is the core plugin: its `src/qs/` hosts commands, contributions, spaces, pages and workbench assembly. `server/qs/` keeps HTTP/config/fs/modules/static.
-- **view container** — a layout region and its rules (`view-containers/*.edn`).
-- **view** — a UI unit placed into containers (`views/*.edn`).
-- **module** — `.edn` or `.clj*`. Code modules register views/containers/commands at boot.
+A plugin is an identity/contribution unit. A bundle decides whether a plugin is selected; a plugin does not choose a UI mode.
 
-```text
-plugins/qs-workbench/
-  package.json                 # DSH metadata
-  cordis.patch.yml             # host row
-  plugin.edn                   # lists :view-containers and :views
-  view-containers/
-    titlebar.edn  lhs.edn  ilhs.edn  main.edn
-    rhs.edn       bhs.edn  statusbar.edn  overlay.edn
-  views/
-    page-name.edn  space-switcher.edn  explorer.edn ...
-  modules/
-    qs-command-palette.mod.cljc  # view + palette/open command/shortcut
-    qs-page-picker.mod.cljc      # picker view + picker/open
-    qs-input-prefixes.mod.cljc   # / namespace prefix
-    qs-form.mod.cljc             # schema-driven command form
-  index.js
-```
+## Workbench feature plugins
 
-`plugin.edn`:
+| Plugin | Contributions |
+| --- | --- |
+| `workbench-shell` | Layout containers, titlebar/statusbar, activity, layout controls |
+| `workbench-explorer` | Explorer, search and calendar views |
+| `workbench-editor` | Text editor view |
+| `workbench-dock` | Overview and console views |
+| `workbench-palette` | Command palette, page picker, input prefixes and command forms |
+| `qs-mobile` | Mobile device layout feature |
+| `qs-objects` | Objects inbox and read-only object projection |
 
-```clojure
-{:qs/plugin 1
- :id "qs-workbench"
- :modules ["modules/qs-command-palette.mod.cljc"
-           "modules/qs-page-picker.mod.cljc"
-           "modules/qs-input-prefixes.mod.cljc"]
- :view-containers ["view-containers/titlebar.edn" ...]
- :views ["views/explorer.edn" ...]}
-```
+The former `plugins/qs-workbench` directory and `plugins/qs-workbench/src` command/server code have been removed. Server-side workbench assembly, routing and product assets live in `bundles/qs-workbench`. Command implementations are in `bundles/qs-workbench/src/qs/commands`.
 
-A container owns its size/layout:
+`templates/plugin-host` is the scaffolding source for new plugins; the old `plugins/hello` fixture has been removed.
 
-```clojure
-{:qs/container 1 :id "ilhs" :region :ilhs :layout :column
- :size {:width 280 :min-width 200 :max-width 420}
- :rules {:resizable true :scroll true}}
-```
+## Manifest
 
-A container also defines its item/toolbar slots:
-
-```clojure
-:slots {:items {:layout :row :gap 8 :align :center}
-        :toolbar {:position :end :gap 4}}
-```
-
-Toolbar items are views placed in `:slot :toolbar`; each container owns the
-relative toolbar position (`start/end/top/bottom`).
-
-A view declares what it is and where it goes:
-
-```clojure
-{:qs/view 1 :id "explorer" :type :explorer/tree :title "Explorer"
- :placements [{:container "ilhs" :slot :items :order 10}]}
-```
-
-- `:placements` put a view into a container's `:items` or `:toolbar`.
-- `:props` is merged into the resolved item (buttons use `:title`/`:command`).
-- Commands open overlays via effects (`:overlay/open`); register them in CLJC with `qs.commands/register!`.
-- The server assembles containers/views into `/api/workbench` EDN; broken definitions show up in `:diagnostics`.
-- Commands are registered programmatically in CLJC via `qs.commands/register!`; editor/workbench actions call `POST /api/commands`.
-- `modules/qs-command-palette.mod.cljc` registers its own view/placement and `palette/open` (Ctrl-/). Long handlers receive a cancellation token (`:token ctx`).
-- `plugins/qs-mobile/` contributes `:devices {:mobile {...}}` for full-width left/right drawers, hidden sidebars and dock-off default. Device rules are EDN in a code module.
-- Validate with `qd plugin check plugins/<name>` and `qd module check <file.edn>`.
+Each plugin still uses the compatibility `plugin.edn` shape (`:qs/plugin`, `:id`, `:views`, `:view-containers`, `:modules`). The term **module** is retired as a user selection unit; `.mod.cljc` files are compatibility implementation/declaration inputs only. New work should add a plugin contribution or a bundle feature rather than creating a new module toggle.

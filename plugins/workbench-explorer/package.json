@@ -1,0 +1,12 @@
+{
+  "name": "@qs/workbench-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Explorer and search",
+  "type": "module",
+  "files": [
+    "plugin.edn",
+    "views",
+    "view-containers"
+  ]
+}

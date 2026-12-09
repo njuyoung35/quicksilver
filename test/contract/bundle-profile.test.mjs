@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { parseEDNString } from 'edn-data'
-import { start } from '../../boot.mjs'
+import { start } from '../../bundles/qs-server/boot.mjs'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 delete process.env.QS_API_TOKEN
@@ -23,7 +23,7 @@ test('only selected features and explicitly bound definitions take effect', asyn
     }
   })
   await mkdir(pluginsDir)
-  for (const plugin of ['qs-mobile', 'qs-workbench', 'qs-objects']) {
+  for (const plugin of ['qs-mobile', 'qs-objects', 'workbench-shell', 'workbench-explorer', 'workbench-editor', 'workbench-dock', 'workbench-palette']) {
     await cp(join(repo, 'plugins', plugin), join(pluginsDir, plugin), { recursive: true })
   }
   for (const id of ['extra-panel', 'unbound']) await mkdir(join(pluginsDir, id))
@@ -32,7 +32,7 @@ test('only selected features and explicitly bound definitions take effect', asyn
     :placements [{:container "titlebar" :slot :toolbar :order 45}]}`)
   await writeFile(join(pluginsDir, 'unbound/plugin.edn'), '{:qs/plugin 1 :id "unbound" :modules ["entry.cljs"]}')
   await writeFile(join(pluginsDir, 'unbound/entry.cljs'), '(throw (js/Error. "file was evaluated"))')
-  const base = { root: data, host: '127.0.0.1', port: 0, pluginsDir, uiMode: 'declarative' }
+  const base = { root: data, host: '127.0.0.1', port: 0, pluginsDir, profile: 'workbench' }
   const open = settings => start({ ...base, ...settings })
   const fetchPath = (path, options) => fetch(`http://127.0.0.1:${handle.port}${path}`, options)
   const workbench = async () => {

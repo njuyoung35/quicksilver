@@ -1,0 +1,51 @@
+name: workbench
+
+on:
+  pull_request:
+    paths:
+      - 'bundles/**'
+      - 'packages/qs-*/**'
+      - 'plugins/**'
+      - 'test/**'
+      - 'index.js'
+      - 'render.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/workbench.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: bundles/qs-workbench
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/bundles/qs-workbench/target/playwright
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bundles/qs-workbench/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: bundles/qs-workbench/shadow-cljs.edn
+      - name: Install root dependencies
+        working-directory: .
+        run: npm ci
+      - name: Install workbench dependencies
+        run: npm ci
+      - run: npm test
+      - run: npm run install:browser -- --with-deps
+      - run: npm run test:browser
+      - name: Product server smoke
+        working-directory: .
+        run: node test/integration/server-smoke.mjs

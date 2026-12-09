@@ -3,25 +3,21 @@ author: deepseek
 ---
 # {{Name}}
 
-quicksilver feature plugin generated from `templates/plugin-host`.
+A Quicksilver plugin scaffold generated from `templates/plugin-host`.
 
-## 구조
-
-| 파일 | 역할 |
+| File | Role |
 | --- | --- |
-| `package.json` | DSH 번들 매니페스트 |
-| `cordis.patch.yml` | `{{name}}` 행 삽입 |
-| `plugin.edn` | quicksilver 매니페스트 (view/container/module 목록) |
-| `modules/module.mod.cljc` | code module (view/command programmatic 등록) |
-| `index.js` | light JS 엔트리 (nbb로 ClojureScript 로드) |
-| `src/qs_plugin/{{nsPath}}.cljs` | host activate/deactivate |
+| `package.json` | Bundle metadata |
+| `cordis.patch.yml` | DSH row insertion |
+| `plugin.edn` | Plugin identity and contributions |
+| `views/example.edn` | Declarative contribution example |
+| `index.js` | DSH host entry |
+| `src/qs_plugin/{{nsPath}}.cljs` | Optional trusted host adapter |
 
-## 다음 단계
+`module` is retired as a public selection term. Add a plugin contribution or a bundle feature; do not create a module toggle. The legacy `.mod.cljc` reader remains only for existing manifests.
 
 ```sh
-qd check .          # 매니페스트·의존성·엔트리 검증
+qd check .
 ```
 
-1. `modules/module.mod.cljc`에 view/placement와 command를 등록한다.
-2. 기능 로직은 `.cljs`/`.cljc`에, 외부 효과는 JS 엣지에 둔다.
-3. DSH 번들로 설치한 뒤 `/api/discovery`에서 확인한다.
+Select the plugin in a QS bundle/profile; installation alone does not auto-activate code. Keep executable bindings explicit and trusted.

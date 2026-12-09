@@ -1,0 +1,9 @@
+{:qs/bundles 1
+ :bundles {"qs-ui" {:requires ["qs-pim"] :providers ["browser-workbench"] :runtime "qs-runtime-nexus"
+                    :plugins ["workbench-shell" "workbench-explorer" "workbench-editor"
+                              "workbench-dock" "workbench-palette" "qs-mobile"]
+                    :trusted-modules {"qs-mobile" ["modules/qs-mobile.mod.cljc"]
+                                      "workbench-palette" ["modules/qs-command-palette.mod.cljc"
+                                                           "modules/qs-input-prefixes.mod.cljc"
+                                                           "modules/qs-page-picker.mod.cljc"
+                                                           "modules/qs-form.mod.cljc"]}}}}

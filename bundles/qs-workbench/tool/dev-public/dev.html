@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Quicksilver UI Development</title>
+    <link rel="stylesheet" href="/ui-base.css">
+  </head>
+  <body>
+    <div id="qs-root" data-qs-runtime></div>
+    <script>
+      // Shadow's standalone watcher serves both builds, but each page loads one.
+      const lab = new URLSearchParams(location.search).get('surface') === 'lab';
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = lab ? '/lab/lab.css' : '/workbench.css';
+      document.head.append(css);
+      const entry = document.createElement('script');
+      entry.src = lab ? '/lab/js/main.js' : '/js/main.js';
+      document.body.append(entry);
+    </script>
+  </body>
+</html>

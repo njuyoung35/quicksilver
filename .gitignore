@@ -3,9 +3,13 @@ node_modules/
 .pnpm-store/
 .tools/
 dev/qs-root/
-client/dist/
-ui-runtime/public/
-ui-runtime/lab-public/
+
+# generated UI artifacts; authored shells/styles remain tracked
+bundles/qs-workbench/public/js/
+bundles/qs-workbench/public/ui-base.css
+bundles/qs-lab/public/lab/js/
+bundles/qs-lab/public/lab/ui-base.css
+
 .spike/
 
 # space-local object model / entry log
@@ -14,11 +18,5 @@ ui-runtime/lab-public/
 # personal vault / test space (not version-controlled)
 monospace/
 
-# squint-generated client core
-client/src/generated/
-
 # local API fixture root
 dev/api-test/
-
-# selected UI hosting profile (just use ...)
-.qs-ui-mode

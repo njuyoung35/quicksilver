@@ -1,0 +1,2 @@
+{:qs/bundles 1
+ :bundles {"qs-base" {:providers ["node-http"]}}}

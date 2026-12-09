@@ -1,0 +1,4 @@
+{:qs/bundles 1
+ :catalog ["../qs-base/bundle.edn" "../qs-pim/bundle.edn" "../qs-ui/bundle.edn" "../qs-objects/bundle.edn"]
+ :profiles {"server" {:bundles ["qs-pim"]}
+            "workbench" {:bundles ["qs-ui"] :default-features ["objects-inbox"]}}}

@@ -1,0 +1,8 @@
+{:qs/plugin 1
+ :id "workbench-explorer"
+ :title "Explorer and search"
+ :version "0.1.0"
+ :views ["views/explorer.edn"
+         "views/search.edn"
+         "views/calendar.edn"]
+}

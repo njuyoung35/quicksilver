@@ -1,3 +1,0 @@
-{:qs/plugin 1
- :id "hello"
- :modules ["modules/hello.edn"]}

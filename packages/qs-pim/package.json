@@ -1,0 +1,13 @@
+{
+  "name": "@qs/pim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quicksilver spaces, Markdown/PIM store and managed Task domain.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}

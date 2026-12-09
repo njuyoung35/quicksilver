@@ -1,0 +1,500 @@
+(ns qs.ui.workbench
+  "Data-connected declarative workbench. It consumes the existing QS HTTP API:
+   GET /api/spaces and POST /api/commands. No server contract is duplicated."
+  (:require [clojure.string :as str]
+            [clojure.walk :as walk]
+            [replicant.dom :as r]
+            [qs.ui.design :as design]
+            [qs.runtime.nexus :as runtime-nexus]
+            [qs.ui.design.resources :as design-data]
+            [qs.ui.scheduler :as scheduler]
+            [qs.ui.workbench.http :as http]
+            [qs.ui.workbench.model :as model]
+            [qs.ui.workbench.task-inspector :as task-inspector]
+            [qs.ui.workbench.view :as view]))
+
+(defonce ^:private current (atom nil))
+
+(defn- now-string []
+  (.toLocaleTimeString (js/Date.) "ko-KR" #js {:hour12 false}))
+
+(defn- log! [app message]
+  (swap! (:state app) update :logs
+         (fn [logs] (vec (take 50 (cons {:at (now-string) :message (str message)} logs))))))
+
+(defn- render! [{:keys [root state]}]
+  (r/render root (view/render-app @state)))
+
+(defn- request-render! [app]
+  (when (get-in @(:state app) [:task-inspector :open?])
+    (swap! (:state app) task-inspector/dismiss-hidden))
+  ((:request! (:scheduler app))))
+
+(defn- update! [app f & args]
+  (apply swap! (:state app) f args)
+  (request-render! app))
+
+(defn- read-layout []
+  (try
+    (if-let [raw (js/localStorage.getItem "qs-runtime-layout")]
+      (let [value (js->clj (js/JSON.parse raw) :keywordize-keys true)]
+        (if (map? value) value {}))
+      {})
+    (catch :default _ {})))
+
+(defn- persist-layout! [app]
+  (try
+    (js/localStorage.setItem "qs-runtime-layout"
+                             (js/JSON.stringify (clj->js (get-in @(:state app) [:layout]))))
+    (catch :default _ nil)))
+
+(defn- mobile-layout? [state]
+  (let [breakpoint (or (:breakpoint (model/mobile-config state)) 768)
+        by-viewport (and (exists? js/matchMedia)
+                         (.-matches (js/matchMedia (str "(max-width: " breakpoint "px)"))))
+        ua (or (.-userAgent js/navigator) "")]
+    (boolean (or by-viewport (re-find #"Mobi|Android" ua)))))
+
+(defn- toggle-drawer! [app side]
+  (let [key (if (= side :right) :right-drawer :drawer)
+        other (if (= key :drawer) :right-drawer :drawer)
+        open? (not (get-in @(:state app) [:layout key]))]
+    (swap! (:state app) (fn [state]
+                          (-> state
+                              (assoc-in [:layout key] open?)
+                              (assoc-in [:layout other] false))))
+    (request-render! app)))
+
+(defn- close-drawers! [app]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc-in [:layout :drawer] false)
+                     (assoc-in [:layout :right-drawer] false)))))
+
+(defn- apply-theme! [app]
+  (try
+    (let [{:keys [css constraints]} (design/compile-design
+                                     design-data/tokens
+                                     design-data/recipes
+                                     design-data/theme
+                                     (:theme @(:state app)))]
+      (when-not (every? :pass? constraints)
+        (log! app "design: contrast constraint warning"))
+      (set! (.-textContent (:style app)) css))
+    (catch :default error
+      (log! app (str "theme failed: " (or (ex-message error) error))))))
+
+(defn- command-meta [state id]
+  (some #(when (= id (:id %)) %) (get-in state [:workbench :commands])))
+
+(defn- command-context [state]
+  {:space (:space state)
+   :path (:currentPath state)
+   :text (:text state)
+   :client "runtime"
+   :zone (try (.. (js/Intl.DateTimeFormat.) resolvedOptions -timeZone) (catch :default _ "UTC"))
+   :dirty (:dirty state)
+   :push true})
+
+(defn- apply-effects! [app effects]
+  (doseq [effect effects]
+    (case (:effect effect)
+      "store/patch"
+      (let [patch (:value effect)]
+        (swap! (:state app)
+               (fn [state]
+                 (let [next (-> (model/merge-patch state patch)
+                                (assoc :loading false :error nil)
+                                (assoc :mobile? (mobile-layout? (model/merge-patch state patch))))]
+                   (cond-> next
+                      (not= (:space state) (:space next)) task-inspector/invalidate
+                     (or (contains? patch :space) (contains? patch :currentPath))
+                     (-> (assoc-in [:layout :drawer] false)
+                         (assoc-in [:layout :right-drawer] false))))))
+        (when (:workbench patch)
+          (swap! (:state app) update :panel-tab #(or % "overview"))))
+
+      "history/push"
+      (when-let [url (:url effect)]
+        (when (not= url (.. js/window -location -pathname))
+          (.pushState (.-history js/window) nil "" url)))
+
+      "history/replace"
+      (when-let [url (:url effect)]
+        (when (not= url (.. js/window -location -pathname))
+          (.replaceState (.-history js/window) nil "" url)))
+
+      "overlay/open"
+      (let [target (:view effect)]
+        (if (= target "command-palette")
+          (swap! (:state app) assoc :palette true :palette-query "" :palette-index 0)
+          (do (swap! (:state app) assoc :palette false)
+              (log! app (str "overlay not implemented: " target)))))
+
+      "overlay/close"
+      (swap! (:state app) assoc :palette false)
+
+      "view/toggle"
+      (let [target (:target effect)]
+        (if (:mobile? @(:state app))
+          (case target
+            "left" (toggle-drawer! app :left)
+            "right" (toggle-drawer! app :right)
+            "panel" (log! app "panel is hidden on mobile")
+            (log! app (str "unknown view target: " target)))
+          (do
+            (case target
+              "left" (update! app update-in [:layout :left?] not)
+              "right" (update! app update-in [:layout :right?] not)
+              "panel" (update! app update-in [:layout :panel?] not)
+              (log! app (str "unknown view target: " target)))
+            (persist-layout! app))))
+
+      "theme/toggle"
+      (let [mode (get-in @(:state app) [:theme :theme/mode])]
+        (swap! (:state app) assoc-in [:theme :theme/mode] (if (= mode :dark) :light :dark))
+        (apply-theme! app))
+
+      "save/applied"
+      (let [{:keys [space path text savedAt]} effect
+            state @(:state app)]
+        (when (and (= space (:space state)) (= path (:currentPath state)))
+          (swap! (:state app) assoc :savedText (or text "")
+                 :dirty (not= (:text state) (or text "")) :savedAt savedAt)))
+
+      "notify"
+      (log! app (:message effect))
+
+      "developer/open-browser-devtools"
+      (log! app "browser DevTools is not available from the runtime")
+
+      "developer/toggle-devtools"
+      (log! app "Quicksilver inspector is not implemented in the runtime")
+
+      (log! app (str "unhandled effect: " (:effect effect)))))
+  (request-render! app))
+
+(defn- execute! [app id args & [extra-context]]
+  (let [state @(:state app)
+        command (command-meta state id)]
+    (if-not command
+      (do (log! app (str "unknown command: " id)) (request-render! app))
+      (-> (http/command id args (merge (command-context state) extra-context))
+          (.then (fn [result]
+                   (if (:ok result)
+                     (apply-effects! app (:effects result))
+                     (do (log! app (str "command failed: " (or (:error result) id)))
+                         (swap! (:state app) assoc :error (or (:error result) (str "command failed: " id)))
+                         (request-render! app)))))
+          (.catch (fn [error]
+                    (log! app (str "command error: " (or (ex-message error) error)))
+                    (swap! (:state app) assoc :error (or (ex-message error) (str error)))
+                    (request-render! app)))))))
+
+(defn- save! [app]
+  (let [{:keys [space currentPath text dirty]} @(:state app)]
+    (if-not currentPath
+      (do (log! app "nothing to save") (request-render! app))
+      (execute! app "editor/save" {:space space :path currentPath :text text}
+                {:push false}))))
+
+(defn- open-page! [app path]
+  (let [{:keys [space dirty]} @(:state app)]
+    (if (and dirty (not (js/confirm "저장하지 않은 변경이 있습니다. 이동할까요?")))
+      (do (log! app "navigation cancelled: unsaved changes") (request-render! app))
+      (execute! app "navigation/open-page" {:space space :path path} {:push true}))))
+
+(defn- try-switch! [app candidates path push? allow-fallback?]
+  (if-let [space (first candidates)]
+    (do
+      (swap! (:state app) (fn [state]
+                            (cond-> (assoc state :loading true :error nil)
+                              (not= space (:space state)) task-inspector/invalidate)))
+      (request-render! app)
+      (-> (http/command "navigation/switch-space" {:space space :path path} {:push push?})
+          (.then
+           (fn [result]
+             (if (:ok result)
+               (let [patch (some #(when (= "store/patch" (:effect %)) (:value %)) (:effects result))
+                     empty? (empty? (:pages patch))]
+                 (if (and allow-fallback? empty? (seq (rest candidates)))
+                   (try-switch! app (rest candidates) path push? allow-fallback?)
+                   (do (apply-effects! app (:effects result))
+                       (swap! (:state app) assoc :loading false :error nil)
+                       (request-render! app))))
+               (if (and allow-fallback? (seq (rest candidates)))
+                 (try-switch! app (rest candidates) path push? allow-fallback?)
+                 (do (swap! (:state app) assoc :loading false
+                            :error (or (:error result) (str "cannot switch to " space)))
+                     (log! app (str "switch failed: " (or (:error result) space)))
+                     (request-render! app))))))
+          (.catch (fn [error]
+                    (if (and allow-fallback? (seq (rest candidates)))
+                      (try-switch! app (rest candidates) path push? allow-fallback?)
+                      (do (swap! (:state app) assoc :loading false
+                                 :error (or (ex-message error) (str error)))
+                          (log! app (str "switch error: " (or (ex-message error) error)))
+                          (request-render! app)))))))
+    (do (swap! (:state app) assoc :loading false :error "no usable space")
+        (request-render! app))))
+
+(defn- bootstrap! [app]
+  (-> (http/list-spaces)
+      (.then (fn [catalog]
+               (let [spaces (vec (:spaces catalog))
+                     route (model/parse-route (.. js/window -location -pathname) spaces)
+                     default (:default catalog)
+                     names (map :name spaces)
+                     candidates (vec (distinct (concat (when route [(:space route)])
+                                                       (when (some #{default} names) [default])
+                                                       names)))]
+                 (swap! (:state app) assoc :spaces spaces)
+                 (request-render! app)
+                 (try-switch! app candidates (:path route) false true))))
+      (.catch (fn [error]
+                (swap! (:state app) assoc :loading false :error (or (ex-message error) (str error)))
+                (log! app (str "spaces failed: " (or (ex-message error) error)))
+                (request-render! app)))))
+
+(defn- switch-space! [app space]
+  (let [{:keys [dirty]} @(:state app)]
+    (if (and dirty (not (js/confirm "저장하지 않은 변경이 있습니다. 이동할까요?")))
+      (do (log! app "switch cancelled: unsaved changes") (request-render! app))
+      (try-switch! app [space] nil true false))))
+
+(defn- palette-key! [app key]
+  (let [state @(:state app)
+        commands (model/visible-commands state)
+        index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))]
+    (case key
+      "Escape" (update! app assoc :palette false)
+      "ArrowDown" (update! app assoc :palette-index (min (max 0 (dec (count commands))) (inc index)))
+      "ArrowUp" (update! app assoc :palette-index (max 0 (dec index)))
+      "Enter" (when-let [command (nth commands index nil)]
+                (update! app assoc :palette false)
+                (execute! app (:id command) {}))
+      nil)))
+
+(defn- open-palette! [app]
+  (update! app assoc :palette true :palette-query "" :palette-index 0)
+  (js/setTimeout
+   (fn []
+     (when-let [input (.querySelector (:root app) ".qs-wb-palette-input")]
+       (.focus input)))
+   0))
+
+(defn- resize! [app kind event]
+  (let [start (if (= kind "ilhs") (.-clientX event) (.-clientY event))
+        initial (if (= kind "ilhs")
+                  (get-in @(:state app) [:layout :ilhs])
+                  (get-in @(:state app) [:layout :bhs]))
+        move (fn [move-event]
+               (let [raw (if (= kind "ilhs")
+                           (- (.-clientX move-event) start)
+                           (- start (.-clientY move-event)))
+                     next-value (if (= kind "ilhs")
+                                  (min 520 (max 180 (js/Math.round (+ initial raw))))
+                                  (min 560 (max 96 (js/Math.round (+ initial raw)))))]
+                 (if (= kind "ilhs")
+                   (swap! (:state app) assoc-in [:layout :ilhs] next-value)
+                   (swap! (:state app) assoc-in [:layout :bhs] next-value))
+                 (request-render! app)))
+        up (fn up [_]
+             (.removeEventListener js/window "pointermove" move)
+             (.removeEventListener js/window "pointerup" up)
+             (persist-layout! app))]
+    (.addEventListener js/window "pointermove" move)
+    (.addEventListener js/window "pointerup" up)))
+
+(defn- start-swipe! [app event]
+  (let [state @(:state app)
+        config (model/mobile-config state)
+        drawer (:drawer config)
+        edge (or (:edge-width drawer) 28)
+        width (.-innerWidth js/window)
+        open? (or (get-in state [:layout :drawer]) (get-in state [:layout :right-drawer]))]
+    (when (or (nil? (.-button event)) (zero? (.-button event)))
+      (reset! (:gesture app)
+              (model/edge-swipe-start (.-clientX event) (.-clientY event) (:mobile? state)
+                                      (:palette state) edge width open?)))))
+
+(defn- end-swipe! [app event]
+  (when-let [gesture @(:gesture app)]
+    (reset! (:gesture app) nil)
+    (let [state @(:state app)
+          config (model/mobile-config state)
+          edge (or (get-in config [:drawer :edge-width]) 28)
+          width (.-innerWidth js/window)
+          action (model/edge-swipe-end gesture (.-clientX event) (.-clientY event)
+                                       (:mobile? state) edge width
+                                       (get-in state [:layout :drawer])
+                                       (get-in state [:layout :right-drawer]))]
+      (case action
+        :open-left (swap! (:state app) #(-> % (assoc-in [:layout :drawer] true)
+                                             (assoc-in [:layout :right-drawer] false)))
+        :close-left (swap! (:state app) assoc-in [:layout :drawer] false)
+        :open-right (swap! (:state app) #(-> % (assoc-in [:layout :right-drawer] true)
+                                              (assoc-in [:layout :drawer] false)))
+        :close-right (swap! (:state app) assoc-in [:layout :right-drawer] false)
+        nil)
+      (request-render! app))))
+
+(defn- on-resize [app]
+  (let [mobile? (mobile-layout? @(:state app))]
+    (when (not= mobile? (:mobile? @(:state app)))
+      (swap! (:state app) assoc :mobile? mobile?)
+      (request-render! app))))
+
+(defn- event-value [event value]
+  (case value
+    :event/key (.-key event)
+    :event/target.value (.. event -target -value)
+    :event/ctrlKey (.-ctrlKey event)
+    :event/metaKey (.-metaKey event)
+    :event/shiftKey (.-shiftKey event)
+    :event/altKey (.-altKey event)
+    :event/clientX (.-clientX event)
+    :event/clientY (.-clientY event)
+    value))
+
+(defn- resolve-action [event action]
+  (walk/postwalk #(event-value event %) action))
+
+(defn- dom-dispatch! [app event action]
+  (let [dom-event (or (:replicant/dom-event event) event)
+        action (resolve-action dom-event action)
+        [op & args] action]
+    (case op
+      :wb/task (do (when (= "submit" (.-type dom-event)) (.preventDefault dom-event))
+                   (task-inspector/dispatch! (:state app) #(request-render! app) (first args) (second args)))
+      :wb/switch-space (switch-space! app (first args))
+      :wb/open-page (open-page! app (first args))
+      :wb/toggle-folder (update! app update :collapsed
+                                 (fn [collapsed]
+                                   (if (contains? collapsed (first args))
+                                     (disj collapsed (first args))
+                                     (conj collapsed (first args)))))
+      :wb/update-text (update! app (fn [state]
+                                     (let [text (or (first args) "")]
+                                       (assoc state :text text :dirty (not= text (:savedText state))))))
+      :wb/filter (update! app assoc :filter (or (first args) ""))
+      :wb/save (save! app)
+      :wb/toggle-left (do (update! app update-in [:layout :left?] not) (persist-layout! app))
+      :wb/toggle-right (do (update! app update-in [:layout :right?] not) (persist-layout! app))
+      :wb/toggle-panel (do (update! app update-in [:layout :panel?] not) (persist-layout! app))
+      :wb/set-activity (update! app (fn [state]
+                                      (cond-> (assoc state :activity (first args) :filter "")
+                                        (:mobile? state) (assoc-in [:layout :drawer] true)
+                                        (:mobile? state) (assoc-in [:layout :right-drawer] false))))
+      :wb/set-panel-tab (update! app assoc :panel-tab (first args))
+      :wb/toggle-drawer (toggle-drawer! app (keyword (first args)))
+      :wb/close-drawers (close-drawers! app)
+      :wb/palette-open (open-palette! app)
+      :wb/palette-close (update! app assoc :palette false)
+      :wb/palette-query (update! app assoc :palette-query (or (first args) "") :palette-index 0)
+      :wb/palette-key (palette-key! app (first args))
+      :wb/run-command (do (update! app assoc :palette false)
+                          (execute! app (first args) {}))
+      :wb/resize-start (resize! app (first args) dom-event)
+      :wb/dismiss-error (update! app assoc :error nil)
+      :wb/noop (.stopPropagation dom-event)
+      (do (log! app (str "unhandled action: " (pr-str action)))
+          (request-render! app)))))
+
+(defn- on-keydown [app event]
+  (let [mod (or (.-ctrlKey event) (.-metaKey event))]
+    (cond
+      (and mod (= "s" (str/lower-case (.-key event)))) (do (.preventDefault event) (save! app))
+      (and mod (contains? #{"?" "/"} (.-key event))) (do (.preventDefault event) (open-palette! app))
+      (= "Escape" (.-key event))
+      (cond
+        (:palette @(:state app)) (do (.preventDefault event) (update! app assoc :palette false))
+        (or (get-in @(:state app) [:layout :drawer])
+            (get-in @(:state app) [:layout :right-drawer])) (close-drawers! app)
+        :else nil)
+      :else nil)))
+
+(defn- on-popstate [app]
+  (let [spaces (:spaces @(:state app))
+        route (model/parse-route (.. js/window -location -pathname) spaces)]
+    (if route
+      (try-switch! app [(:space route)] (:path route) false false)
+      (try-switch! app [(:space @(:state app))] nil false false))))
+
+(defn- destroy! [{:keys [scheduler root style listeners state]}]
+  (swap! state task-inspector/invalidate)
+  ((:stop! scheduler))
+  (doseq [[target event handler options] listeners]
+    (.removeEventListener target event handler options))
+  (r/unmount root)
+  (.remove style))
+
+(def ^:private nexus-actions
+  [:wb/close-drawers :wb/dismiss-error :wb/filter :wb/noop :wb/open-page
+   :wb/palette-close :wb/palette-key :wb/palette-open :wb/palette-query
+   :wb/resize-start :wb/run-command :wb/save :wb/set-activity :wb/set-panel-tab
+   :wb/switch-space :wb/task :wb/toggle-drawer :wb/toggle-folder
+   :wb/toggle-left :wb/toggle-panel :wb/toggle-right :wb/update-text])
+
+(defn- nexus-model [app]
+  (runtime-nexus/create
+   deref
+   (into {}
+         (for [op nexus-actions]
+           [op (fn [ctx _system & args]
+                 (dom-dispatch! app (get-in ctx [:dispatch-data :replicant/dom-event])
+                                (into [op] args)))]))
+   (fn [_ctx error]
+     (log! app (str "action failed: " (or (:message error) error))))))
+
+(defn ^:dev/after-load init! []
+  (when-let [previous @current] (destroy! previous))
+  (let [root (.getElementById js/document "qs-root")
+        style (.createElement js/document "style")
+        state (atom (assoc model/initial-state
+                           :layout (merge model/initial-layout (read-layout))
+                           :mobile? false))
+        app* (atom nil)
+        scheduler (scheduler/create #(js/requestAnimationFrame %) #(js/cancelAnimationFrame %)
+                                    #(render! @app*))
+        app {:root root :style style :state state :scheduler scheduler
+             :listeners [] :gesture (atom nil)}]
+    (when-not root (throw (ex-info "missing #qs-root" {})))
+    (swap! state assoc :mobile? (mobile-layout? @state))
+    (.appendChild (.-head js/document) style)
+    (reset! app* app)
+    (reset! current app)
+    (let [model (nexus-model app)]
+      (r/set-dispatch! (fn [dispatch-data action]
+                         ;; Replicant hands one action vector to the dispatcher;
+                         ;; Nexus takes a collection of actions.
+                         (let [actions (if (and (vector? action) (keyword? (first action)))
+                                         [action]
+                                         (vec action))]
+                           (runtime-nexus/dispatch! model state
+                                                    {:replicant/dom-event dispatch-data}
+                                                    actions)))))
+    (apply-theme! app)
+    (render! app)
+    (bootstrap! app)
+    (let [keydown (fn [event] (on-keydown app event))
+          popstate (fn [_] (on-popstate app))
+          pointerdown (fn [event] (start-swipe! app event))
+          pointerup (fn [event] (end-swipe! app event))
+          pointercancel (fn [_] (reset! (:gesture app) nil))
+          resize (fn [_] (on-resize app))]
+      (.addEventListener js/window "keydown" keydown true)
+      (.addEventListener js/window "popstate" popstate)
+      (.addEventListener js/window "pointerdown" pointerdown true)
+      (.addEventListener js/window "pointerup" pointerup true)
+      (.addEventListener js/window "pointercancel" pointercancel true)
+      (.addEventListener js/window "resize" resize)
+      (let [listeners [[js/window "keydown" keydown true]
+                       [js/window "popstate" popstate nil]
+                       [js/window "pointerdown" pointerdown true]
+                       [js/window "pointerup" pointerup true]
+                       [js/window "pointercancel" pointercancel true]
+                       [js/window "resize" resize nil]]]
+        (swap! app* assoc :listeners listeners)
+        (reset! current (assoc app :listeners listeners))))
+    app))

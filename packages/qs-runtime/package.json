@@ -1,0 +1,13 @@
+{
+  "name": "@qs/runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quicksilver application execution, command dispatch and runtime adapters.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}

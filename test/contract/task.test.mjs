@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseEDNString } from 'edn-data'
-import { start } from '../../boot.mjs'
+import { start } from '../../bundles/qs-server/boot.mjs'
 
 const parse = text => parseEDNString(text, { mapAs: 'object', keywordAs: 'string' })
 const field = (item, name) => item.record.fields[`pim/${name}`] ?? item.record.fields.val?.[name]
@@ -18,7 +18,7 @@ test('managed Task derivation preserves its source and rejects forged or stale t
   const spaces = join(root, 'spaces')
   const space = join(spaces, 'notes')
   const spaceDef = join(root, 'spaces.edn')
-  const config = { uiMode: 'headless', host: '127.0.0.1', port: 0, root, spacesFile: spaceDef }
+  const config = { profile: 'server', host: '127.0.0.1', port: 0, root, spacesFile: spaceDef }
   let handle
   t.after(async () => {
     try { await handle?.stop() } finally { await rm(root, { recursive: true, force: true }) }

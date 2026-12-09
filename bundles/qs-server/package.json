@@ -1,0 +1,7 @@
+{
+  "name": "@qs/server-bundle",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": ["boot.mjs", "dev.mjs", "bundle.edn", "src"]
+}

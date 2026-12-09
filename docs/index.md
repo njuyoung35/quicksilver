@@ -1,24 +1,36 @@
 ---
 author: deepseek
+title: Quicksilver documentation
 ---
-# quicksilver docs
+# Quicksilver documentation
 
-이 폴더는 quicksilver의 첫 번째 **space**입니다. 서버(`0.0.0.0:18081`)는 이 디렉토리를 그대로 호스팅하며, 브라우저에서는 `/spaces/docs`로 볼 수 있습니다. SilverBullet이 자기 `docs/`를 space로 쓰는 방식을 따른 초기 실험대입니다.
+This directory is the `docs` space itself and the human entry point to the repository. The branch is a single product with a product workbench and independently composable packages/bundles. There is no legacy/declarative UI mode and no runtime UI switch.
 
-## 새 선언형 UI 런타임
+## Start here
 
-- [Runtime 시작하기](runtime/index.md) — 새 구현의 실행 방법과 현재 범위
-- [아키텍처와 명명 규칙](runtime/architecture.md) — 선언·상태·실행·시각의 경계와 확장 규약
-- [UX 하위 계층](runtime/ux-components.md) — 승인 UX에서 레이아웃·컴포넌트·Zag 머신으로의 매핑
-- [검증 범위](runtime/verification.md) — 보고서 기반 자동 테스트와 사람 검토 항목
+- [Foundations: glossary](foundations/glossary.md) — package, bundle, plugin, feature, definition and retired terms.
+- [Architecture](architecture/README.md) — package boundaries, bundles/profiles, runtime adapters and contracts.
+- [ADR](adr.md) — decisions, including the removal of UI modes and the Nexus/re-frame2 adapter policy.
+- [Approved UX](approved/ux.md) — human-owned product UX (do not edit from agent work).
+- [Development](architecture/dev.md) — build and test commands.
+- [API v1](architecture/api-v1.md) and [commands](architecture/commands.md) — external and workbench contracts.
 
-## 기존 spaces 서버와 워크벤치 문서
+## Foundations
 
-- [ADR](adr.md) — 아키텍처 결정 기록
-- [Architecture](arch.md) — 저장 모델, 이벤트, 런타임 경계
-- [Development](dev.md) — 개발 환경, 명령, 설치 기록
-- [Extension](extension.md) — 플러그인/확장 모델 (VS Code API 참조)
-- [Features](features.md) — 기능·커맨드 인벤토리
-- [Glossary](glossary.md) — 용어
-- [UX](ux.md) — 평면, LoD, 트리거, 워크벤치
-- [_agent/README.md](_agent/README.md) — 에이전트가 작성한 작업 문서 (본 문서와 격리)
+- [Architecture principles](foundations/architecture-principles.md)
+- [PIM](foundations/pim.md)
+- [Features](foundations/features.md)
+- [Objects](foundations/objects.md)
+- [Data formatting](foundations/data-formatting.md)
+
+## Operations
+
+- [CLI](architecture/cli.md)
+- [MCP](architecture/mcp.md)
+- [Release](architecture/release.md)
+- [Extension model](architecture/extension.md)
+- [Editor](architecture/editor.md)
+
+## Working notes
+
+[`_agent/`](_agent/README.md) contains branch-only working notes and install logs. It is not part of the product contract.

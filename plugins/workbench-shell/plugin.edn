@@ -1,0 +1,24 @@
+{:qs/plugin 1
+ :id "workbench-shell"
+ :title "Workbench shell"
+ :version "0.1.0"
+ :view-containers ["view-containers/titlebar.edn"
+                   "view-containers/lhs.edn"
+                   "view-containers/ilhs.edn"
+                   "view-containers/main.edn"
+                   "view-containers/rhs.edn"
+                   "view-containers/bhs.edn"
+                   "view-containers/statusbar.edn"
+                   "view-containers/overlay.edn"]
+ :views ["views/page-name.edn"
+         "views/space-switcher.edn"
+         "views/toggle-left-button.edn"
+         "views/toggle-right-button.edn"
+         "views/toggle-panel-button.edn"
+         "views/save-button.edn"
+         "views/theme-button.edn"
+         "views/activity.edn"
+         "views/rhs-aux.edn"
+         "views/statusbar-space.edn"
+         "views/statusbar-save-state.edn"]
+}

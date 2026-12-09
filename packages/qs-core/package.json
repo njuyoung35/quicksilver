@@ -1,0 +1,13 @@
+{
+  "name": "@qs/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure Quicksilver identity, reference and contribution-point contracts.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}

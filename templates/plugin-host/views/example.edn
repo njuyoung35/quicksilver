@@ -1,0 +1,6 @@
+{:qs/view 1
+ :id "{{name}}-example"
+ :title "{{Name}}"
+ :type :ui/icon-button
+ :props {:title "{{Name}}" :icon "circle"}
+ :placements [{:container "statusbar" :slot :items :order 90}]}

@@ -1,0 +1,6 @@
+{:qs/runtime 1
+ :adapter :nexus
+ :status :active
+ :dependency {:kind :maven :coordinate "no.cjohansen/nexus" :version "2026.08.1" :license "MIT"}
+ :owner "packages/qs-runtime"
+ :entry "qs.runtime.nexus"}

@@ -1,8 +1,0 @@
-{:qs/module 1
- :id "hello"
- :title "Hello"
- :version "0.1.0"
- :api 1
- :description "Example feature module loaded by quicksilver."
- :host {:ns "qs-plugin.hello"
-        :source "src/qs_plugin/hello.cljs"}}

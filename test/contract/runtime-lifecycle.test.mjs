@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { addClassPath, loadString } from 'nbb'
 
-for (const path of ['runtime/src/', 'plugins/base/src/']) {
+for (const path of ['packages/qs-runtime/src/', 'packages/qs-base/src/']) {
   addClassPath(fileURLToPath(new URL(`../../${path}`, import.meta.url)))
 }
 

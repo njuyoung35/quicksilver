@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
-const root = fileURLToPath(new URL('../../core/src/qs/core/', import.meta.url))
+const root = fileURLToPath(new URL('../../packages/qs-core/src/qs/core/', import.meta.url))
 
 async function files(dir) {
   const result = []

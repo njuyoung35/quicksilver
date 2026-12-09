@@ -1,0 +1,13 @@
+{
+  "name": "@qs/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Quicksilver declarative UI compiler, renderer adapters and design inputs.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}

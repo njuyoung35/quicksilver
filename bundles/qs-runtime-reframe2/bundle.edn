@@ -1,0 +1,9 @@
+{:qs/runtime 1
+ :adapter :re-frame2
+ :status :candidate
+ :active false
+ :source {:git/url "https://github.com/day8/re-frame2.git"
+          :git/sha "a76a8945390131f82093c926c37f70f356d59feb"
+          :version "0.0.1.alpha"}
+ :owner "packages/qs-runtime"
+ :reason "The coordinated Maven set is not yet a published stable release; no vendoring in this bundle."}

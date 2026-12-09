@@ -1,0 +1,13 @@
+{
+  "name": "@qs/workbench-palette",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command palette",
+  "type": "module",
+  "files": [
+    "plugin.edn",
+    "views",
+    "view-containers",
+    "modules"
+  ]
+}

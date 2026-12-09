@@ -1,0 +1,13 @@
+{
+  "name": "@qs/host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Node/nbb host adapters for HTTP, filesystem, auth and legacy manifest loading.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}

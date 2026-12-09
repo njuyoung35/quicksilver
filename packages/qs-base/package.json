@@ -1,0 +1,13 @@
+{
+  "name": "@qs/base",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Selected standard Quicksilver command and registry contracts.",
+  "type": "module",
+  "files": [
+    "src",
+    "resources",
+    "assets",
+    "test"
+  ]
+}
