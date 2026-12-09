@@ -128,6 +128,7 @@ export async function start(config = {}) {
     const pluginsDir = resolve(config.pluginsDir ?? SHIPPED_PLUGINS)
     if (!launch) {
       addSource(join(ROOT, 'packages/qs-core/src'))
+      addSource(join(ROOT, 'packages/qs-base/src'))
       addSource(join(ROOT, 'packages/qs-runtime/src'))
       addSource(join(ROOT, 'packages/qs-host/src'))
       addSource(join(ROOT, 'packages/qs-pim/src'))

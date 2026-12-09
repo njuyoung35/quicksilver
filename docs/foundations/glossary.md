@@ -12,10 +12,10 @@ Quicksilver has one product UI and several independently selectable execution un
 | **Package** | Versioned source/contract unit with one responsibility and import direction. Packages start flat; promote to `packages/<domain>/<package>` only when scale requires it. | `packages/qs-core`, `qs-runtime`, `qs-base`, `qs-host`, `qs-ui`; PIM is migrating to plugins |
 | **Core** | Pure contracts: identity/reference rules, definition registration, contribution-point validation. It has no Node, DOM, PIM or renderer dependency. | `packages/qs-core/src/qs/core` |
 | **Runtime** | Application instance, dispatch/effect boundary, cancellation and lifecycle. Engines are adapters behind this port. | `packages/qs-runtime/src/qs/runtime` |
-| **Base** | Selected standard definitions and command metadata, not an immutable kernel. | `packages/qs-base/src/qs/command` |
+| **Base** | Generic space registry/page format, selected standard definitions and command metadata; not an immutable kernel. | `packages/qs-base/src/qs` |
 | **Host** | Node/nbb implementation of HTTP, filesystem, auth, discovery and the compatibility manifest reader. | `packages/qs-host/src/qs` |
 | **UI** | Declarative renderer/compiler adapters and design inputs. It does not own PIM storage. | `packages/qs-ui` |
-| **PIM** | Spaces, Markdown pages, PIM records and managed Task semantics. | `packages/qs-pim/src/qs` |
+| **PIM** | PIM records, preview/commit/receipt and managed Task semantics. Generic spaces/pages live in base. | `packages/qs-pim/src/qs` |
 | **Bundle** | Ordered composition of packages/plugins/providers/features and their defaults. It is data plus optional trusted implementation; the single app loads it. | `bundles/<id>/bundle.edn` |
 | **App** | One product process/browser entry with host profiles. It is not a UI mode. | `apps/qs` |
 | **Profile** | Host-level execution choice (`web`, `headless`), not a space/tenant choice. | `profiles/*.edn` |

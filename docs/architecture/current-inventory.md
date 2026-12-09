@@ -25,7 +25,7 @@ DSH index.js / apps/qs/dev.mjs
 | --- | --- |
 | `packages/qs-core/src/qs/core/` | Pure registry/definition contracts |
 | `packages/qs-runtime/src/qs/runtime/` | Application lifecycle, command invocation, runtime port; `nexus.cljs` adapter |
-| `packages/qs-base/src/qs/command/` | Standard command metadata |
+| `packages/qs-base/src/qs/` | Generic space/page model and standard command metadata |
 | `packages/qs-host/src/qs/` | Node HTTP/fs/auth/config/discovery/compatibility manifests |
 | `packages/qs-ui/src/qs/ui/` | Compiler, renderer adapters, design resources |
 | `packages/qs-pim/src/qs/` | Spaces, PIM, preview/commit, Task domain |

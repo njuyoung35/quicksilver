@@ -1,4 +1,4 @@
-(ns qs.pim.page
+(ns qs.page
   "Data-facing page operations. The caller supplies a trusted page reader."
   (:require [clojure.string :as str]))
 

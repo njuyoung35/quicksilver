@@ -11,10 +11,10 @@ The current branch uses six runtime packages plus the independent CLI/MCP packag
 | --- | --- | --- |
 | `packages/qs-core` | Pure identity/ref/definition validation, contribution-point bootstrap | Node I/O, DOM, PIM vocabulary, renderer, runtime engine |
 | `packages/qs-runtime` | Application instance, command dispatch/cancellation, engine port and adapters | PIM canonical files, UI rendering, HTTP listener |
-| `packages/qs-base` | Standard command metadata/argument contracts, selected standard definitions | Kernel behavior or all optional features |
+| `packages/qs-base` | Generic space registry/page format, standard command metadata/argument contracts and selected standard definitions | PIM records/tasks or all optional features |
 | `packages/qs-host` | Node/nbb HTTP, fs, auth, discovery, compatibility manifest reading | Domain UI layout or PIM policy |
 | `packages/qs-ui` | Declarative compiler, Hiccup/Zag adapters, icons, design resources | Node filesystem access or PIM authority |
-| `packages/qs-pim` (current; migrating to plugins) | Spaces, Markdown pages, PIM records, preview/commit/receipt, Task transitions | DOM renderer or server transport |
+| `packages/qs-pim` (current; migrating to plugins) | PIM records, preview/commit/receipt, Task transitions | Space registry/page format, DOM renderer or server transport |
 | `packages/qs` | Public CLI/MCP client over `/v1` | Server internals |
 
 ## Dependency direction

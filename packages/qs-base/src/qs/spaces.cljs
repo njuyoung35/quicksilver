@@ -4,7 +4,7 @@
   it is absolute (a space hosted in place, such as this repository's docs/)."
   (:require [clojure.string :as str]
             [qs.fs :as fs]
-            [qs.pim.page :as page]
+            [qs.page :as page]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 

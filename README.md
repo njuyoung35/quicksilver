@@ -32,7 +32,7 @@ npm run preview:lab       # 127.0.0.1:8766
 | --- | --- |
 | `packages/qs-core/` | Pure identity/reference/contribution-point contracts |
 | `packages/qs-runtime/` | Application lifecycle, command invocation and runtime adapters |
-| `packages/qs-base/` | Standard command metadata |
+| `packages/qs-base/` | Generic space/page model and standard command metadata |
 | `packages/qs-host/` | Node HTTP/fs/auth/config/discovery/compatibility host |
 | `packages/qs-ui/` | UI compiler, renderer adapters and design inputs |
 | `packages/qs-pim/` | Spaces, Markdown/PIM and managed Task domain |

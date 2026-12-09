@@ -5,7 +5,7 @@ date: 2026-12-10
 ---
 # PIM split
 
-PIM is the personal/tenant layer. The target is not a single `packages/qs-pim`; it is flat plugins plus a composing `bundles/qs-pim`. This document fixes the **intended** split and the gates. The current package remains until the host boundary is removed.
+PIM is the personal/tenant layer. The target is not a single `packages/qs-pim`; it is flat plugins plus a composing `bundles/qs-pim`. This document fixes the **intended** split and the gates. The generic space/page model has moved to `qs-base`; the remaining PIM package still contains records/tasks and the host boundary.
 
 ## Target
 
@@ -26,8 +26,8 @@ Keep the plugin tree flat initially. Do not introduce `plugins/<domain>/...` unt
 
 | Current | Target |
 | --- | --- |
-| `packages/qs-pim/src/qs/spaces.cljs` | registry/space identity in `qs-base`; page tree/page operations in `qs-pages` |
-| `packages/qs-pim/src/qs/pim/page.cljc` | `qs-pages` (or a small base page-format helper used by it) |
+| `packages/qs-pim/src/qs/spaces.cljs` | **done**: moved to `packages/qs-base/src/qs/spaces.cljs`; later split page-only operations into `qs-pages` if needed |
+| `packages/qs-pim/src/qs/pim/page.cljc` | **done**: moved to `packages/qs-base/src/qs/page.cljc` as page-format helper |
 | `packages/qs-pim/src/qs/pim/task.cljc` | `qs-tasks` |
 | task branches in `pim.cljs` | `qs-tasks` |
 | vocabulary/records/preview/commit/receipt/blob/query in `pim.cljs` | `qs-records` |
@@ -56,7 +56,7 @@ A plugin that is not selected must contribute no routes, commands, state or star
 
 ## Migration order
 
-1. **Spaces** — extract registry/identity to `qs-base`; leave page operations with pages.
+1. **Spaces** — completed: `spaces.cljs` and the page-format helper live in `qs-base`; page-only operations may move to `qs-pages` later.
 2. **Pages** — create `plugins/qs-pages`, move page/frontmatter/tree/CRUD commands.
 3. **Records** — create `plugins/qs-records`, move vocabulary/preview/commit/receipt/blob/query.
 4. **Tasks** — create `plugins/qs-tasks`, move task rules and commands.

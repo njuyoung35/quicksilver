@@ -25,7 +25,7 @@ test('headless composition boots and restores v1 records without workbench sourc
   })
 
   // No plugins/qs-workbench, browser source, render.mjs, Java build or UI artifacts.
-  for (const source of ['apps/qs/boot.mjs', 'apps/qs/src/qs/main.cljs', 'profiles', 'apps/qs/server.bundle.edn', 'bundles/qs-base', 'bundles/qs-pim', 'bundles/qs-ui', 'bundles/qs-objects', 'packages/qs-core', 'packages/qs-runtime', 'packages/qs-host', 'packages/qs-pim', 'render.mjs']) {
+  for (const source of ['apps/qs/boot.mjs', 'apps/qs/src/qs/main.cljs', 'profiles', 'apps/qs/server.bundle.edn', 'bundles/qs-base', 'bundles/qs-pim', 'bundles/qs-ui', 'bundles/qs-objects', 'packages/qs-core', 'packages/qs-base', 'packages/qs-runtime', 'packages/qs-host', 'packages/qs-pim', 'render.mjs']) {
     const dest = join(app, source)
     await mkdir(dirname(dest), { recursive: true })
     await cp(join(repo, source), dest, { recursive: true, filter: (src) => !/[\\/](node_modules|target|test-results|\.shadow-cljs)([\\/]|$)/.test(src) })
