@@ -24,6 +24,11 @@ build:
 dev port="18081": build
     cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node bundles/qs-server/dev.mjs
 
+# Host the product Workbench bundle against an existing root.
+# QS_ROOT and QS_SPACES can point at a persistent deployment root/manifest.
+host port="18081": build
+    cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="${QS_ROOT:-{{repo}}/dev/qs-root}" QS_SPACES="${QS_SPACES:-{{repo}}/spaces.edn}" node bundles/qs-server/dev.mjs
+
 # Data-only server composition for headless checks.
 server:
     cd "{{repo}}" && QS_PROFILE=server QS_ROOT="{{repo}}/dev/qs-root" node bundles/qs-server/dev.mjs

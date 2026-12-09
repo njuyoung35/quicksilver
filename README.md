@@ -15,6 +15,7 @@ export PATH="$PWD/.tools:$PATH"
 just setup
 just seed
 just dev                 # product Workbench at http://127.0.0.1:18081/
+# just host              # same product bundle against QS_ROOT/QS_SPACES
 ```
 
 `just server` starts the data/API-only bundle profile. There is no UI switch; the lab is a separate bundle:

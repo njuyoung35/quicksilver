@@ -33,6 +33,11 @@ npm run build:workbench
 cd ../..
 node bundles/qs-server/dev.mjs
 
+# or host the built product bundle against a persistent root/manifest
+QS_ROOT=/workspace/quicksilver/dev/qs-root \
+QS_SPACES=/workspace/quicksilver/spaces.edn \
+just host
+
 # data/API server profile (no browser assets)
 QS_PROFILE=server QS_ROOT="$PWD/dev/qs-root" node bundles/qs-server/dev.mjs
 ```

@@ -3,6 +3,8 @@ node_modules/
 .pnpm-store/
 .tools/
 dev/qs-root/
+dev/host.log
+dev/host.pid
 
 # generated UI artifacts; authored shells/styles remain tracked
 bundles/qs-workbench/public/js/
