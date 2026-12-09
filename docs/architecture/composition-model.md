@@ -151,7 +151,7 @@ apps/qs/workbench.bundle.edn ; surface composition
 bundles/qs-base/         ; substrate composition
 ```
 
-The generic space registry/identity belongs in `packages/qs-base`. PIM pages, records, tasks and calendar behavior live in plugins. The host must stop importing PIM directly; PIM routes/commands become plugin contributions.
+The generic space registry/identity belongs in `packages/qs-base`. PIM pages, records, tasks and calendar behavior live in plugins. The detailed gates and current mapping are in [PIM split](pim-split.md). The host must stop importing PIM directly; PIM routes/commands become plugin contributions.
 
 ## Related
 
