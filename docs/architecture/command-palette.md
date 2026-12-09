@@ -142,7 +142,7 @@ The current engine is intentionally small. The next step is to extract the score
 
 ## Alt+Enter reference
 
-The "run without closing" idea is a common palette pattern rather than a single borrowed implementation. Zed documents `Alt+Enter` as the oneshot-task action after editing a task command ([Zed tasks](https://zed.dev/docs/tasks)); Raycast exposes action-panel execution with Enter and has modifier-based direct execution patterns ([Raycast keyboard shortcuts](https://manual.raycast.com/keyboard-shortcuts)). For QS, treat `Alt+Enter` as a candidate "execute and keep the palette open" action, not as shipped behavior yet.
+The "run without closing" idea is a common palette pattern, but QS explicitly borrows its **philosophy from Zed**: edit the command/context in place, then execute it without leaving the palette. Zed documents `Alt+Enter` as the oneshot-task action after editing a task command ([Zed tasks](https://zed.dev/docs/tasks)). Raycast’s action-panel and modified-Enter execution patterns are secondary references ([Raycast keyboard shortcuts](https://manual.raycast.com/keyboard-shortcuts)). For QS, treat `Alt+Enter` as a candidate "execute and keep the palette open" action, not as shipped behavior yet.
 
 ## Tests
 
