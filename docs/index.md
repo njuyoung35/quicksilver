@@ -15,6 +15,7 @@ This directory is the `docs` space itself and the human entry point to the repos
 - [Development](architecture/dev.md) — build and test commands.
 - [API v1](architecture/api-v1.md) and [commands](architecture/commands.md) — external and workbench contracts.
 - [Composition model](architecture/composition-model.md) — one app, host profiles, bundle/plugin layers and space packs.
+- [Platform API inventory](architecture/platform-api.md) — namespaces, functions, contracts and substrate completeness.
 - [PIM split](architecture/pim-split.md) — flat page/record/task/calendar plugins and the composing bundle.
 - [Command palette](architecture/command-palette.md) — plugin, keybindings, chords and matching research.
 

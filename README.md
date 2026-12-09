@@ -51,6 +51,7 @@ npm run preview:lab       # 127.0.0.1:8766
 
 ## Documentation
 
+- [Platform API inventory](docs/architecture/platform-api.md)
 - [Foundations glossary](docs/foundations/glossary.md)
 - [Architecture index](docs/architecture/README.md)
 - [Approved UX](docs/approved/ux.md) (human-owned)
