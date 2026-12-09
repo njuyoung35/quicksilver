@@ -64,6 +64,10 @@
 (defn- render-mobile-titlebar [state]
   (let [path (:currentPath state)]
     [:header {:class "qs-wb-titlebar qs-wb-mobile-titlebar"}
+     [:button {:type "button" :class "qs-wb-mobile-brand" :title "Toggle sidebar"
+               :aria-label "Toggle sidebar" :data-wb-top-nav true
+               :on {:click [:wb/toggle-drawer :left]}}
+      [:span {:class "qs-wb-mobile-brand-mark"} "QS"]]
      [:button {:type "button" :class "qs-wb-mobile-back" :title "Back"
                :aria-label "Back" :on {:click [:wb/back]}}
       (icons/icon "chevron-left" {:size 18})]
@@ -520,28 +524,23 @@
       (sheet-action "x" "Delete" "Move the current page to trash" [:wb/delete-page] (nil? path))])))
 
 (defn- render-floating-nav [state]
-  (let [drawer? (get-in state [:layout :drawer])]
-    [:nav {:class "qs-wb-float-nav" :aria-label "Primary navigation"}
-     [:button {:type "button" :class (str "qs-wb-float-item" (when drawer? " is-active"))
-               :data-wb-nav "navigator" :title "Navigator" :aria-label "Navigator"
-               :on {:click [:wb/toggle-drawer :left]}}
-      (icons/icon "navigator" {:size 19})]
-     [:button {:type "button" :class (str "qs-wb-float-item" (when (:palette state) " is-active"))
-               :data-wb-nav "search" :title "Search and commands" :aria-label "Search and commands"
-               :on {:click [:wb/palette-open]}}
-      (icons/icon "search" {:size 19})]
-     [:button {:type "button" :class "qs-wb-float-item is-primary"
-               :data-wb-nav "create" :title "Create" :aria-label "Create"
-               :on {:click [:wb/open-create]}}
-      (icons/icon "plus" {:size 22})]
-     [:button {:type "button" :class "qs-wb-float-item"
-               :data-wb-nav "objects" :title "Objects" :aria-label "Objects"
-               :on {:click [:wb/open-objects]}}
-      (icons/icon "objects" {:size 19})]
-     [:button {:type "button" :class (str "qs-wb-float-item" (when (:more state) " is-active"))
-               :data-wb-nav "more" :title "More" :aria-label "More"
-               :on {:click [:wb/open-more]}}
-      (icons/icon "more" {:size 19})]]))
+  [:nav {:class "qs-wb-float-nav" :aria-label "Primary navigation"}
+   [:button {:type "button" :class (str "qs-wb-float-item" (when (:palette state) " is-active"))
+             :data-wb-nav "command" :title "Command palette" :aria-label "Command palette"
+             :on {:click [:wb/palette-open]}}
+    (icons/icon "command" {:size 19})]
+   [:button {:type "button" :class "qs-wb-float-item is-primary"
+             :data-wb-nav "create" :title "Create" :aria-label "Create"
+             :on {:click [:wb/open-create]}}
+    (icons/icon "plus" {:size 22})]
+   [:button {:type "button" :class "qs-wb-float-item"
+             :data-wb-nav "objects" :title "Objects" :aria-label "Objects"
+             :on {:click [:wb/open-objects]}}
+    (icons/icon "objects" {:size 19})]
+   [:button {:type "button" :class (str "qs-wb-float-item" (when (:more state) " is-active"))
+             :data-wb-nav "more" :title "More" :aria-label "More"
+             :on {:click [:wb/open-more]}}
+    (icons/icon "more" {:size 19})]])
 
 (defn render-app [state]
   (let [mobile? (:mobile? state)]

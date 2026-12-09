@@ -11,7 +11,7 @@
    :hide-containers ["lhs" "ilhs" "bhs" "rhs"]
    :drawer {:containers ["lhs" "ilhs"]
             :right-containers ["rhs"]
-            :edge-width 28
+            :edge-width 32
             :width "92%"
             :navigation :footer
             :toggle true}})

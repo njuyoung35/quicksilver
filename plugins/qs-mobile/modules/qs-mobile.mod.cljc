@@ -13,7 +13,7 @@
               :drawer {:containers ["lhs" "ilhs"]
                        :right-containers ["rhs"]
                        :edge :left
-                       :edge-width 28
+                       :edge-width 32
                        :width "92%"
                        :navigation :footer
                        :toggle true}}}}}

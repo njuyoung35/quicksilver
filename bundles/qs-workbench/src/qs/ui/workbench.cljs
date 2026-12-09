@@ -402,24 +402,41 @@
     (.addEventListener js/window "pointermove" move)
     (.addEventListener js/window "pointerup" up)))
 
+(defn- chrome-target? [event]
+  (let [target (.-target event)]
+    (boolean
+     (and target
+          (some? (.-closest target))
+          (some? (.closest target ".qs-wb-titlebar, .qs-wb-drawer, .qs-wb-float-nav, .qs-wb-sheet-layer"))))))
+
+(defn- mobile-overlay? [state]
+  (boolean (or (:palette state) (:settings state) (:create state)
+               (:more state) (:page-menu state) (:objects-inbox state))))
+
 (defn- start-swipe! [app event]
   (let [state @(:state app)
         config (model/mobile-config state)
         drawer (:drawer config)
-        edge (or (:edge-width drawer) 28)
+        edge (or (:edge-width drawer) 32)
         width (.-innerWidth js/window)
-        open? (or (get-in state [:layout :drawer]) (get-in state [:layout :right-drawer]))]
-    (when (or (nil? (.-button event)) (zero? (.-button event)))
-      (reset! (:gesture app)
-              (model/edge-swipe-start (.-clientX event) (.-clientY event) (:mobile? state)
-                                      (:palette state) edge width open?)))))
+        open? (or (get-in state [:layout :drawer]) (get-in state [:layout :right-drawer]))
+        gesture (when (or (nil? (.-button event)) (zero? (.-button event)))
+                  (model/edge-swipe-start (.-clientX event) (.-clientY event) (:mobile? state)
+                                          (mobile-overlay? state) edge width open?))]
+    (reset! (:gesture app) gesture)
+    ;; Do not steal clicks from top/drawer/nav chrome. A gesture starting in
+    ;; the editor near an edge does suppress text selection until pointerup.
+    (when (and gesture (not (chrome-target? event)))
+      (.preventDefault event)
+      (.add (.-classList (.-body js/document)) "qs-wb-swiping"))))
 
 (defn- end-swipe! [app event]
+  (.remove (.-classList (.-body js/document)) "qs-wb-swiping")
   (when-let [gesture @(:gesture app)]
     (reset! (:gesture app) nil)
     (let [state @(:state app)
           config (model/mobile-config state)
-          edge (or (get-in config [:drawer :edge-width]) 28)
+          edge (or (get-in config [:drawer :edge-width]) 32)
           width (.-innerWidth js/window)
           action (model/edge-swipe-end gesture (.-clientX event) (.-clientY event)
                                        (:mobile? state) edge width
@@ -622,7 +639,9 @@
           popstate (fn [_] (on-popstate app))
           pointerdown (fn [event] (start-swipe! app event))
           pointerup (fn [event] (end-swipe! app event))
-          pointercancel (fn [_] (reset! (:gesture app) nil))
+          pointercancel (fn [_]
+                          (reset! (:gesture app) nil)
+                          (.remove (.-classList (.-body js/document)) "qs-wb-swiping"))
           resize (fn [_] (on-resize app))]
       (.addEventListener js/window "keydown" keydown true)
       (.addEventListener js/window "popstate" popstate)

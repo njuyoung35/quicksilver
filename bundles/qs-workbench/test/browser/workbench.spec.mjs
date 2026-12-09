@@ -260,14 +260,14 @@ test.describe('mobile', () => {
     await page.mouse.up();
   };
 
-  test('floating navigator opens the restructured drawer', async ({ workbench }) => {
+  test('QS top-bar toggle opens the restructured drawer', async ({ workbench }) => {
     const { page } = workbench;
     await expect(page.locator('.qs-wb.is-mobile')).toHaveCount(1);
     await expect(page.locator('.qs-wb-titlebar .qs-wb-space-select')).toHaveCount(0);
-    await expect(page.locator('.qs-wb-float-nav [data-wb-nav]')).toHaveCount(5);
+    await expect(page.locator('.qs-wb-float-nav [data-wb-nav]')).toHaveCount(4);
     const drawer = page.locator('[data-wb-drawer="left"]');
     await expect(drawer).not.toHaveClass(/is-open/);
-    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-top-nav]').click();
     await expect(drawer).toHaveClass(/is-open/);
     await expect(page.locator('.qs-wb-float-nav')).toHaveCount(0);
     await expect(page.locator('[data-wb-kind="page"]').first()).toBeVisible();
@@ -280,18 +280,18 @@ test.describe('mobile', () => {
 
   test('drawer footer switches space and opens separate Space/App settings', async ({ workbench }) => {
     const { page } = workbench;
-    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-top-nav]').click();
     await page.locator('[data-wb-space-trigger]').click();
     await expect(page.locator('[data-wb-space-picker]')).toBeVisible();
     await expect(page.locator('[data-wb-space-picker] .qs-wb-space-option')).toContainText(['notes', 'archive']);
     await page.locator('[data-wb-space-picker] .qs-wb-space-option', { hasText: 'archive' }).click();
     await expect(page.locator('[data-wb-drawer="left"]')).not.toHaveClass(/is-open/);
     await expect(page.locator('.qs-wb-mobile-crumb')).toContainText('archive');
-    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-top-nav]').click();
     await page.locator('[data-wb-space-trigger]').click();
     await page.locator('[data-wb-space-picker] .qs-wb-space-option', { hasText: 'notes' }).click();
     await expect.poll(() => page.url()).toContain('/s/notes/index.md');
-    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-top-nav]').click();
     await page.locator('[data-wb-settings]').click();
     await expect(page.locator('[data-wb-settings-panel="space"]')).toBeVisible();
     await page.locator('[data-wb-settings-tab="app"]').click();
@@ -301,12 +301,12 @@ test.describe('mobile', () => {
     await expect(page.locator('.qs-wb-sheet-layer')).toHaveCount(0);
   });
 
-  test('floating create/search/more actions and editing state', async ({ workbench }) => {
+  test('floating command/create/more actions and editing state', async ({ workbench }) => {
     const { page } = workbench;
     await page.locator('[data-wb-nav="create"]').click();
     await expect(page.locator('.qs-wb-sheet-header h2')).toHaveText('Create');
     await page.locator('.qs-wb-sheet-close').click();
-    await page.locator('[data-wb-nav="search"]').click();
+    await page.locator('[data-wb-nav="command"]').click();
     await expect(page.locator('.qs-wb-palette')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.locator('[data-wb-nav="more"]').click();
@@ -332,6 +332,8 @@ test.describe('mobile', () => {
 
   test('edge swipes open and close left and right drawers', async ({ workbench }) => {
     const { page } = workbench;
+    await swipe(page, 100, 260);
+    await expect(page.locator('[data-wb-drawer="left"]')).not.toHaveClass(/is-open/);
     await swipe(page, 5, 260);
     await expect(page.locator('[data-wb-drawer="left"]')).toHaveClass(/is-open/);
     await swipe(page, 250, 40);

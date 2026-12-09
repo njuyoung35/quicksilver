@@ -14,7 +14,8 @@ audience: product/UX review
 
 이번 구현에서 확정한 사항:
 
-- 하단 4번째 슬롯은 **Objects**. Tasks UI/명령은 아직 QS 제품 기능으로 확정되지 않았으므로 기본 슬롯에서 제외한다.
+- 하단 슬롯은 **Command palette / Create / Objects / More** 4개. Sidebar toggle은 상단 좌측 QS 아이콘으로 이동하고, Tasks UI/명령은 아직 QS 제품 기능으로 확정되지 않았으므로 슬롯에서 제외한다.
+- 모바일 drawer는 **화면 좌우 끝 32px**에서 시작하는 수평 swipe로 열고, drawer가 열린 상태에서는 수평 swipe로 닫는다.
 - Space 전환은 **index.md**를 기준으로 한다. index가 없으면 서버의 기존 fallback(첫 페이지)을 사용한다.
 - Space picker는 drawer footer에서 **위쪽으로** 열리고, 오른쪽 원형 버튼의 톱니바퀴가 Settings를 연다.
 - Settings는 **Space**와 **App**을 별도 탭/화면으로 분리한다.
@@ -67,7 +68,7 @@ Obsidian native mobile의 구조를 다음 네 층으로 읽었다.
 4. **하단은 “앱의 빈번한 행동”만 소유한다.** navigator, search/command, create, tasks, more.
 5. **모바일에서 상태바를 유지하지 않는다.** path/space/dirty는 top bar와 drawer로 흡수하고, 하단은 floating nav에 양보한다.
 6. **편집 중에는 하단 nav를 숨긴다.** 키보드 위에는 Save/Done 중심의 compact editor bar를 둔다.
-7. **자주 쓰는 슬롯은 설정 가능하게 한다.** Obsidian의 configurable ribbon처럼 5번째 슬롯은 사용자가 Tasks/Objects/Calendar 중 선택할 수 있게 한다.
+7. **자주 쓰는 슬롯은 짧게 유지한다.** 모바일 bottom nav는 4개 슬롯으로 두고, sidebar toggle은 상단 QS 아이콘으로 분리한다.
 8. **데스크톱 Workbench는 건드리지 않는다.** mobile tree는 `:mobile?` 분기와 drawer/footer 슬롯으로만 적용한다.
 
 ## 4. 제안 UX tree
@@ -95,30 +96,27 @@ Mobile App (phone portrait, PWA)
 │        ├─ Undo / Redo (후속)
 │        └─ Formatting (후속, mobile toolbar)
 │
-├─ FloatingNavigation (자주 쓰는 기능)
-│  ├─ Navigator        → left drawer
-│  ├─ Search / Command → unified palette
+├─ FloatingNavigation (자주 쓰는 기능, 4슬롯)
+│  ├─ Command palette  → unified palette
 │  ├─ Create (+)       → create sheet
 │  │  ├─ New page
-│  │  ├─ Capture
-│  │  └─ Add task
-│  ├─ Tasks            → Tasks & Journal view
+│  │  └─ Capture
+│  ├─ Objects          → object inbox sheet
 │  └─ More             → feature sheet
 │     ├─ Objects inbox
 │     ├─ Calendar
-│     ├─ Overview / Console
+│     ├─ Page info
 │     └─ Install / Help
 │
-├─ LeftDrawer (modal, swipe/edge or Navigator)
+├─ LeftDrawer (modal, top QS icon or 32px edge swipe)
 │  ├─ Header: current pane title + close
 │  ├─ Body: active pane
 │  │  ├─ Explorer (filter + tree)
 │  │  ├─ Search
-│  │  ├─ Tasks
 │  │  ├─ Calendar
 │  │  └─ Objects
 │  └─ Footer
-│     ├─ Pane tabs [Explorer] [Search] [Tasks] [Calendar]
+│     ├─ Pane tabs [Explorer] [Search] [Calendar]
 │     └─ Space profile
 │        ├─ Current space + chevron → Space picker sheet
 │        └─ Settings gear → Settings stack
@@ -140,7 +138,8 @@ Mobile App (phone portrait, PWA)
 ### 4.1 TopContextBar
 
 - 높이: 44–48px + top safe area.
-- 왼쪽: back. forward는 모바일에서 history gesture와 중복되므로 우선 제외.
+- **왼쪽 끝: QS monogram button** — left drawer toggle. back은 그 오른쪽에 둔다.
+- forward는 모바일에서 history gesture와 중복되므로 우선 제외.
 - 가운데: `page title`, 아래 작은 `space/path`는 **표시만** 한다. space selector는 아니다.
 - 오른쪽: dirty dot + save icon(저장 가능할 때만), `⋯` page overflow.
 - navigation bar가 아니다. 문서/페이지 수준의 낮은 빈도 기능만 둔다.
@@ -149,22 +148,24 @@ Mobile App (phone portrait, PWA)
 ### 4.2 FloatingNavigation
 
 - 위치: `position: fixed; bottom: calc(env(safe-area-inset-bottom) + 10px)`.
-- 형태: 5슬롯 pill. 중앙 Create는 살짝 큰 primary button.
+- 형태: 4슬롯 pill. Command palette / Create(primary) / Objects / More.
 - 높이: 48–52px, 각 터치 영역 최소 44×44.
 - 배경: 반투명 raised surface + blur; 콘텐츠 위에 떠 있되 본문 마지막 줄을 가리지 않도록 content bottom padding을 동적으로 확보.
 - 자동 숨김: 읽기 모드에서 아래로 스크롤하면 opacity/translate로 숨김, 위로 스크롤/탭하면 복귀. 편집 중에는 숨김.
 - drawer/palette/sheet가 열리면 nav를 inert 처리하고 backdrop 아래로 보낸다.
-- 5번째 More는 설정 가능한 슬롯으로 두되, 초기 기본값은 **Tasks**로 권장한다. More sheet에서 나머지 feature를 노출한다.
+- Sidebar toggle은 bottom nav에 두지 않는다. 상단 QS 아이콘과 32px edge swipe가 이 역할을 맡는다.
+- More sheet에서 Calendar/Page info/Objects를 노출한다.
 
 권장 기본값:
 
 | 슬롯 | action | 이유 |
 | --- | --- | --- |
-| 1 | `Navigator` | space 안의 tree 탐색은 매 세션 빈번 |
-| 2 | `Search / Command` | page 이동과 command 실행을 한 입력으로 통합 |
-| 3 | `Create (+)` | 새 page/capture/task의 단일 진입점 |
-| 4 | `Tasks` | QS의 대표 PIM 행동. 설정 가능 |
-| 5 | `More` | 낮은 빈도 feature의 안전한 배출구 |
+| 1 | `Command palette` | command 실행과 빠른 이동 |
+| 2 | `Create (+)` | 새 page/capture의 단일 진입점 |
+| 3 | `Objects` | QS object inbox |
+| 4 | `More` | 낮은 빈도 feature의 안전한 배출구 |
+
+Sidebar toggle은 상단 QS monogram이 담당한다.
 
 ### 4.3 LeftDrawer
 
@@ -173,7 +174,7 @@ Mobile App (phone portrait, PWA)
 - **activity rail을 기본으로 두지 않는다.** drawer body는 pane 하나가 전체 폭을 사용한다.
 - 향후 Discord식 rail이 필요하면 mobile device config의 `:drawer :navigation`을 `:rail`로 바꾼다. 이때 rail은 body 왼쪽 44px에 나타나고, footer의 pane tabs는 숨겨진다. 기본값은 `:footer`.
 - Footer는 두 줄이다.
-  1. pane tabs: Explorer / Search / Tasks / Calendar (가로 아이콘, 하단 정렬)
+  1. pane tabs: Explorer / Search / Calendar (가로 아이콘, 하단 정렬)
   2. space profile: current space name + chevron, Settings gear
 - Search tab 선택 시 input autofocus.
 - Scroll 위치는 pane별로 유지.
@@ -205,7 +206,7 @@ Space picker sheet             Settings stack
 
 - top bar `⋯`에 rename/move/delete/copy link/page info를 둔다.
 - Inspector는 bottom nav가 아니라 **page-level action**이다. top overflow 또는 page info에서 right sheet로 연다.
-- Tasks & Journal은 global feature이므로 bottom nav/Tasks pane에 둔다.
+- Tasks UI는 아직 제품 기능이 아니므로 bottom nav/drawer에 슬롯을 만들지 않는다.
 - Overview/Console은 자주 쓰지 않으므로 More sheet로 내린다.
 
 ### 4.6 편집 상태
@@ -229,10 +230,10 @@ Palette:  full-screen search/command                     ← nav 숨김
 | space 전환 | LeftDrawer footer → sheet | 컨테이너 변경은 문서 문맥이 아니라 workspace 문맥 |
 | Settings | LeftDrawer footer | space와 같은 층 |
 | Explorer/tree | LeftDrawer pane | space 내 탐색 |
-| Search | Bottom nav + LeftDrawer tab | 가장 빈번한 이동 |
+| Command palette | Bottom nav | command 실행과 빠른 이동 |
+| Page search | LeftDrawer Search tab | space 내 page 검색 |
 | Command palette | Bottom nav Search에 통합 | 모바일에서 별도 top button은 낭비 |
 | New page/Capture/Task | Bottom nav Create | 생성은 반복 행동 |
-| Tasks & Journal | Bottom nav 또는 pane | QS PIM의 핵심 |
 | Objects/Calendar | More sheet / drawer tab | 중간 빈도 |
 | Rename/Move/Delete | Top overflow | 페이지 수준, 낮은 빈도 |
 | Inspector/Page info | Top overflow → right sheet | 선택 대상의 세부 |
@@ -264,7 +265,7 @@ Palette:  full-screen search/command                     ← nav 숨김
    - drawer body full-width, footer 2단 구성
    - Search tab autofocus, pane scroll 유지
 3. **Floating nav slice**
-   - `Navigator / Search / Create / Tasks / More` 5슬롯
+   - 상단 QS sidebar toggle + `Command / Create / Objects / More` 4슬롯
    - safe-area, content bottom inset, auto-hide
    - More sheet/feature inventory
 4. **Top context slice**
@@ -305,7 +306,7 @@ Palette:  full-screen search/command                     ← nav 숨김
 이번 branch에 구현된 slice:
 
 - 모바일 titlebar에서 space selector 제거. back, page title/breadcrumb, save, page overflow만 유지.
-- floating nav: `Navigator / Search / Create / Objects / More`.
+- 상단 QS sidebar toggle, floating nav: `Command / Create / Objects / More` 4슬롯.
 - LeftDrawer: activity rail 기본 제거(설정 시 `:navigation :rail`로 재도입 가능), full-width pane, 하단 pane tabs, space trigger, 원형 Settings gear.
 - Space picker는 footer 위쪽으로 열리고 `index.md` 기준으로 전환.
 - Settings는 Space/App 별도 탭. App theme toggle 동작.

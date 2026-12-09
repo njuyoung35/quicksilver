@@ -439,6 +439,21 @@
 
 /* Mobile navigation tree: context top bar, drawer footer, floating nav, sheets. */
 .qs-wb-mobile-titlebar { min-height: 48px; flex-basis: 48px; gap: 6px; }
+.qs-wb-mobile-brand {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--qs-color-border, #47576c);
+  border-radius: 50%;
+  background: var(--qs-color-bg-raised, #202b3b);
+  color: var(--qs-color-focus, #8cc7f5);
+  cursor: pointer;
+}
+.qs-wb-mobile-brand:hover { background: var(--qs-color-hover, #25384d); }
+.qs-wb-mobile-brand-mark { font-size: 10px; font-weight: 800; letter-spacing: .02em; }
 .qs-wb-mobile-back {
   width: 34px;
   height: 34px;
@@ -647,3 +662,5 @@
 .qs-wb-objects-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .qs-wb-objects-entry { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; background: var(--qs-color-bg-raised, #202b3b); }
 .qs-wb-objects-entry span { color: var(--qs-color-fg-muted, #aab9cc); font-size: .88em; }
+
+body.qs-wb-swiping { user-select: none; -webkit-user-select: none; }
