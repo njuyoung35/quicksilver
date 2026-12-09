@@ -743,3 +743,38 @@ body.qs-wb-swiping { user-select: none; -webkit-user-select: none; }
 }
 .qs-wb-keybinding-actions { flex-direction: row; justify-content: flex-end; }
 .qs-wb-keybinding-actions .qs-wb-sheet-action { width: auto; min-height: 36px; border: 1px solid var(--qs-color-border, #47576c); }
+.qs-wb-palette-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--qs-color-fg-muted, #aab9cc);
+  font: inherit;
+  cursor: pointer;
+}
+.qs-wb-palette-action:hover { color: var(--qs-color-fg, #edf3fa); }
+.qs-wb-palette-action kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--qs-color-border, #47576c);
+  border-radius: 4px;
+  font-family: var(--qs-font-mono, ui-monospace, monospace);
+  font-size: .9em;
+}
+.qs-wb-palette-action:disabled { opacity: .5; cursor: default; }
+.qs-wb-keybinding-warning { color: var(--qs-color-danger, #f59e0b) !important; }
+.qs-wb-choice-row { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 8px; }
+.qs-wb-choice {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--qs-color-border, #47576c);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--qs-color-fg-muted, #aab9cc);
+  font: inherit;
+  font-size: .84em;
+  cursor: pointer;
+}
+.qs-wb-choice.is-active { border-color: var(--qs-color-focus, #8cc7f5); color: var(--qs-color-fg, #edf3fa); }

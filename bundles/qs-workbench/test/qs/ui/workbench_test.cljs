@@ -1,6 +1,7 @@
 (ns qs.ui.workbench-test
   (:require [cljs.test :refer-macros [deftest is testing]]
-            [qs.ui.workbench.model :as model]))
+            [qs.ui.workbench.model :as model]
+            [qs.workbench.command-palette :as palette]))
 
 (def spaces [{:name "notes"} {:name "archive"}])
 
@@ -39,7 +40,7 @@
                                :form {:title "New"} :args {:name {:required true}}}
                               {:id "navigation/open-page" :title "Open" :category "Navigation"
                                :palette false :args {:path {:required true}}}]}
-        ids (mapv :id (model/palette-commands workbench))]
+        ids (mapv :id (palette/palette-commands workbench))]
     (is (= ["editor/save" "palette/open"] ids))))
 
 (deftest layout-style-is-data
@@ -70,18 +71,38 @@
 
 (deftest command-palette-labels-and-keybindings
   (is (= {:id "editor/save" :namespace "editor" :name "Save page"}
-         (model/command-parts {:id "editor/save" :title "Save page"})))
+         (palette/command-parts {:id "editor/save" :title "Save page"})))
   (is (= "view: Toggle panel"
-         (let [{:keys [namespace name]} (model/command-parts {:id "view:toggle-panel" :title "Toggle panel"})]
+         (let [{:keys [namespace name]} (palette/command-parts {:id "view:toggle-panel" :title "Toggle panel"})]
            (str namespace ": " name))))
-  (is (= "Ctrl+Shift+O" (model/display-key "Mod-Shift-O")))
-  (is (= "Ctrl+/" (model/display-key "Ctrl-/")))
+  (is (= "Ctrl+Shift+O" (palette/display-key "Mod-Shift-O")))
+  (is (= "Ctrl+/" (palette/display-key "Ctrl-/")))
   (is (= "Ctrl+K"
-         (model/command-keybinding
+         (palette/command-keybinding
           {:keybindings {"editor/save" "Ctrl-K"}
            :workbench {:commands [{:id "editor/save" :key "Mod-S" :title "Save page"}]}}
           "editor/save")))
   (is (= "Ctrl+Shift+O"
-         (model/command-keybinding
+         (palette/command-keybinding
           {:workbench {:commands [{:id "objects/open-model" :key "Mod-Shift-O" :title "Open"}]}}
           "objects/open-model"))))
+
+(deftest command-palette-engine
+  (let [workbench {:commands [{:id "editor/save" :title "Save page" :category "Editor" :key "Mod-S"}
+                              {:id "view:toggle-panel" :title "Toggle panel" :category "View"}
+                              {:id "file:new-file" :title "New file" :category "File" :form {}}]}
+        state {:workbench workbench :palette-query "" :palette-match :fuzzy}]
+    (is (= ["editor/save" "view:toggle-panel"]
+           (mapv :id (palette/visible-commands state))))
+    (is (= ["view:toggle-panel"]
+           (mapv :id (palette/visible-commands (assoc state :palette-query "toggle")))))
+    (is (some #{"view:toggle-panel"}
+              (mapv :id (palette/visible-commands (assoc state :palette-query "vtp" :palette-match :fuzzy)))))
+    (is (= ["editor/save"]
+           (palette/binding-conflicts (assoc state :keybindings {}) "Ctrl-S" "view:toggle-panel")))
+    (is (= {:action :pending :pending {:command "editor/save" :remaining ["Ctrl+S"] :at 0}}
+           (palette/chord-step {"editor/save" "Ctrl-K Ctrl-S"} nil "Ctrl+K" 0)))
+    (is (= {:action :execute :command "editor/save"}
+           (palette/chord-step {"editor/save" "Ctrl-K Ctrl-S"}
+                               {:command "editor/save" :remaining ["Ctrl+S"] :at 0}
+                               "Ctrl+S" 100)))))

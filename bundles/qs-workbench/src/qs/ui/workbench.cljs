@@ -3,11 +3,13 @@
    GET /api/spaces and POST /api/commands. No server contract is duplicated."
   (:require [clojure.string :as str]
             [clojure.walk :as walk]
+            [cljs.reader :as reader]
             [replicant.dom :as r]
             [qs.ui.design :as design]
             [qs.runtime.nexus :as runtime-nexus]
             [qs.ui.design.resources :as design-data]
             [qs.ui.scheduler :as scheduler]
+            [qs.workbench.command-palette :as palette]
             [qs.ui.workbench.http :as http]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-inspector :as task-inspector]
@@ -41,31 +43,60 @@
   (request-render! app))
 
 (defn- read-layout []
-  (try
-    (if-let [raw (js/localStorage.getItem "qs-runtime-layout")]
-      (let [value (js->clj (js/JSON.parse raw) :keywordize-keys true)]
-        (if (map? value) value {}))
-      {})
-    (catch :default _ {})))
+  (let [parse-json (fn [raw]
+                     (try
+                       (let [value (js->clj (js/JSON.parse raw) :keywordize-keys true)]
+                         (if (map? value) value {}))
+                       (catch :default _ {})))]
+    (try
+      (if-let [raw (js/localStorage.getItem "qs-runtime-layout")]
+        (try
+          (let [value (reader/read-string raw)]
+            (if (and (map? value) (every? keyword? (keys value)))
+              value
+              (parse-json raw)))
+          (catch :default _ (parse-json raw)))
+        {})
+      (catch :default _ {}))))
 
 (defn- read-keybindings []
-  (try
-    (if-let [raw (js/localStorage.getItem "qs-runtime-keybindings")]
-      (let [value (js->clj (js/JSON.parse raw))]
-        (if (map? value) value {}))
-      {})
-    (catch :default _ {})))
+  (let [parse-json (fn [raw]
+                     (try
+                       (let [value (js->clj (js/JSON.parse raw))]
+                         (if (map? value) value {}))
+                       (catch :default _ {})))]
+    (try
+      (if-let [raw (js/localStorage.getItem "qs-runtime-keybindings")]
+        (try
+          (let [value (reader/read-string raw)]
+            (if (map? value) value (parse-json raw)))
+          (catch :default _ (parse-json raw)))
+        {})
+      (catch :default _ {}))))
 
 (defn- persist-keybindings! [app]
   (try
     (js/localStorage.setItem "qs-runtime-keybindings"
-                             (js/JSON.stringify (clj->js (:keybindings @(:state app)))))
+                             (pr-str (:keybindings @(:state app))))
+    (catch :default _ nil)))
+
+(defn- read-palette-match []
+  (try
+    (let [value (some-> (js/localStorage.getItem "qs-runtime-palette-match")
+                        reader/read-string)]
+      (if (keyword? value) value :substring))
+    (catch :default _ :substring)))
+
+(defn- persist-palette-match! [app]
+  (try
+    (js/localStorage.setItem "qs-runtime-palette-match"
+                             (pr-str (:palette-match @(:state app))))
     (catch :default _ nil)))
 
 (defn- persist-layout! [app]
   (try
     (js/localStorage.setItem "qs-runtime-layout"
-                             (js/JSON.stringify (clj->js (get-in @(:state app) [:layout]))))
+                             (pr-str (get-in @(:state app) [:layout])))
     (catch :default _ nil)))
 
 (defn- mobile-layout? [state]
@@ -388,15 +419,31 @@
            (if (= " " key) "Space" key)))))
 
 (defn- open-keybinding-editor! [app command]
-  (update! app assoc :palette false
+  (update! app assoc :palette false :chord nil
            :keybinding-editor {:id (:id command)
                                :title (:title command)
-                               :namespace (:namespace (model/command-parts command))
-                               :draft (get (:keybindings @(:state app)) (:id command))}))
+                               :namespace (:namespace (palette/command-parts command))
+                               :draft (get (:keybindings @(:state app)) (:id command))
+                               :conflict nil
+                               :error nil}))
+
+(defn- update-keybinding-draft! [app key]
+  (let [state @(:state app)
+        id (get-in state [:keybinding-editor :id])
+        conflicts (palette/binding-conflicts state key id)]
+    (update! app assoc-in [:keybinding-editor :draft] key)
+    (update! app assoc-in [:keybinding-editor :conflict] (first conflicts))))
+
+(defn- palette-add-keybinding! [app]
+  (let [state @(:state app)
+        commands (palette/visible-commands state)
+        index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))]
+    (when-let [command (nth commands index nil)]
+      (open-keybinding-editor! app command))))
 
 (defn- palette-key! [app key ctrl? meta?]
   (let [state @(:state app)
-        commands (model/visible-commands state)
+        commands (palette/visible-commands state)
         index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))]
     (case key
       "Escape" (update! app assoc :palette false)
@@ -410,7 +457,7 @@
       nil)))
 
 (defn- open-palette! [app]
-  (update! app assoc :palette true :palette-query "" :palette-index 0)
+  (update! app assoc :palette true :palette-query "" :palette-index 0 :chord nil)
   (js/setTimeout
    (fn []
      (when-let [input (.querySelector (:root app) ".qs-wb-palette-input")]
@@ -608,6 +655,9 @@
       :wb/set-panel-tab (update! app assoc :panel-tab (first args))
       :wb/toggle-drawer (toggle-drawer! app (keyword (first args)))
       :wb/close-drawers (close-drawers! app)
+      :wb/palette-add-keybinding (palette-add-keybinding! app)
+      :wb/set-palette-match (do (update! app assoc :palette-match (keyword (first args)))
+                                (persist-palette-match! app))
       :wb/keybinding-save (save-keybinding! app)
       :wb/keybinding-clear (clear-keybinding! app)
       :wb/keybinding-close (update! app assoc :keybinding-editor nil)
@@ -626,9 +676,13 @@
 (defn- save-keybinding! [app]
   (when-let [editor (:keybinding-editor @(:state app))]
     (when-let [key (not-empty (:draft editor))]
-      (swap! (:state app) assoc-in [:keybindings (:id editor)] key)
-      (persist-keybindings! app)
-      (update! app assoc :keybinding-editor nil))))
+      (let [conflicts (palette/binding-conflicts @(:state app) key (:id editor))]
+        (if (seq conflicts)
+          (update! app assoc-in [:keybinding-editor :conflict] (first conflicts))
+          (do
+            (swap! (:state app) assoc-in [:keybindings (:id editor)] key)
+            (persist-keybindings! app)
+            (update! app assoc :keybinding-editor nil)))))))
 
 (defn- clear-keybinding! [app]
   (when-let [editor (:keybinding-editor @(:state app))]
@@ -645,7 +699,7 @@
         (do (.preventDefault event) (update! app assoc :keybinding-editor nil))
         (when-let [key (event-keybinding event)]
           (.preventDefault event)
-          (update! app assoc-in [:keybinding-editor :draft] key)))
+          (update-keybinding-draft! app key)))
 
       (and mod (= "s" (str/lower-case (.-key event)))) (do (.preventDefault event) (save! app))
       (and mod (contains? #{"?" "/"} (.-key event))) (do (.preventDefault event) (open-palette! app))
@@ -666,14 +720,19 @@
                       (and target
                            (or (true? (.-isContentEditable target))
                                (contains? #{"INPUT" "TEXTAREA" "SELECT"} (.-tagName target)))))
-            key (some-> (event-keybinding event) model/display-key)
-            match (some (fn [[id binding]]
-                          (when (= key (model/display-key binding)) id))
-                        (:keybindings state))]
-        (when (and match (not (:palette state)) (not (:keybinding-editor state))
-                   (or (not editing?) mod))
-          (.preventDefault event)
-          (execute! app match {}))))))
+            key (some-> (event-keybinding event) palette/display-key)
+            step (when (and key (not (:palette state)) (not (:keybinding-editor state))
+                            (or (not editing?) mod))
+                   (palette/chord-step (:keybindings state) (:chord state) key (.now js/Date)))]
+        (case (:action step)
+          :execute (do (.preventDefault event)
+                       (update! app assoc :chord nil)
+                       (execute! app (:command step) {}))
+          :pending (do (.preventDefault event)
+                       (update! app assoc :chord (:pending step)))
+          :none (when (:chord state)
+                  (update! app assoc :chord nil))
+          nil)))))
 
 (defn- on-popstate [app]
   (let [spaces (:spaces @(:state app))
@@ -697,10 +756,10 @@
    :wb/keybinding-close :wb/keybinding-save :wb/move-page
    :wb/close-objects :wb/noop :wb/open-calendar :wb/open-create :wb/open-more :wb/open-objects
    :wb/open-page :wb/open-page-info :wb/open-page-menu :wb/open-settings
-   :wb/open-space-picker :wb/palette-close :wb/palette-key
+   :wb/open-space-picker :wb/palette-add-keybinding :wb/palette-close :wb/palette-key
    :wb/palette-open :wb/palette-query :wb/rename-page :wb/resize-start
    :wb/run-command :wb/save :wb/set-activity :wb/set-editing :wb/set-panel-tab
-   :wb/settings-tab :wb/switch-space :wb/task :wb/toggle-drawer :wb/toggle-folder
+   :wb/set-palette-match :wb/settings-tab :wb/switch-space :wb/task :wb/toggle-drawer :wb/toggle-folder
    :wb/toggle-left :wb/toggle-panel :wb/toggle-right :wb/toggle-theme
    :wb/toggle-space-picker :wb/update-text])
 
@@ -732,6 +791,7 @@
         state (atom (assoc model/initial-state
                            :layout (merge model/initial-layout (read-layout))
                            :keybindings (read-keybindings)
+                           :palette-match (read-palette-match)
                            :mobile? false))
         app* (atom nil)
         scheduler (scheduler/create #(js/requestAnimationFrame %) #(js/cancelAnimationFrame %)

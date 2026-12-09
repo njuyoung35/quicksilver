@@ -23,7 +23,7 @@ test('only selected features and explicitly bound definitions take effect', asyn
     }
   })
   await mkdir(pluginsDir)
-  for (const plugin of ['qs-mobile', 'qs-objects', 'workbench-shell', 'workbench-explorer', 'workbench-editor', 'workbench-dock', 'workbench-palette']) {
+  for (const plugin of ['qs-mobile', 'qs-objects', 'workbench-shell', 'workbench-explorer', 'workbench-editor', 'workbench-dock', 'workbench-command-palette', 'workbench-palette']) {
     await cp(join(repo, 'plugins', plugin), join(pluginsDir, plugin), { recursive: true })
   }
   for (const id of ['extra-panel', 'unbound']) await mkdir(join(pluginsDir, id))

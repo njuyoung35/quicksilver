@@ -25,6 +25,7 @@
    :palette false :palette-query "" :palette-index 0
    :space-picker false :settings nil :create false :more false :page-menu false :editing? false
    :objects nil :objects-inbox false :keybindings {} :keybinding-editor nil
+   :palette-match :substring :chord nil
    :theme {:theme/mode :dark :theme/density :compact}
    :runtime "quicksilver"})
 
@@ -55,22 +56,6 @@
     (and (vector? command) (= "command" (first command))) (second command)
     :else nil))
 
-(defn runnable-command?
-  [command]
-  (let [context (set (:context command))]
-    (and (not= false (:palette command))
-         (nil? (:form command))
-         (every? (fn [[key spec]]
-                   (or (not (:required spec))
-                       (contains? context key)))
-                 (:args command)))))
-
-(defn palette-commands [workbench]
-  (->> (:commands workbench)
-       (filter runnable-command?)
-       (sort-by (juxt #(or (:category %) "") #(or (:title %) "")))
-       vec))
-
 (defn breadcrumbs [path]
   (when-not (str/blank? path)
     (let [parts (str/split path #"/")]
@@ -96,16 +81,6 @@
                               [node])))
                         nodes))]
         (vec (walk nodes))))))
-
-(defn visible-commands [state]
-  (let [commands (palette-commands (:workbench state))
-        query (str/lower-case (str/trim (or (:palette-query state) "")))]
-    (if (str/blank? query)
-      commands
-      (filterv (fn [command]
-                 (str/includes? (str/lower-case (str (or (:id command) "") " " (:title command) " " (:category command)))
-                                query))
-               commands))))
 
 (defn mobile-config [state]
   (let [configured (get-in state [:workbench :devices :mobile] {})
@@ -145,39 +120,3 @@
 (defn layout-style [layout]
   (str "--qs-wb-ilhs-w:" (:ilhs layout 280) "px;"
        "--qs-wb-bhs-h:" (:bhs layout 220) "px"))
-
-(defn command-parts
-  "Splits a command id into the namespace and the human command name.
-   Slash and colon are both accepted (`editor/save`, `view:toggle-panel`)."
-  [command]
-  (let [id (str (:id command))
-        [namespace local] (cond
-                            (str/includes? id "/") (str/split id #"/" 2)
-                            (str/includes? id ":") (str/split id #":" 2)
-                            :else [nil id])]
-    {:id id
-     :namespace (or namespace "command")
-     :name (or (:title command) local id)}))
-
-(defn display-key [key]
-  (when (and (string? key) (not (str/blank? key)))
-    (-> key
-        (str/replace #"^Mod-" "Ctrl-")
-        (str/replace "-" "+"))))
-
-(defn command-keybinding
-  "Resolves the best display keybinding for a command at runtime:
-   local override, command key, then a matching view keybinding."
-  [state command]
-  (let [id (if (string? command) command (:id command))
-        command (if (map? command)
-                  command
-                  (some #(when (= id (:id %)) %) (get-in state [:workbench :commands])))
-        local (get (:keybindings state) id)
-        direct (:key command)
-        view-key (some (fn [view]
-                         (some (fn [binding]
-                                 (when (= id (:command binding)) (:key binding)))
-                               (:keybindings view)))
-                       (vals (get-in state [:workbench :views] {})))]
-    (display-key (or local direct view-key))))

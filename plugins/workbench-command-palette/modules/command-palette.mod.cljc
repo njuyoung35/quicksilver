@@ -1,4 +1,4 @@
-(ns qs-workbench.modules.qs-command-palette
+(ns qs-workbench.modules.command-palette
   "Command palette module.
 
   A code module absorbs its static manifest (view + placement) and registers
@@ -10,7 +10,7 @@
             :title "Command palette"
             :version "0.1.0"
             :api 1
-            :plugin-id "qs-workbench"
+            :plugin-id "workbench-command-palette"
             :views
             [{:qs/view 1
               :id "command-palette"

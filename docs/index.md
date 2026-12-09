@@ -14,6 +14,7 @@ This directory is the `docs` space itself and the human entry point to the repos
 - [Approved UX](approved/ux.md) — human-owned product UX (do not edit from agent work).
 - [Development](architecture/dev.md) — build and test commands.
 - [API v1](architecture/api-v1.md) and [commands](architecture/commands.md) — external and workbench contracts.
+- [Command palette](architecture/command-palette.md) — plugin, keybindings, chords and matching research.
 
 ## Foundations
 

@@ -18,6 +18,7 @@ date: 2026-12-09
 - [ ] If the activity rail is reintroduced, set `:drawer :navigation :rail` in the mobile device config and validate the 44px rail + 92% drawer together.
 - [ ] Create/Capture use browser prompts for this slice; replace with the command-form sheet when the form flow is mobile-ready.
 - [ ] Mobile editor is still a textarea; CodeMirror/mobile formatting toolbar is deferred.
+- [ ] Command palette: scope-aware keybinding badges/execution, chord recorder UI, recent/section grouping, and EDN import/export.
 
 ## Platform
 

@@ -13,7 +13,8 @@ A plugin is an identity/contribution unit. A bundle decides whether a plugin is 
 | `workbench-explorer` | Explorer, search and calendar views |
 | `workbench-editor` | Text editor view |
 | `workbench-dock` | Overview and console views |
-| `workbench-palette` | Command palette, page picker, input prefixes and command forms |
+| `workbench-command-palette` | Command palette command/declaration and pure palette engine (matching, keybindings, collisions, chords) |
+| `workbench-palette` | Page picker, input prefixes and command forms |
 | `qs-mobile` | Mobile device layout feature |
 | `qs-objects` | Objects inbox and read-only object projection |
 

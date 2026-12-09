@@ -43,7 +43,8 @@ The former `plugins/qs-workbench` monolith is gone. Its declarations are split b
 | `plugins/workbench-explorer` | Explorer, search and calendar views |
 | `plugins/workbench-editor` | Text editor view |
 | `plugins/workbench-dock` | Overview and console views |
-| `plugins/workbench-palette` | Command palette, page picker, form and input-prefix modules |
+| `plugins/workbench-command-palette` | Command palette command/declaration and pure palette engine |
+| `plugins/workbench-palette` | Page picker, form and input-prefix modules |
 | `plugins/qs-mobile` | Device layout feature |
 | `plugins/qs-objects` | Objects inbox and read-only object projection |
 

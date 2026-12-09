@@ -5,7 +5,7 @@
  :runtime "qs-runtime-nexus"
  :entry "public/index.html"
  :plugins ["workbench-shell" "workbench-explorer" "workbench-editor"
-           "workbench-dock" "workbench-palette" "qs-mobile" "qs-objects"]
+           "workbench-dock" "workbench-command-palette" "workbench-palette" "qs-mobile" "qs-objects"]
  :pwa "public/manifest.webmanifest"
  :service-worker "public/sw.js"
  :test "test:browser:built"}

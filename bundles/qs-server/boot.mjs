@@ -56,6 +56,7 @@ async function bindBrowser(pluginsDir, selection) {
     const source = join(ROOT, 'bundles/qs-workbench/src')
     addSource(join(ROOT, 'packages/qs-base/src'))
     addSource(join(SHIPPED_PLUGINS, 'qs-objects', 'src'))
+    addSource(join(SHIPPED_PLUGINS, 'workbench-command-palette', 'src'))
     addSource(source)
     const read = await loadString(`
       (do (require '[qs.workbench.legacy-plan :as plan])

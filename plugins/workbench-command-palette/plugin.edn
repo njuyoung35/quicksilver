@@ -1,0 +1,5 @@
+{:qs/plugin 1
+ :id "workbench-command-palette"
+ :title "Command palette"
+ :version "0.1.0"
+ :modules ["modules/command-palette.mod.cljc"]}

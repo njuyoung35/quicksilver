@@ -159,15 +159,23 @@ test('renders namespace command rows, runtime keys and the keybinding editor', a
   await expect(paletteButton.locator('.qs-wb-tooltip-key')).toHaveText('Ctrl+/');
   await paletteButton.click();
   await expect(page.locator('.qs-wb-palette-item').first().locator('.qs-wb-palette-copy')).toContainText('developer: Inspect Quicksilver');
-  await expect(page.locator('.qs-wb-palette-footer')).toHaveText('Ctrl+Enter  Add keybinding…');
+  await expect(page.locator('.qs-wb-palette-footer')).toContainText('Ctrl+Enter');
+  await expect(page.locator('.qs-wb-palette-footer')).toContainText('Add keybinding');
   await expect(page.locator('.qs-wb-palette-item', { hasText: 'Command palette' }).locator('.qs-wb-palette-key')).toHaveText('Ctrl+/');
   await page.keyboard.press('Control+Enter');
   await expect(page.locator('[data-wb-keybinding-editor]')).toBeVisible();
   await page.keyboard.press('Control+K');
   await expect(page.locator('.qs-wb-keybinding-capture kbd')).toHaveText('Ctrl+K');
+  await expect(page.locator('.qs-wb-keybinding-warning')).toContainText('picker/open');
+  await expect(page.locator('.qs-wb-keybinding-actions button', { hasText: 'Save' })).toBeDisabled();
+  await page.keyboard.press('Control+Alt+J');
   await page.locator('.qs-wb-keybinding-actions button', { hasText: 'Save' }).click();
   await page.keyboard.press('Control+/');
-  await expect(page.locator('.qs-wb-palette-item').first().locator('.qs-wb-palette-key')).toHaveText('Ctrl+K');
+  await expect(page.locator('.qs-wb-palette-item').first().locator('.qs-wb-palette-key')).toHaveText('Ctrl+Alt+J');
+  expect(await page.evaluate(() => localStorage.getItem('qs-runtime-keybindings'))).toContain('Ctrl-Alt-J');
+  await page.locator('.qs-wb-palette-action').click();
+  await expect(page.locator('[data-wb-keybinding-editor]')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('derives and completes a managed task from a journal capture', async ({ page, runtimeServer }) => {
@@ -316,6 +324,9 @@ test.describe('mobile', () => {
     await page.locator('[data-wb-settings-tab="app"]').click();
     await expect(page.locator('[data-wb-settings-panel="app"]')).toBeVisible();
     await expect(page.locator('[data-wb-settings-tab="app"]')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('[data-wb-match-mode="substring"]').click();
+    await expect(page.locator('[data-wb-match-mode="substring"]')).toHaveClass(/is-active/);
+    expect(await page.evaluate(() => localStorage.getItem('qs-runtime-palette-match'))).toContain(':substring');
     await page.locator('.qs-wb-sheet-close').click();
     await expect(page.locator('.qs-wb-sheet-layer')).toHaveCount(0);
   });

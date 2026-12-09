@@ -5,6 +5,7 @@
    status."
   (:require [clojure.string :as str]
             [qs.ui.icons :as icons]
+            [qs.workbench.command-palette :as palette]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-view :as task-view]))
 
@@ -42,7 +43,7 @@
 
 (defn- render-toolbar-item [state item]
   (let [command (model/command-id (:command item))
-        keybinding (when command (model/command-keybinding state command))
+        keybinding (when command (palette/command-keybinding state command))
         disabled (and (= (:id item) "save-button") (nil? (:currentPath state)))]
     (case (str (:type item))
       "ui/icon-button"
@@ -90,7 +91,7 @@
       [:span {:class "qs-wb-mobile-crumb"}
        (str (or (:space state) "—") (when path (str " / " path)))]]
      [:div {:class "qs-wb-mobile-actions"}
-      (icon-button "save" "Save page" [:wb/save] (nil? path) (model/command-keybinding state "editor/save"))
+      (icon-button "save" "Save page" [:wb/save] (nil? path) (palette/command-keybinding state "editor/save"))
       [:button {:type "button" :class "qs-wb-icon-button" :title "Page actions"
                 :aria-label "Page actions" :data-wb-page-menu true
                 :on {:click [:wb/open-page-menu]}}
@@ -191,13 +192,13 @@
                (map #(render-toolbar-item state %)) tool-items)
          [:div {:class "qs-wb-toolbar"}
           (icon-button "panel-left" "Toggle left sidebar" [:wb/toggle-left]
-                       false (model/command-keybinding state "view:toggle-left-sidebar"))
+                       false (palette/command-keybinding state "view:toggle-left-sidebar"))
           (icon-button "panel-right" "Toggle right sidebar" [:wb/toggle-right]
-                       false (model/command-keybinding state "view:toggle-right-sidebar"))
+                       false (palette/command-keybinding state "view:toggle-right-sidebar"))
           (icon-button "panel-bottom" "Toggle panel" [:wb/toggle-panel]
-                       false (model/command-keybinding state "view:toggle-panel"))
+                       false (palette/command-keybinding state "view:toggle-panel"))
           (icon-button "save" "Save page" [:wb/save] (nil? (:currentPath state))
-                       (model/command-keybinding state "editor/save"))]))]))
+                       (palette/command-keybinding state "editor/save"))]))]))
 
 (defn- render-activity [state]
   (let [active (:activity state)
@@ -372,8 +373,10 @@
    [:span {:class "qs-wb-mode" :title "Quicksilver product runtime"} "QS"]])
 
 (defn- render-palette [state]
-  (let [commands (model/visible-commands state)
-        index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))]
+  (let [commands (palette/visible-commands state)
+        index (min (max 0 (or (:palette-index state) 0)) (max 0 (dec (count commands))))
+        selected (nth commands index nil)
+        selected-key (when selected (palette/command-keybinding state selected))]
     [:div {:class "qs-wb-overlay" :role "presentation"
            :on {:click [:wb/palette-close]}}
      [:div {:class "qs-wb-palette" :role "dialog" :aria-modal "true" :aria-label "Command palette"
@@ -386,8 +389,8 @@
       [:ul {:class "qs-wb-palette-list"}
        (if (seq commands)
          (for [[item-index command] (map-indexed vector commands)]
-           (let [{:keys [namespace name]} (model/command-parts command)
-                 keybinding (model/command-keybinding state command)]
+           (let [{:keys [namespace name]} (palette/command-parts command)
+                 keybinding (palette/command-keybinding state command)]
              [:li
               [:button {:type "button"
                         :class (str "qs-wb-palette-item" (when (= item-index index) " is-active"))
@@ -399,7 +402,11 @@
                  [:kbd {:class "qs-wb-palette-key"} keybinding])]]))
          [:li {:class "qs-wb-empty"} "No commands"])]
       [:div {:class "qs-wb-palette-footer"}
-       [:span "Ctrl+Enter  Add keybinding…"]]]]))
+       [:button {:type "button" :class "qs-wb-palette-action"
+                 :disabled (nil? selected)
+                 :on {:click [:wb/palette-add-keybinding]}}
+        [:kbd "Ctrl+Enter"]
+        (if selected-key "Change keybinding…" "Add keybinding…")]]]]))
 
 (defn- render-drawer [state side open?]
   (let [containers (if (= side "left")
@@ -517,6 +524,14 @@
          [:span {:class "qs-wb-sheet-action-copy"}
           [:strong "Toggle theme"]
           [:span (str "Current: " (name (get-in state [:theme :theme/mode] :dark)))]]]
+        [:p {:class "qs-wb-muted"} "Command matching" ]
+        [:div {:class "qs-wb-choice-row"}
+         (for [mode (palette/match-modes)]
+           [:button {:type "button"
+                     :class (str "qs-wb-choice" (when (= mode (:palette-match state)) " is-active"))
+                     :data-wb-match-mode (name mode)
+                     :on {:click [:wb/set-palette-match (name mode)]}}
+            (name mode)])]
         [:p {:class "qs-wb-muted"} "Install: add this page to your home screen from the browser menu."]]))))
 
 (defn- render-create-sheet [_state]
@@ -571,7 +586,7 @@
 (defn- render-keybinding-editor [state]
   (let [editor (:keybinding-editor state)
         command {:id (:id editor) :title (:title editor)}
-        {:keys [namespace name]} (model/command-parts command)
+        {:keys [namespace name]} (palette/command-parts command)
         draft (:draft editor)]
     (sheet-layer
      [:wb/keybinding-close]
@@ -580,13 +595,18 @@
       [:p [:strong (str namespace ": ")] name]
       [:div {:class "qs-wb-keybinding-capture"}
        [:span {:class "qs-wb-muted"} "Press a key combination"]
-       [:kbd (if draft (model/display-key draft) "…")]]
-      [:p {:class "qs-wb-muted"} "The binding is stored in this browser and assembled into the UI at runtime."]
+       [:kbd (if draft (palette/display-key draft) "…")]]
+      (when (:conflict editor)
+        [:p {:class "qs-wb-keybinding-warning" :role "alert"}
+         (str "Already bound to " (:conflict editor) ". Choose another key or clear it first.")])
+      (when (:error editor)
+        [:p {:class "qs-wb-keybinding-warning" :role "alert"} (:error editor)])
+      [:p {:class "qs-wb-muted"} "Stored as EDN in this browser and assembled at runtime. Chords use space: Ctrl+K Ctrl+S."]
       [:div {:class "qs-wb-sheet-actions qs-wb-keybinding-actions"}
        [:button {:type "button" :class "qs-wb-sheet-action"
                  :on {:click [:wb/keybinding-clear]}} "Clear"]
        [:button {:type "button" :class "qs-wb-sheet-action"
-                 :disabled (nil? draft)
+                 :disabled (or (nil? draft) (some? (:conflict editor)))
                  :on {:click [:wb/keybinding-save]}} "Save"]
        [:button {:type "button" :class "qs-wb-sheet-action"
                  :on {:click [:wb/keybinding-close]}} "Cancel"]]])))
