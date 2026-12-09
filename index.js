@@ -7,11 +7,11 @@
  */
 import { fileURLToPath } from 'node:url'
 import { isIP } from 'node:net'
-import { start } from './bundles/qs-server/boot.mjs'
+import { start } from './apps/qs/boot.mjs'
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 const DEFAULTS = { host: '0.0.0.0', port: 18081, root: '/var/lib/qs' }
-const CLIENT_DIR = `${ROOT}bundles/qs-workbench/public`
+const CLIENT_DIR = `${ROOT}apps/qs/public`
 
 function readConfig(config) {
   const input = config ?? {}
@@ -43,7 +43,7 @@ export async function apply(ctx, config) {
   try {
     handle = await start({
       ...settings,
-      profile: 'workbench',
+      profile: 'web',
       clientDir: CLIENT_DIR,
       pluginsDir: `${ROOT}plugins`,
       registryFile: `${ROOT}registry/index.json`,

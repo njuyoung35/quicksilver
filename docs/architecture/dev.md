@@ -13,7 +13,7 @@ Node 22+ and npm for the server/CLI. The product Workbench build also needs JDK 
 
 ```sh
 npm install
-cd bundles/qs-workbench && npm install
+cd apps/qs && npm install
 ```
 
 The workbench bundle owns its Shadow/Playwright lockfile. The root package owns `nbb` and `markdown-it` and the DSH packaging envelope. npm cache can be workspace-local:
@@ -26,12 +26,12 @@ npm_config_cache="$PWD/.cache/npm" npm install
 
 ```sh
 # product UI
-cd bundles/qs-workbench
+cd apps/qs
 npm run build:workbench
 
 # product server (default)
 cd ../..
-node bundles/qs-server/dev.mjs
+node apps/qs/dev.mjs
 
 # or host the built product bundle against a persistent root/manifest
 QS_ROOT=/workspace/quicksilver/dev/qs-root \
@@ -39,13 +39,13 @@ QS_SPACES=/workspace/quicksilver/spaces.edn \
 just host
 
 # data/API server profile (no browser assets)
-QS_PROFILE=server QS_ROOT="$PWD/dev/qs-root" node bundles/qs-server/dev.mjs
+QS_PROFILE=headless QS_ROOT="$PWD/dev/qs-root" node apps/qs/dev.mjs
 ```
 
-The product server serves `bundles/qs-workbench/public` at `/` and its assets under `/js`, `/ui-base.css`, `/workbench.css`. There is no legacy/declarative UI switch and no `?surface=lab` route. The lab is a separate static bundle:
+The product server serves `apps/qs/public` at `/` and its assets under `/js`, `/ui-base.css`, `/workbench.css`. There is no legacy/declarative UI switch and no `?surface=lab` route. The lab is a separate static bundle:
 
 ```sh
-cd bundles/qs-workbench
+cd apps/qs
 npm run build:lab
 npm run preview:lab   # 127.0.0.1:8766
 ```
@@ -55,8 +55,8 @@ npm run preview:lab   # 127.0.0.1:8766
 ```sh
 npm run test:contracts                    # pure contracts + synthetic server/API
 node test/integration/server-smoke.mjs    # real product server/API smoke
-npm --prefix bundles/qs-workbench test    # CLJC/CLJS unit tests
-npm --prefix bundles/qs-workbench run test:browser:built
+npm --prefix apps/qs test    # CLJC/CLJS unit tests
+npm --prefix apps/qs run test:browser:built
 npm --prefix packages/qs test             # CLI transport tests
 node --test packages/qs/test/journal-v1.mjs
 ```

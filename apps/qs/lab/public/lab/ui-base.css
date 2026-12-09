@@ -1,0 +1,31 @@
+/* Handwritten defaults shared by the Workbench and the UI Lab.
+   Resolved theme tokens and slot recipes are emitted by the design compiler. */
+@layer qs-reset, qs-tokens, qs-base, qs-recipes, qs-variants, qs-conditions, qs-application-overrides;
+
+@layer qs-reset {
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+}
+@layer qs-base {
+  [data-qs-runtime] {
+    min-height: 100vh;
+    background: var(--qs-color-bg);
+    color: var(--qs-color-fg);
+    font: var(--qs-font-weight-regular) var(--qs-font-size-ui)/var(--qs-line-height-ui) var(--qs-font-ui);
+  }
+  [data-qs-runtime] [hidden] { display: none !important; }
+  [data-qs-runtime] button {
+    min-height: var(--qs-size-control);
+    border: var(--qs-size-border) solid var(--qs-color-border);
+    border-radius: var(--qs-radius-control);
+    padding-inline: var(--qs-space-2);
+    background: var(--qs-color-bg-raised);
+    color: var(--qs-color-fg);
+    font: inherit;
+    cursor: pointer;
+  }
+  [data-qs-runtime] button:hover { background: var(--qs-color-hover); }
+  [data-qs-runtime] button[aria-pressed="true"] { background: var(--qs-color-selected); }
+  [data-qs-runtime] button:focus-visible { outline: var(--qs-size-focus-ring) solid var(--qs-color-focus); }
+  [data-qs-runtime] button:disabled { color: var(--qs-color-fg-muted); cursor: default; }
+}

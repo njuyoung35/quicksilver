@@ -1,0 +1,5 @@
+{:qs/profile 1
+ :id "web"
+ :title "Quicksilver Web"
+ :bundles ["qs-ui"]
+ :default-features ["objects-inbox"]}

@@ -23,7 +23,7 @@ bundle/profile
 | `features/<id>.edn` | data-only contribution; `:contributes {:views ... :view-containers ...}` |
 | `features/<id>.cljc` | feature manifest plus command/effect registration; may require `src` |
 | `src/` | reusable implementation (engine, adapter) |
-| `ui/` | browser adapter only when the plugin owns it; current Workbench adapter is in `bundles/qs-workbench` |
+| `ui/` | browser adapter only when the plugin owns it; current Workbench adapter is in `apps/qs` |
 | `test/` | contract/unit tests |
 
 No new `modules/` directory and no `.mod.cljc`. The loader still accepts the legacy shape for migration.
@@ -44,7 +44,7 @@ No new `modules/` directory and no `.mod.cljc`. The loader still accepts the leg
 
 `features/shell.edn` holds container/view declarations. `features/palette.cljc` registers `palette/open` and the palette overlay. The pure engine is `plugins/qs-workbench/src/qs/workbench_palette.cljc`.
 
-The browser renderer stays in `bundles/qs-workbench`; that is an intentional adapter boundary for this branch, not a second plugin layer.
+The browser renderer stays in `apps/qs`; that is an intentional adapter boundary for this branch, not a second plugin layer.
 
 ## Feature loader behavior
 

@@ -1,5 +1,5 @@
 import { basename, dirname, join } from 'node:path'
-import { start } from '../../../../bundles/qs-server/boot.mjs'
+import { start } from '../../../../apps/qs/boot.mjs'
 
 const [root] = process.argv.slice(2)
 if (!process.connected || !root || !basename(dirname(root)).startsWith('qs-journal-v1-')) {

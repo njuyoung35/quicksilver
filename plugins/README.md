@@ -9,7 +9,7 @@ The plugin is the identity/lifecycle unit. Features are additive capabilities in
 
 | Plugin | Features | Role |
 | --- | --- | --- |
-| `qs-workbench` | shell, explorer, editor, dock, palette, page-picker, form, input-prefixes, mobile | Product Workbench; browser adapter lives in `bundles/qs-workbench` |
+| `qs-workbench` | shell, explorer, editor, dock, palette, page-picker, form, input-prefixes, mobile | Product Workbench; browser adapter lives in `apps/qs` |
 | `qs-objects` | objects | Objects inbox/model/index domain surface |
 
 ## Layout

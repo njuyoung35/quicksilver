@@ -21,7 +21,7 @@ just dev                 # product Workbench at http://127.0.0.1:18081/
 `just server` starts the data/API-only bundle profile. There is no UI switch; the lab is a separate bundle:
 
 ```sh
-cd bundles/qs-workbench
+cd apps/qs
 npm run build:lab
 npm run preview:lab       # 127.0.0.1:8766
 ```
@@ -36,17 +36,18 @@ npm run preview:lab       # 127.0.0.1:8766
 | `packages/qs-host/` | Node HTTP/fs/auth/config/discovery/compatibility host |
 | `packages/qs-ui/` | UI compiler, renderer adapters and design inputs |
 | `packages/qs-pim/` | Spaces, Markdown/PIM and managed Task domain |
-| `bundles/qs-server/` | Node composition root; `server`/`workbench` profiles |
-| `bundles/qs-workbench/` | Product UI build, Workbench server composition and browser tests |
-| `bundles/qs-lab/` | Independent experimental UI bundle |
+| `apps/qs/` | Single product app: Node host, browser build, lab dev surface and tests |
+| `profiles/` | Host profiles: `web` and `headless` |
+| `apps/qs/server.bundle.edn` | Composition catalog |
+| `apps/qs/workbench.bundle.edn` | Workbench **surface** composition |
+| `apps/qs/lab/lab.bundle.edn` | Experimental lab composition |
 | `bundles/qs-{base,pim,ui,objects}/` | Bundle manifests/providers |
-| `plugins/qs-workbench/` | Workbench plugin with shell/explorer/editor/dock/palette/mobile features |
 | `plugins/qs-workbench/` | Product Workbench plugin with shell/explorer/editor/dock/palette/mobile features |
 | `plugins/qs-objects/` | Objects domain plugin |
 | `packages/qs/` | Public CLI/MCP package |
 | `docs/` | Product documentation; `docs/_agent/` is working notes |
 
-`index.js` is the DSH adapter. `bundles/qs-server/dev.mjs` is the plain Node development entry. Generated Workbench assets live in `bundles/qs-workbench/public` and are packaged after a build.
+`index.js` is the DSH adapter. `apps/qs/dev.mjs` is the plain Node development entry. Generated Workbench assets live in `apps/qs/public` and are packaged after a build.
 
 ## Documentation
 

@@ -17,27 +17,27 @@ The target model is [composition model](composition-model.md): one `apps/qs`, ho
 | `bundles/qs-pim` | `qs-pim` provider and page/record services |
 | `bundles/qs-ui` | UI provider, product UI plugins, design/renderer package |
 | `bundles/qs-objects` | Optional objects inbox feature |
-| `bundles/qs-workbench` | Product browser build: Shadow config, HTML/CSS, controller, Task Inspector and bundle tests |
-| `bundles/qs-server` | Node composition root: listener, profile selection, trusted bindings, headless/server tests |
-| `bundles/qs-lab` | Experimental Replicant/Zag app; dev bundle, not a product mode |
+| `apps/qs/workbench.bundle.edn` | Workbench surface composition |
+| `apps/qs/server.bundle.edn` | Composition catalog; host profiles are `profiles/web.edn`/`headless.edn` |
+| `apps/qs/lab/lab.bundle.edn` | Experimental lab composition; source lives under `apps/qs/lab` |
 
 ## Profiles
 
-The current `bundles/qs-server/bundle.edn` profile data is being moved to `profiles/`; until then it exposes:
+Profiles live in `profiles/`:
 
-```edn
-{:profiles {"server"    {:bundles ["qs-pim"]}
-            "workbench" {:bundles ["qs-ui"] :default-features ["objects-inbox"]}}}
+```text
+profiles/web.edn       → bundles ["qs-ui"], default-features ["objects-inbox"]
+profiles/headless.edn  → bundles ["qs-pim"]
 ```
 
-- `server` starts the data/API host without browser sources or browser assets. This is a deployment bundle for tests and non-UI clients.
-- `workbench` starts the one product UI. There is no `legacy`/`declarative`/`headless` switch and no `.qs-ui-mode` file.
-- The DSH row and `bundles/qs-server/dev.mjs` default to `workbench`.
-- `QS_PROFILE=server` is a developer/test composition selector, not a user-facing UI mode.
+- `web` is the default product UI. There is no `legacy`/`declarative`/`headless` UI switch and no `.qs-ui-mode` file.
+- `headless` starts the data/API host without browser sources or browser assets.
+- `server` and `workbench` are temporary boot aliases for `headless` and `web`; new code should use the profile filenames.
+- `QS_PROFILE=headless` is a developer/test composition selector, not a user-facing UI mode.
 
 ## Workbench feature plugin
 
-`bundles/qs-workbench` is the product UI build and server assembly. Its declarations are one plugin:
+`apps/qs/workbench.bundle.edn` is the product surface composition; `apps/qs` is the build and server assembly. Its declarations are one plugin:
 
 | Plugin | Features |
 | --- | --- |
@@ -46,7 +46,7 @@ The current `bundles/qs-server/bundle.edn` profile data is being moved to `profi
 
 The old split directories (`workbench-shell`, `workbench-explorer`, `workbench-editor`, `workbench-dock`, `workbench-command-palette`, `workbench-palette`, `qs-mobile`) are removed. Existing view/command IDs, placements, order and config provenance are preserved.
 
-The pure command-palette engine is `plugins/qs-workbench/src/qs/workbench_palette.cljc`; its feature declaration is `features/palette.cljc`. The browser adapter remains in `bundles/qs-workbench`.
+The pure command-palette engine is `plugins/qs-workbench/src/qs/workbench_palette.cljc`; its feature declaration is `features/palette.cljc`. The browser adapter remains in `apps/qs`.
 
 ## Selection rules
 

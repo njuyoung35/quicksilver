@@ -18,4 +18,4 @@ Start with the vocabulary in [foundations/glossary](../foundations/glossary.md),
 10. [Refactor map](refactor-map.md) — migration ledger and remaining gates.
 11. [Decisions](decisions.md) — branch decisions and follow-ups.
 
-The canonical product UX is [approved/ux](../approved/ux.md). The experiment bundle is `bundles/qs-lab`; it is not served by the product server and has no `?surface=lab` switch.
+The canonical product UX is [approved/ux](../approved/ux.md). The experiment bundle is `apps/qs/lab/lab.bundle.edn`; it is not served by the product server and has no `?surface=lab` switch.

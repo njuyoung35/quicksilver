@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { addClassPath, loadString } from 'nbb'
 
-for (const source of ['packages/qs-core/src/', 'packages/qs-runtime/src/', 'packages/qs-host/src/', 'bundles/qs-workbench/src/']) {
+for (const source of ['packages/qs-core/src/', 'packages/qs-runtime/src/', 'packages/qs-host/src/', 'apps/qs/src/']) {
   addClassPath(fileURLToPath(new URL(`../../${source}`, import.meta.url)))
 }
 

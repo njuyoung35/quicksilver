@@ -11,18 +11,18 @@ The branch starts from `97be4df`. It is a branch-level replacement of the produc
 | --- | --- | --- |
 | **R0** baseline | pass | Existing legacy/UI tests were reproduced at the baseline before removal. |
 | **A1** Journal | pass | CLI Journal writes one PIM capture, preserves source/time/zone, reads/export, and checks receipts on restart. Existing Time Inbox remains separate. |
-| **B1** headless composition | pass | `profile=server` boots from bundle manifests without browser source/assets; `headless.test.mjs` exercises v1/restart. |
+| **B1** headless composition | pass | `profile=headless` boots from bundle manifests without browser source/assets; `headless.test.mjs` exercises v1/restart. |
 | **B2** resources/definitions | pass | Workbench product and lab are separate bundles; lab markers are absent from product output; declarations are validated before binding. |
 | **A2** Task + Inspector | pass | Managed Task derive/complete, source lineage, stale/forged rejection, receipt/reconciliation and browser Inspector are covered. |
 | **B3** execution/lifecycle | partial | App-owned command runtime, cancellation, reverse cleanup and two-context test exist. Engine-specific crash/dynamic unload recovery remains open. |
 | **B4** extension | partial | Explicit bundle/feature selection, data-only plugin reading, trusted module binding and feature-off absence are tested. Dynamic third-party code loading is intentionally absent. |
 | **B5** engines/UI | decided | Nexus is active behind `qs.runtime.nexus`. re-frame2 remains a pinned candidate because its coordinated Maven release is not public; no vendoring. See ADR-0024. |
-| **R1** package/profile | pass | Clean tarball (146 files) installed in a temporary directory; `server` served no UI (404); `workbench` served index/JS/workbench API, manifest, service worker and icons (200). Product assets are included from a built tree; the lab is not packaged. |
+| **R1** package/profile | pass | Clean tarball (156 files) installed in a temporary directory; `headless` served no UI (404); `web` served index/JS/workbench API, manifest, service worker and icons (200). Product assets are included from a built tree; the lab is not packaged. |
 
 ## File and data boundaries
 
-- `apps/` is removed; application composition lives in `bundles/`.
-- `client/` and `ui-runtime/` are removed from this branch. The product UI build is `bundles/qs-workbench`; the lab is `bundles/qs-lab`.
+- The single app is `apps/qs`; `apps/qs/server.bundle.edn`, `apps/qs/workbench.bundle.edn` and `apps/qs/lab/lab.bundle.edn` are composition manifests, not app source.
+- `client/` and `ui-runtime/` are removed. Product and lab sources live under `apps/qs`; their bundle manifests are app-level data.
 - The workbench split plugins are consolidated into `plugins/qs-workbench` with shell/explorer/editor/dock/palette/page-picker/form/input-prefixes/mobile features (ADR-0026).
 - `module` is no longer a public selection term. Compatibility `.mod.cljc` inputs remain only while existing manifests are migrated.
 - User PIM files and the operational monospace vault are not migration targets. No data conversion has been performed.

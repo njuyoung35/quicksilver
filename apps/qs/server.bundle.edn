@@ -1,0 +1,2 @@
+{:qs/bundles 1
+ :catalog ["../../bundles/qs-base/bundle.edn" "../../bundles/qs-pim/bundle.edn" "../../bundles/qs-ui/bundle.edn" "../../bundles/qs-objects/bundle.edn"]}

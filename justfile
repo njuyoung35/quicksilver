@@ -14,24 +14,24 @@ bootstrap:
 # Install root and workbench-bundle dependencies with a workspace-local cache.
 setup:
     cd "{{repo}}" && npm_config_cache="{{repo}}/.cache/npm" npm install --no-fund --no-audit
-    cd "{{repo}}/bundles/qs-workbench" && npm_config_cache="{{repo}}/.cache/npm" npm install --no-fund --no-audit
+    cd "{{repo}}/apps/qs" && npm_config_cache="{{repo}}/.cache/npm" npm install --no-fund --no-audit
 
 # Build the product UI bundle.
 build:
-    cd "{{repo}}/bundles/qs-workbench" && npm run build:workbench
+    cd "{{repo}}/apps/qs" && npm run build:workbench
 
 # Run the product server; build the UI first.
 dev port="18081": build
-    cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node bundles/qs-server/dev.mjs
+    cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="{{repo}}/dev/qs-root" node apps/qs/dev.mjs
 
 # Host the product Workbench bundle against an existing root.
 # QS_ROOT and QS_SPACES can point at a persistent deployment root/manifest.
 host port="18081": build
-    cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="${QS_ROOT:-{{repo}}/dev/qs-root}" QS_SPACES="${QS_SPACES:-{{repo}}/spaces.edn}" node bundles/qs-server/dev.mjs
+    cd "{{repo}}" && QS_PORT={{port}} QS_ROOT="${QS_ROOT:-{{repo}}/dev/qs-root}" QS_SPACES="${QS_SPACES:-{{repo}}/spaces.edn}" node apps/qs/dev.mjs
 
 # Data-only server composition for headless checks.
 server:
-    cd "{{repo}}" && QS_PROFILE=server QS_ROOT="{{repo}}/dev/qs-root" node bundles/qs-server/dev.mjs
+    cd "{{repo}}" && QS_PROFILE=headless QS_ROOT="{{repo}}/dev/qs-root" node apps/qs/dev.mjs
 
 seed:
     mkdir -p "{{repo}}/dev/qs-root/spaces/notes"
@@ -50,7 +50,7 @@ test:
 
 # Browser tests need the workbench bundle installed and Chromium.
 test-browser:
-    cd "{{repo}}/bundles/qs-workbench" && npm run test:browser:built
+    cd "{{repo}}/apps/qs" && npm run test:browser:built
 
 cli-test:
     cd "{{repo}}/packages/qs" && npm test

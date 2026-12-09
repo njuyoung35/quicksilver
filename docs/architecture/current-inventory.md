@@ -5,16 +5,16 @@ date: 2026-12-09
 ---
 # Current inventory
 
-Baseline: `97be4df` (verified `main` at branch creation). The branch has one product Workbench. There is no `legacy`, `declarative`, or `headless` user UI mode, no `ui-mode.mjs`, no `.qs-ui-mode`, and no `client/` or `ui-runtime/` directory.
+Baseline: `97be4df` (verified `main` at branch creation). The branch has one product Workbench. There is no `legacy`, `declarative`, or `headless` user UI mode; `headless` is only a host profile, no `ui-mode.mjs`, no `.qs-ui-mode`, and no `client/` or `ui-runtime/` directory.
 
 ## Runtime topology
 
 ```text
-DSH index.js / bundles/qs-server/dev.mjs
-  → bundles/qs-server/boot.mjs
+DSH index.js / apps/qs/dev.mjs
+  → apps/qs/boot.mjs
       → packages/qs-core, qs-runtime, qs-host, qs-pim
-      → bundles/qs-server/bundle.edn (server/workbench profiles)
-  → product UI: bundles/qs-workbench/public + packages/qs-ui + Nexus adapter
+      → apps/qs/server.bundle.edn + profiles/web.edn, headless.edn
+  → product UI: apps/qs/public + packages/qs-ui + Nexus adapter
   → PIM/spaces: packages/qs-pim + v1 files under the configured root
   → CLI/MCP: packages/qs → /v1 EDN
 ```
@@ -29,9 +29,10 @@ DSH index.js / bundles/qs-server/dev.mjs
 | `packages/qs-host/src/qs/` | Node HTTP/fs/auth/config/discovery/compatibility manifests |
 | `packages/qs-ui/src/qs/ui/` | Compiler, renderer adapters, design resources |
 | `packages/qs-pim/src/qs/` | Spaces, PIM, preview/commit, Task domain |
-| `bundles/qs-server/` | Composition root, server profile and product profile |
-| `bundles/qs-workbench/` | Product UI build, server-side workbench composition, browser tests |
-| `bundles/qs-lab/` | Independent experimental UI bundle |
+| `apps/qs/` | Single product app: host, browser build, lab dev surface, browser tests |
+| `profiles/` | Host profiles (`web`, `headless`) |
+| `apps/qs/workbench.bundle.edn` | Surface composition manifest |
+| `apps/qs/lab/lab.bundle.edn` | Experimental composition manifest |
 | `bundles/qs-{base,pim,ui,objects}/` | Bundle manifests and provider/feature maps |
 | `bundles/qs-runtime-nexus/` | Active Nexus adapter manifest |
 | `bundles/qs-runtime-reframe2/` | Pinned candidate manifest; not active |
@@ -46,13 +47,13 @@ DSH index.js / bundles/qs-server/dev.mjs
 | --- | --- |
 | `npm run test:contracts` | 10/10 pass |
 | `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
-| `npm --prefix bundles/qs-workbench test` | 21 tests / 185 assertions |
-| `npm --prefix bundles/qs-workbench run test:browser:built` | 27 browser tests pass; PWA service worker registers; command palette rows show namespace/name and runtime keybindings; Ctrl+Enter keybinding capture works; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
+| `npm --prefix apps/qs test` | 21 tests / 185 assertions |
+| `npm --prefix apps/qs run test:browser:built` | 27 browser tests pass; PWA service worker registers; command palette rows show namespace/name and runtime keybindings; Ctrl+Enter keybinding capture works; titlebar command-palette button works; mobile QS toggle, floating command nav, drawer-footer space/settings, objects/page sheets and real-touch edge swipes are covered; product artifact has no lab markers |
 | `npm --prefix packages/qs test` | 11/11 unit tests |
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
-| clean package boot | pass: 146-file tarball; server UI 404; workbench index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
+| clean package boot | pass: 156-file tarball; headless UI 404; web index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
 
-The composition model in [composition-model.md](composition-model.md) is the target; app/profile/PIM migration is not complete yet. The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
+The single-app/profile migration is complete; the PIM package-to-flat-plugin migration remains (see [composition model](composition-model.md)). The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 
 ## Preserved contracts
 

@@ -21,4 +21,4 @@ The product Workbench is one plugin with additive features. It replaces the form
 
 `plugin.edn` owns identity, version and the feature map. `features/*.edn` are data-only contributions. `features/*.cljc` are feature implementations that return a feature manifest and register commands/effects. `src/` is reserved for reusable implementation, currently `qs/workbench_palette.cljc` (the pure palette engine).
 
-The browser UI adapter remains in `bundles/qs-workbench`: it consumes the feature declarations and palette engine, but owns Replicant rendering and live state.
+The browser UI adapter remains in `apps/qs`: it consumes the feature declarations and palette engine, but owns Replicant rendering and live state.

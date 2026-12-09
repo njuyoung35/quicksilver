@@ -25,10 +25,10 @@ test('headless composition boots and restores v1 records without workbench sourc
   })
 
   // No plugins/qs-workbench, browser source, render.mjs, Java build or UI artifacts.
-  for (const source of ['bundles/qs-server', 'bundles/qs-base', 'bundles/qs-pim', 'bundles/qs-ui', 'bundles/qs-objects', 'packages/qs-core', 'packages/qs-runtime', 'packages/qs-host', 'packages/qs-pim', 'render.mjs']) {
+  for (const source of ['apps/qs/boot.mjs', 'apps/qs/src/qs/main.cljs', 'profiles', 'apps/qs/server.bundle.edn', 'bundles/qs-base', 'bundles/qs-pim', 'bundles/qs-ui', 'bundles/qs-objects', 'packages/qs-core', 'packages/qs-runtime', 'packages/qs-host', 'packages/qs-pim', 'render.mjs']) {
     const dest = join(app, source)
     await mkdir(dirname(dest), { recursive: true })
-    await cp(join(repo, source), dest, { recursive: true })
+    await cp(join(repo, source), dest, { recursive: true, filter: (src) => !/[\\/](node_modules|target|test-results|\.shadow-cljs)([\\/]|$)/.test(src) })
   }
   await symlink(join(repo, 'node_modules'), join(app, 'node_modules'), 'junction')
   await mkdir(join(data, 'spaces/notes/Library'), { recursive: true })
@@ -42,7 +42,7 @@ test('headless composition boots and restores v1 records without workbench sourc
   await writeFile(join(data, 'auth.edn'), `{:tokens [
     {:token "fixture-reader" :subject "reader" :scopes #{:space/read}}
     {:token "fixture-writer" :subject "writer" :scopes #{:space/read :space/prepare :space/commit}}]}`)
-  const { start, stop } = await import(pathToFileURL(join(app, 'bundles/qs-server/boot.mjs')).href)
+  const { start, stop } = await import(pathToFileURL(join(app, 'apps/qs/boot.mjs')).href)
   const config = { profile: 'server', host: '127.0.0.1', port: 0, root: data }
   handle = await start(config)
 

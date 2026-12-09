@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { parseEDNString } from 'edn-data'
-import { start } from '../../bundles/qs-server/boot.mjs'
+import { start } from '../../apps/qs/boot.mjs'
 
 const repo = fileURLToPath(new URL('../../', import.meta.url))
 delete process.env.QS_API_TOKEN

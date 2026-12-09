@@ -46,7 +46,7 @@ The extension boundary is **package → bundle/profile → plugin → feature �
 | `input-prefixes` | `features/input-prefixes.cljc` |
 | `mobile` | `features/mobile.cljc` |
 
-The pure palette engine lives in `src/qs/workbench_palette.cljc`. Replicant rendering and live state belong to `bundles/qs-workbench`, not to the plugin. Existing view/command IDs, placement and config provenance are preserved.
+The pure palette engine lives in `src/qs/workbench_palette.cljc`. Replicant rendering and live state belong to `apps/qs`, not to the plugin. Existing view/command IDs, placement and config provenance are preserved.
 
 ## Compatibility
 

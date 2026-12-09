@@ -21,10 +21,10 @@ The palette is a feature of the single `qs-workbench` plugin; page picker, comma
 Wiring:
 
 - `bundles/qs-ui/bundle.edn` selects `qs-workbench` and trusts `features/palette.cljc`.
-- `bundles/qs-workbench/shadow-cljs.edn` adds `plugins/qs-workbench/src` to the browser build.
-- `bundles/qs-server/boot.mjs` adds the same source and feature files to nbb.
-- `bundles/qs-workbench/src/qs/ui/workbench/view.cljc` renders the palette.
-- `bundles/qs-workbench/src/qs/ui/workbench.cljs` owns focus, capture, persistence and execution side effects.
+- `apps/qs/shadow-cljs.edn` adds `plugins/qs-workbench/src` to the browser build.
+- `apps/qs/boot.mjs` adds the same source and feature files to nbb.
+- `apps/qs/src/qs/ui/workbench/view.cljc` renders the palette.
+- `apps/qs/src/qs/ui/workbench.cljs` owns focus, capture, persistence and execution side effects.
 
 ## Palette UX
 
@@ -145,6 +145,6 @@ The "run without closing" idea is a common palette pattern, but QS explicitly bo
 
 ## Tests
 
-- `bundles/qs-workbench/test/qs/ui/workbench_test.cljs` — namespace labels, matching modes, conflicts, chords.
-- `bundles/qs-workbench/test/browser/workbench.spec.mjs` — palette rows, footer action, key capture, conflict warning, tooltips, persistence.
+- `apps/qs/test/qs/ui/workbench_test.cljs` — namespace labels, matching modes, conflicts, chords.
+- `apps/qs/test/browser/workbench.spec.mjs` — palette rows, footer action, key capture, conflict warning, tooltips, persistence.
 - `test/integration/server-smoke.mjs` — command catalog and palette payload.

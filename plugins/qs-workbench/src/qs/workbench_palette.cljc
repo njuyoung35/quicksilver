@@ -2,7 +2,7 @@
   "Pure command-palette engine: catalog filtering, namespace display, runtime
    keybinding resolution, conflict detection and chord sequencing.
 
-   UI rendering and side effects stay in bundles/qs-workbench."
+   UI rendering and side effects stay in apps/qs."
   (:require [clojure.string :as str]))
 
 (defn- runnable? [command]

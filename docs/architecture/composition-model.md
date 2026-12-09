@@ -5,7 +5,7 @@ date: 2026-12-10
 ---
 # Composition model
 
-Quicksilver is moving from “one bundle directory per application” to **one application with host profiles, ordered bundles and flat plugins**. This document is the vocabulary and the target contract. The current tree is still partially migrated; [current inventory](current-inventory.md) records what is actually implemented.
+Quicksilver is moving from “one bundle directory per application” to **one application with host profiles, ordered bundles and flat plugins**. This document is the vocabulary and the target contract. The single-app and host-profile migration is complete. The PIM package-to-flat-plugin migration is still in progress; [current inventory](current-inventory.md) records what is actually implemented.
 
 ## Units
 
@@ -147,7 +147,7 @@ plugins/qs-workbench/    ; GUI features, not PIM
 plugins/qs-objects/
 
 bundles/qs-pim/          ; composes the PIM plugins and defaults
-bundles/qs-workbench/    ; surface composition
+apps/qs/workbench.bundle.edn ; surface composition
 bundles/qs-base/         ; substrate composition
 ```
 

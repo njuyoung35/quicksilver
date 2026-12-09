@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEDNString } from 'edn-data'
-import { start } from '../../bundles/qs-server/boot.mjs'
+import { start } from '../../apps/qs/boot.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url))
 const root = await mkdtemp(join(tmpdir(), 'qs-smoke-'))
@@ -37,7 +37,7 @@ for (let attempt = 0; attempt < 5 && !handle; attempt += 1) {
       registryFile: join(REPO, 'registry/index.json'),
       spacesFile,
       profile: 'workbench',
-      clientDir: join(REPO, 'bundles/qs-workbench/public'),
+      clientDir: join(REPO, 'apps/qs/public'),
     })
   } catch (error) {
     if (!/EADDRINUSE|address already in use/i.test(String(error))) throw error

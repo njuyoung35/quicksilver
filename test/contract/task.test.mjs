@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { parseEDNString } from 'edn-data'
-import { start } from '../../bundles/qs-server/boot.mjs'
+import { start } from '../../apps/qs/boot.mjs'
 
 const parse = text => parseEDNString(text, { mapAs: 'object', keywordAs: 'string' })
 const field = (item, name) => item.record.fields[`pim/${name}`] ?? item.record.fields.val?.[name]

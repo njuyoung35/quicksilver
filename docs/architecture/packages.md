@@ -26,7 +26,9 @@ qs-runtime       qs-base
   ↑                ↑
 qs-host          qs-pim
   ↑                ↑
-     bundles/qs-server, bundles/qs-workbench, bundles/qs-lab
+     apps/qs
+                 ↑
+              apps/qs bundle profiles
                  ↑
               qs-ui
 ```
@@ -35,6 +37,6 @@ The arrows describe source ownership and allowed imports, not process calls. UI 
 
 ## Build
 
-`packages/qs-host` and `packages/qs-pim` are loaded by nbb from the server bundle. The browser build has its own bundle in `bundles/qs-workbench` and includes `packages/qs-ui` plus the product/lab bundle sources. The old `ui-runtime/` build directory has been removed; the bundle owns its lockfile, Shadow config, tool, tests and generated output.
+`packages/qs-host` and `packages/qs-pim` are loaded by nbb from `apps/qs`. The browser build lives in `apps/qs` and includes `packages/qs-ui` plus the product/lab sources. The app owns its lockfile, Shadow config, tool, tests and generated output; `apps/qs/workbench.bundle.edn` is the surface manifest.
 
 The root `package.json` includes the package manifests and the product bundle assets so a built tarball can run without the checkout-only build tool.

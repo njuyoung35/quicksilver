@@ -5,7 +5,7 @@ This is the supplied Quicksilver (QS) icon pack. Keep the source masters and pla
 | Source | Use |
 | --- | --- |
 | `01_master/` | Source masters; do not edit for a one-off build |
-| `02_web_pwa/` | Served web/PWA assets copied to `bundles/qs-workbench/public/pwa/` |
+| `02_web_pwa/` | Served web/PWA assets copied to `apps/qs/public/pwa/` |
 | `03_desktop/` | Future native desktop/tray packaging (Windows ICO, macOS squircle, Linux hicolor, tray) |
 | `04_mobile/` | Future native iOS/Android wrappers (App Store, Android adaptive, Material You) |
 | `05_dev_variant/` | Dev/nightly badge variant; not active in the product PWA |

@@ -5,7 +5,7 @@ date: 2026-12-09
 ---
 # Editor boundary
 
-The product Workbench currently uses a plain textarea in `bundles/qs-workbench/src/qs/ui/workbench/view.cljc`. CodeMirror 6 is not part of this branch's product bundle and the legacy `client/` implementation has been removed.
+The product Workbench currently uses a plain textarea in `apps/qs/src/qs/ui/workbench/view.cljc`. CodeMirror 6 is not part of this branch's product bundle and the legacy `client/` implementation has been removed.
 
 A future editor bundle may add a CodeMirror adapter behind a stable mount/update/dispose port. It must preserve:
 
