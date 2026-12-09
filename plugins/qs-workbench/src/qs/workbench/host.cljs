@@ -4,11 +4,13 @@
             [qs.commands.builtin]
             [qs.commands.file]
             [qs.commands.ui]
+            [qs.contributions :as contributions]
             [qs.http :as http]
             [qs.pages :as pages]
             [qs.spaces :as spaces]
             [qs.static :as static]
             [qs.workbench :as workbench]
+            [qs.workbench.legacy-plan :as legacy-plan]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 
@@ -22,6 +24,15 @@
                   "<title>quicksilver</title></head><body style=\"font-family:system-ui;padding:40px\">"
                   "<h1>quicksilver</h1><p>클라이언트 번들이 아직 없습니다. <code>just client</code>로 빌드하세요.</p>"
                   "</body></html>")}))
+
+(defn- lab-profile? [cfg]
+  (and (= "declarative" (:ui-mode cfg)) (seq (:lab-dir cfg))))
+
+(defn- root-index [cfg req]
+  (if (and (= "declarative" (:ui-mode cfg)) (= "lab" (http/query req "surface")))
+    (or (when (lab-profile? cfg) (static/serve (:lab-dir cfg) "index.html"))
+        (http/not-found))
+    (client-index cfg)))
 
 (defn- json-friendly
   "Converts keyword values to their full name (e.g. :view/texteditor ->
@@ -47,6 +58,14 @@
                  "content-disposition" "attachment; filename=\"njuyoung35-qs-0.1.0.tgz\""
                  "cache-control" "public, max-age=3600"}
        :body (node-fs/readFileSync file)})))
+
+(declare routes)
+
+(defn bind-routes [render-markdown plan]
+  (let [snapshot (legacy-plan/with-trusted-contributions plan (contributions/all))]
+    (when-not (:ok? snapshot)
+      (throw (ex-info "invalid trusted browser contributions" {:diagnostics (:diagnostics snapshot)})))
+    (fn [cfg] (routes (assoc cfg :definition-snapshot snapshot) render-markdown))))
 
 (defn routes
   "Browser transport and assets. Only composed into a UI profile."
@@ -162,12 +181,16 @@
       (or (static/serve (:client-dir cfg) path)
           (http/not-found)))]
 
-   ;; The declarative runtime build uses root-level `lab.css` and `js/`
-   ;; instead of the legacy `/assets/*` bundle. In legacy mode these are
-   ;; simply missing files and return 404.
-   ["GET" "/lab.css"
+   ;; The lab has a separate root and is not served by a packaged product.
+   ["GET" "/lab/*path"
+    (fn [_req {:keys [path]}]
+      (or (when (lab-profile? cfg)
+            (static/serve (:lab-dir cfg) (str "lab/" path)))
+          (http/not-found)))]
+
+   ["GET" "/ui-base.css"
     (fn [_req _params]
-      (or (static/serve (:client-dir cfg) "lab.css")
+      (or (static/serve (:client-dir cfg) "ui-base.css")
           (http/not-found)))]
 
    ["GET" "/workbench.css"
@@ -185,8 +208,8 @@
       {:status 204 :headers {} :body ""})]
 
    ["GET" "/"
-    (fn [_req _params]
-      (client-index cfg))]
+    (fn [req _params]
+      (root-index cfg req))]
 
    ["GET" "/s/qs-cli.tgz"
     (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]

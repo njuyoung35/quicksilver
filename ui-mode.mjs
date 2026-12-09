@@ -16,6 +16,12 @@ export const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
 export const MODE_FILE = join(REPO_DIR, '.qs-ui-mode')
 export const LEGACY_DIR = join(REPO_DIR, 'client/dist')
 export const RUNTIME_DIR = join(REPO_DIR, 'ui-runtime/public')
+export const LAB_DIR = join(REPO_DIR, 'ui-runtime/lab-public')
+
+/** Development-only surface; the product readiness check doesn't depend on it. */
+export function labDirFor(mode) {
+  if (normalizeMode(mode) === 'declarative' && existsSync(join(LAB_DIR, 'index.html'))) return LAB_DIR
+}
 
 /** Reads an explicit/env mode first, then the local mode file, then legacy. */
 export function readMode(explicit = process.env.QS_UI_MODE) {
@@ -50,7 +56,8 @@ export function legacyReady() {
 
 export function runtimeReady() {
   return existsSync(join(RUNTIME_DIR, 'index.html')) &&
-    existsSync(join(RUNTIME_DIR, 'lab.css')) &&
+    existsSync(join(RUNTIME_DIR, 'ui-base.css')) &&
+    existsSync(join(RUNTIME_DIR, 'workbench.css')) &&
     existsSync(join(RUNTIME_DIR, 'js/main.js'))
 }
 

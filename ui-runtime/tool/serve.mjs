@@ -2,10 +2,10 @@ import { once } from 'node:events';
 import { access, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
+import { labDir, workbenchDir } from './surfaces.mjs';
 
 const host = '127.0.0.1';
-const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const contentTypes = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -19,14 +19,18 @@ async function serve(request, response) {
     return;
   }
 
+  let url;
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(request.url, `http://${host}`).pathname);
+    url = new URL(request.url, `http://${host}`);
+    pathname = decodeURIComponent(url.pathname);
   } catch {
     response.writeHead(400).end();
     return;
   }
 
+  const lab = pathname.startsWith('/lab/') || (pathname === '/' && url.searchParams.get('surface') === 'lab');
+  const publicDir = lab ? labDir : workbenchDir;
   const file = resolve(publicDir, `.${pathname === '/' ? '/index.html' : pathname}`);
   const fromRoot = relative(publicDir, file);
   if (isAbsolute(fromRoot) || fromRoot === '..' || fromRoot.startsWith(`..${sep}`)) {
@@ -63,10 +67,10 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error('Usage: npm run preview -- [port (0–65535)]');
   }
-  await access(resolve(publicDir, 'js/main.js')).catch((error) => {
-    if (error.code === 'ENOENT') throw new Error('Run npm run build before preview.', { cause: error });
-    throw error;
-  });
+  await Promise.any([
+    Promise.all([access(resolve(workbenchDir, 'index.html')), access(resolve(workbenchDir, 'js/main.js'))]),
+    Promise.all([access(resolve(labDir, 'index.html')), access(resolve(labDir, 'lab/js/main.js'))]),
+  ]).catch((error) => { throw new Error('Run npm run build before preview.', { cause: error }); });
   const { url } = await startStaticServer(port);
-  console.log(`Quicksilver runtime lab: ${url}`);
+  console.log(`Quicksilver UI preview: ${url}/ (use /?surface=lab for the lab build)`);
 }

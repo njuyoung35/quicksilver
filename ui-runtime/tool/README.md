@@ -9,9 +9,16 @@ npm run install:browser    # install Playwright's headless Chromium
 npm run test:browser       # optimized static build, then Chromium integration tests
 ```
 
-`npm run dev` (`just dev`) runs the Shadow browser watcher at `http://127.0.0.1:8765`. That static server has no `/api/*`, so use `http://127.0.0.1:8765/?surface=lab` for the P1 lab; the data workbench is served by the root QS server (`just dev` on 18081). To look at an optimized release, run `npm run build`, then `npm run preview` (`just preview`); use `npm run preview -- 8766` for a different loopback port, and append `?surface=lab` for the lab. Dev and preview are foreground commands; stop them with Ctrl-C. The release is static: serve the `public` directory, which includes generated `public/js/main.js`. That static preview does not use the legacy UI or DSH; the data workbench's API calls need the root QS server.
+`npm run dev` (`just dev`) runs both Shadow browser watchers at `http://127.0.0.1:8765`. This static server has no `/api/*`, so open `http://127.0.0.1:8765/?surface=lab` for the P1 lab. The data workbench uses the root QS server (`just dev` from the repository root, port 18081 by default). Watch outputs stay under `target/watch`, out of the release directories.
 
-`npm run test:browser:built` runs the tests against a release already built in `public`; do not run the watcher during release build or verification because the browser targets share their output directory. Playwright starts disposable loopback servers on OS-assigned ports and closes them when each worker finishes. The standalone pull-request workflow uses Node 22/JDK 21 and only triggers for changes to `ui-runtime` or the workflow itself.
+`npm run build` stages and builds two separate static releases. For preview, run `npm run preview` (`just preview`), then open the same `/?surface=lab` URL (use `npm run preview -- 8766` to change ports). Dev and preview are foreground commands; stop them with Ctrl-C.
+
+| Command | Release output | Browser entry URL |
+| --- | --- | --- |
+| `npm run build:workbench` | `public/` | `/js/main.js` |
+| `npm run build:lab` | `lab-public/` | `/lab/js/main.js` |
+
+Each release has its own HTML and CSS. Keep the lab release out of product packages; neither the workbench HTML nor the workbench module loads the lab. `npm run test:bundle` checks for known fixture markers in both outputs (`npm run test:bundle -- --workbench-only` works without a lab build). `npm run test:browser:built` checks the release boundary and tests the two already-built releases. Playwright starts disposable loopback servers on OS-assigned ports and closes them when each worker finishes.
 
 ## Browser verification scope (UI Runtime report §32–33)
 

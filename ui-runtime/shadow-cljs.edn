@@ -1,13 +1,26 @@
-{:source-paths ["src" "resources" "test"]
+{:source-paths ["../apps/workbench/src" "../apps/workbench/test"
+                "../apps/lab/src" "../apps/lab/resources" "../apps/lab/test"
+                "../plugins/ui/src" "../plugins/ui/resources" "../plugins/ui/test"]
  :dependencies [[no.cjohansen/replicant "2026.07.1"]]
  :maven {:repositories {"central" {:url "https://repo.maven.apache.org/maven2/"}
-                        "clojars" {:url "https://repo.clojars.org/"}}}
- :dev-http {8765 {:roots ["public"] :host "127.0.0.1"}}
+                         "clojars" {:url "https://repo.clojars.org/"}}}
+ ;; Watch output never lands in a packable release directory. The dev-only
+ ;; index selects one surface without requiring either from the other.
+ :dev-http {8765 {:host "127.0.0.1"
+                  :roots ["tool/dev-public" "../apps/workbench/public" "../apps/lab/public"
+                          "../plugins/ui/assets" "target/watch/workbench" "target/watch/lab"]
+                  :push-state/index "dev.html"}}
  :builds
  {:browser {:target :browser
             :output-dir "public/js"
             :asset-path "/js"
-            :modules {:main {:init-fn qs.ui.browser/init!}}}
+            :dev {:output-dir "target/watch/workbench/js"}
+            :modules {:main {:init-fn qs.ui.workbench/init!}}}
+  :lab {:target :browser
+        :output-dir "lab-public/lab/js"
+        :asset-path "/lab/js"
+        :dev {:output-dir "target/watch/lab/lab/js"}
+        :modules {:main {:init-fn qs.ui.browser/init!}}}
   :node-test {:target :node-test
               :output-to "target/node-tests.cjs"
               :ns-regexp "-test$"}}}

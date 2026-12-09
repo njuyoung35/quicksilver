@@ -3,7 +3,7 @@ author: deepseek
 ---
 # 승인된 UX를 이루는 컴포넌트
 
-[승인 UX 원문](../approved/ux.md)을 수정하거나 `[D]`·`[R]` 항목을 승인하지 않는다. 이 문서는 해당 UX의 아래 계층을 [컴포넌트 레지스트리](../../ui-runtime/resources/qs/ui/seed/v0.1/components.edn)와 [워크벤치 선언](../../ui-runtime/resources/qs/ui/seed/v0.1/workbench.edn)으로 어떻게 분해할지 설명하는 초안이다.
+[승인 UX 원문](../approved/ux.md)을 수정하거나 `[D]`·`[R]` 항목을 승인하지 않는다. 이 문서는 해당 UX의 아래 계층을 [컴포넌트 레지스트리](../../apps/lab/resources/qs/ui/seed/v0.1/components.edn)와 [워크벤치 선언](../../apps/lab/resources/qs/ui/seed/v0.1/workbench.edn)으로 어떻게 분해할지 설명하는 초안이다.
 
 ## 합성 층위
 

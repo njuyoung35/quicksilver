@@ -19,6 +19,8 @@ export const test = base.extend({
 
   lab: async ({ page, labServer }, use) => {
     const errors = [];
+    const assets = new Map();
+    page.on('response', (response) => assets.set(new URL(response.url()).pathname, response.status()));
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => window.addEventListener('error', (event) => {
       if (event.error) window.qsLabBootError = String(event.error);
@@ -27,6 +29,11 @@ export const test = base.extend({
     expect(response?.ok(), 'the static lab index loads').toBe(true);
     await page.waitForFunction(() => typeof window.qsRuntimeLab?.inspect === 'function' || window.qsLabBootError);
     expect(await page.evaluate(() => window.qsLabBootError ?? null), 'lab startup').toBeNull();
+    expect(assets.get('/lab/js/main.js'), 'separate lab JS').toBe(200);
+    expect(assets.get('/lab/ui-base.css'), 'shared base CSS in the lab tree').toBe(200);
+    expect(assets.get('/lab/lab.css'), 'lab-only CSS').toBe(200);
+    expect([...assets.keys()].filter((path) => path === '/js/main.js' || path.startsWith('/api/')),
+      'standalone lab does not load the workbench or need API routes').toEqual([]);
 
     const call = async (method, ...args) => decode(await page.evaluate(
       ({ method, args }) => window.qsRuntimeLab[method](...args),

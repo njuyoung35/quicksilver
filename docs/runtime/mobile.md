@@ -18,7 +18,7 @@ author: deepseek
           :toggle true}}
 ```
 
-원본은 [qs-mobile module](../../plugins/qs-mobile/modules/qs-mobile.mod.cljc)이다. payload에 `:devices`가 없을 때만 [model.cljc](../../ui-runtime/src/qs/ui/workbench/model.cljc)의 같은 기본값을 사용한다. `breakpoint` 이하 viewport이거나 모바일 UA이면 drawer layout을 쓴다.
+원본은 [qs-mobile module](../../plugins/qs-mobile/modules/qs-mobile.mod.cljc)이다. payload에 `:devices`가 없을 때만 [model.cljc](../../apps/workbench/src/qs/ui/workbench/model.cljc)의 같은 기본값을 사용한다. `breakpoint` 이하 viewport이거나 모바일 UA이면 drawer layout을 쓴다.
 
 ## 매핑
 
@@ -27,7 +27,7 @@ author: deepseek
 - `bhs`는 모바일에서 렌더하지 않는다. status bar와 titlebar는 유지한다.
 - `width`는 CSS `--qs-wb-drawer-w`로 전달한다. 현재 기본값은 `100%`라 drawer가 본문을 덮는다. 이 경우 닫기는 close button, 메뉴 button, swipe로 한다.
 - `edge-width`는 화면 가장자리 hit 영역이다. 기본 28px.
-- titlebar의 `M`(왼쪽 drawer), `R`(inspector), `S`(save)는 모바일 전용 동작이다. 데스크톱 toolbar는 모바일에서 숨긴다.
+- titlebar의 메뉴(왼쪽 drawer), Inspector, Save 아이콘은 모바일 전용 동작이다. 데스크톱 toolbar는 모바일에서 숨긴다.
 
 ## Swipe 동작
 
@@ -42,5 +42,5 @@ author: deepseek
 ## 검증
 
 - [workbench.spec.mjs](../../ui-runtime/test/browser/workbench.spec.mjs)의 mobile describe: menu/close button, 왼쪽 가장자리 swipe open, 열린 drawer swipe close, 오른쪽 가장자리 swipe open, inspector 내용.
-- [workbench_test.cljs](../../ui-runtime/test/qs/ui/workbench_test.cljs): `devices.mobile` 병합, hide/drawer 집합, 48px threshold, 수평 우선, close/open 방향.
+- [workbench_test.cljs](../../apps/workbench/test/qs/ui/workbench_test.cljs): `devices.mobile` 병합, hide/drawer 집합, 48px threshold, 수평 우선, close/open 방향.
 - 실제 scroll/터치 감도와 안전 영역은 자동 테스트가 아니라 사용자 기기 검토 항목이다.

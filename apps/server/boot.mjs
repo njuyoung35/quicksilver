@@ -1,6 +1,6 @@
 import { addClassPath, loadFile, loadString } from 'nbb'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DEFAULT_MODE, normalizeMode } from './profiles.mjs'
 
@@ -23,40 +23,24 @@ function inside(root, file) {
 }
 
 /** Compatibility loader for trusted local browser plugins. Headless never calls it. */
-async function loadCodeModules(pluginsDir) {
-  const readModules = await loadString('(fn [text] (clj->js (:modules (clojure.edn/read-string text))))')
-  const entries = readdirSync(pluginsDir, { withFileTypes: true })
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
-    const pluginDir = realpathSync(join(pluginsDir, entry.name))
-    const manifestFile = join(pluginDir, 'plugin.edn')
-    if (existsSync(join(pluginDir, '.qs-source-group')) || !existsSync(manifestFile)) continue
-
-    let modules
+async function loadCodeModules(modules) {
+  for (const { dir, path } of modules) {
+    const pluginDir = realpathSync(dir)
+    const file = resolve(pluginDir, path)
     try {
-      modules = readModules(readFileSync(manifestFile, 'utf8'))
-      if (modules != null && !Array.isArray(modules)) throw new Error(':modules must be a vector')
-    } catch (error) {
-      console.error(`[quicksilver] cannot read ${manifestFile}:`, error.message)
-      continue
-    }
-
-    for (const rel of modules ?? []) {
-      if (typeof rel !== 'string' || !CODE_MODULE.test(rel)) continue
-      const file = resolve(pluginDir, rel)
-      try {
-        if (isAbsolute(rel) || !inside(pluginDir, file)) throw new Error('module must stay inside its plugin')
-        const source = realpathSync(file)
-        if (!inside(pluginDir, source)) throw new Error('module must stay inside its plugin')
-        addSource(pluginDir)
-        for (const dir of [join(pluginDir, 'src'), join(pluginDir, 'modules')]) {
-          if (existsSync(dir) && inside(pluginDir, realpathSync(dir))) addSource(dir)
-        }
-        await loadFile(source)
-        console.log(`[quicksilver] loaded module ${rel} from ${entry.name}`)
-      } catch (error) {
-        console.error(`[quicksilver] cannot load ${file}:`, error.message)
+      if (!CODE_MODULE.test(path) || isAbsolute(path) || !inside(pluginDir, file)) {
+        throw new Error('code module must stay inside its plugin')
       }
+      const source = realpathSync(file)
+      if (!inside(pluginDir, source)) throw new Error('code module must stay inside its plugin')
+      addSource(pluginDir)
+      for (const candidate of [join(pluginDir, 'src'), join(pluginDir, 'modules')]) {
+        if (existsSync(candidate) && inside(pluginDir, realpathSync(candidate))) addSource(candidate)
+      }
+      await loadFile(source)
+      console.log(`[quicksilver] loaded module ${path} from ${pluginDir}`)
+    } catch (error) {
+      throw new Error(`[quicksilver] cannot load ${file}: ${error.message}`, { cause: error })
     }
   }
 }
@@ -71,13 +55,23 @@ async function bindBrowser(pluginsDir) {
   const source = join(pluginsDir, 'qs-workbench', 'src')
   const entry = join(source, 'qs/workbench/host.cljs')
   if (!existsSync(entry)) throw new Error(`quicksilver: workbench browser host not found: ${entry}`)
+  addSource(join(ROOT, 'core/src'))
   addSource(join(ROOT, 'runtime/src'))
   addSource(source)
+  const readPlan = await loadString(`
+    (do (require '[qs.workbench.legacy-plan :as plan])
+        (fn [dir] (plan/read-plan dir)))`)
+  const describePlan = await loadString(`
+    (fn [plan] (clj->js {:ok (:ok? plan) :diagnostics (:diagnostics plan)
+                        :modules (qs.workbench.legacy-plan/code-modules plan)}))`)
+  const plan = readPlan(pluginsDir)
+  const description = describePlan(plan)
+  if (!description.ok) throw new Error(`quicksilver: invalid browser definitions: ${description.diagnostics.join('; ')}`)
   await loadFile(entry)
-  await loadCodeModules(pluginsDir)
+  await loadCodeModules(description.modules)
   const { renderMarkdown } = await import('../../render.mjs')
-  const bind = await loadString('(fn [render] (fn [cfg] (qs.workbench.host/routes cfg render)))')
-  const routes = bind(renderMarkdown)
+  const bind = await loadString('(fn [render plan] (qs.workbench.host/bind-routes render plan))')
+  const routes = bind(renderMarkdown, plan)
   browserComposition = { pluginsDir, routes }
   return routes
 }

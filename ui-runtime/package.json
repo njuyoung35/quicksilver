@@ -7,14 +7,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "shadow-cljs release browser",
-    "watch": "shadow-cljs watch browser",
+    "build": "node tool/stage-assets.mjs workbench lab && shadow-cljs release browser lab",
+    "build:workbench": "node tool/stage-assets.mjs workbench && shadow-cljs release browser",
+    "build:lab": "node tool/stage-assets.mjs lab && shadow-cljs release lab",
+    "watch": "shadow-cljs watch browser lab",
     "dev": "npm run watch",
     "preview": "node tool/serve.mjs",
     "test": "shadow-cljs compile node-test && node target/node-tests.cjs",
+    "test:bundle": "node tool/check-bundle-boundary.mjs",
     "install:browser": "playwright install chromium --only-shell",
     "test:browser": "npm run build && npm run test:browser:built",
-    "test:browser:built": "playwright test --config test/browser/playwright.config.mjs"
+    "test:browser:built": "npm run test:bundle && playwright test --config test/browser/playwright.config.mjs"
   },
   "dependencies": {
     "@zag-js/collapsible": "1.49.0",

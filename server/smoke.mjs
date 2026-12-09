@@ -18,6 +18,8 @@ await mkdir(join(root, 'spaces/docs'), { recursive: true })
 await mkdir(join(root, 'spaces/monospace'), { recursive: true })
 await writeFile(join(root, 'spaces/docs/index.md'), '# Synthetic Docs\n')
 await writeFile(join(root, 'spaces/docs/adr.md'), '# Synthetic ADR\n\n**Rendered by the browser host**\n')
+await writeFile(join(root, 'server.edn'), '{:config {:explorer {:show-empty-folders false}}}')
+await writeFile(join(root, 'spaces/docs/space.edn'), '{:config {:explorer {:show-empty-folders true}}}')
 await writeFile(spacesFile, `{:version 1 :default "monospace"
  :spaces [{:name "docs" :path "spaces/docs" :kind "docs"}
           {:name "monospace" :path "spaces/monospace"}]}`)
@@ -78,6 +80,10 @@ try {
   check('file command arguments/form', Boolean(newFileCommand?.form) && Boolean(newFileCommand?.args?.name))
   check('command form module', Boolean(workbench.views?.['command-form']))
   check('container toolbar slot', workbench.containers?.titlebar?.slots?.toolbar?.position === 'end')
+  check('toolbar order preserved by startup snapshot', JSON.stringify(workbench.containers?.titlebar?.toolbar?.map(item => item.id)) ===
+    JSON.stringify(['toggle-left-button', 'toggle-right-button', 'toggle-panel-button', 'objects-time-button', 'save-button', 'theme-button']))
+  check('layered config and provenance preserved', workbench.config?.explorer?.['show-empty-folders'] === true &&
+    workbench.provenance?.config?.['explorer/show-empty-folders'] === 'space')
   const toggle = await post('view:toggle-left-sidebar')
   check('view toggle command', toggle.ok === true && (toggle.effects ?? []).some((effect) => effect.effect === 'view/toggle' && effect.target === 'left'))
   const inspect = await post('developer:toggle-devtools')

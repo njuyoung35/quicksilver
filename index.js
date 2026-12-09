@@ -52,7 +52,11 @@ function readConfig(config) {
   if (uiMode === 'declarative' && !isReady(uiMode) && clientDir === clientDirFor(uiMode)) {
     throw new Error(`quicksilver: declarative client is not built; run "just ui-build" or "node ui-mode.mjs build"`)
   }
-  return { host, port, root, uiMode, clientDir }
+  const labDir = uiMode === 'declarative' ? ui.labDir : undefined
+  if (labDir !== undefined && (typeof labDir !== 'string' || !labDir.trim())) {
+    throw new Error('quicksilver: ui.labDir must be a non-empty string when supplied')
+  }
+  return { host, port, root, uiMode, clientDir, labDir }
 }
 
 /** Brackets IPv6 literals for display. */

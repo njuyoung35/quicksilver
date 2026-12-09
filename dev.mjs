@@ -5,7 +5,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { start } from './boot.mjs'
-import { clientDirFor, isReady, readMode } from './ui-mode.mjs'
+import { clientDirFor, isReady, labDirFor, readMode } from './ui-mode.mjs'
 
 const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
 
@@ -21,6 +21,7 @@ const config = {
   registryFile: process.env.QS_REGISTRY ?? `${REPO_DIR}registry/index.json`,
   spacesFile: process.env.QS_SPACES ?? (headless ? undefined : `${REPO_DIR}spaces.edn`),
   clientDir,
+  labDir: uiMode === 'declarative' ? (process.env.QS_LAB ?? labDirFor(uiMode)) : undefined,
   uiMode,
 }
 

@@ -7,7 +7,7 @@
             [qs.commands :as commands]
             [qs.contributions :as contributions]
             [qs.fs :as fs]
-            [qs.modules :as modules]
+            [qs.workbench.legacy-plan :as legacy-plan]
             [qs.spaces :as spaces]
             [qs.when :as qswhen]
             ["node:fs" :as node-fs]
@@ -187,14 +187,12 @@
 (defn payload
   "Assembles the workbench and attaches the command catalog."
   [cfg space]
-  (let [plugins (modules/load-all (:plugins-dir cfg))
-        views (concat (modules/valid-views plugins) (contributions/views))
-        containers (concat (modules/valid-containers plugins) (contributions/containers))
-        result (assemble views containers cfg space)]
+  (let [snapshot (:definition-snapshot cfg)
+        result (assemble (legacy-plan/views-of snapshot) (legacy-plan/containers-of snapshot) cfg space)]
     (qswhen/compile-deep
      (assoc (update result :diagnostics
                     (fn [problems]
-                      (vec (concat (modules/diagnostics plugins) problems))))
+                      (into (vec (:diagnostics snapshot)) problems)))
             :commands (commands/metadata)
             :command-namespaces (commands/namespaces)
             :devices (contributions/devices)

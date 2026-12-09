@@ -38,4 +38,5 @@
      :registry-file (:registryFile explicit)
      :spaces-file (:spacesFile explicit)
      :ui-mode (:uiMode explicit)
-     :client-dir (:clientDir explicit)}))
+     :client-dir (:clientDir explicit)
+     :lab-dir (:labDir explicit)}))

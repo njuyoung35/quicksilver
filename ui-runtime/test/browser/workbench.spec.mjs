@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test as base } from '@playwright/test';
 import { start } from '../../../boot.mjs';
+import { labDir, workbenchDir } from '../../tool/surfaces.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -33,7 +34,9 @@ async function startRuntimeServer() {
         port,
         root,
         pluginsDir: join(REPO, 'plugins'),
-        clientDir: join(REPO, 'ui-runtime/public'),
+        uiMode: 'declarative',
+        clientDir: workbenchDir,
+        labDir,
       });
     } catch (error) {
       lastError = error;
@@ -63,6 +66,10 @@ const test = base.extend({
 
   workbench: async ({ page, runtimeServer }, use) => {
     const errors = [];
+    const requests = new Set();
+    const assets = new Map();
+    page.on('request', (request) => requests.add(new URL(request.url()).pathname));
+    page.on('response', (response) => assets.set(new URL(response.url()).pathname, response.status()));
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
@@ -71,12 +78,37 @@ const test = base.extend({
     expect(response?.ok(), 'runtime index loads').toBe(true);
     await page.waitForSelector('.qs-wb-space-select');
     await expect(page.locator('[data-wb-kind="page"]').first()).toBeAttached();
-    await use({ page, server: runtimeServer });
+    await use({ page, server: runtimeServer, requests, assets });
     expect(errors, 'uncaught runtime errors').toEqual([]);
   },
 });
 
 export { expect, test };
+
+test('loads only workbench assets even when the host has opted into the lab', async ({ workbench }) => {
+  const { page, requests, assets } = workbench;
+  expect(assets.get('/js/main.js')).toBe(200);
+  expect(assets.get('/workbench.css')).toBe(200);
+  expect(assets.get('/ui-base.css')).toBe(200);
+  expect([...requests].filter((path) => path.startsWith('/lab/') || path === '/lab.css')).toEqual([]);
+  expect(await page.evaluate(() => typeof window.qsRuntimeLab)).toBe('undefined');
+  await expect.poll(() => page.locator('#qs-root').evaluate((root) =>
+    getComputedStyle(root).getPropertyValue('--qs-color-bg').trim())).toBe('#151c29');
+});
+
+test('the hosted lab query loads its own module without fetching workbench data', async ({ page, runtimeServer }) => {
+  const requests = new Set();
+  const assets = new Map();
+  page.on('request', (request) => requests.add(new URL(request.url()).pathname));
+  page.on('response', (response) => assets.set(new URL(response.url()).pathname, response.status()));
+  const response = await page.goto(`${runtimeServer.url}/?surface=lab`);
+  expect(response?.ok()).toBe(true);
+  await page.waitForFunction(() => typeof window.qsRuntimeLab?.inspect === 'function');
+  expect(assets.get('/lab/js/main.js')).toBe(200);
+  expect(assets.get('/lab/lab.css')).toBe(200);
+  expect(assets.get('/lab/ui-base.css')).toBe(200);
+  expect([...requests].filter((path) => path === '/js/main.js' || path.startsWith('/api/'))).toEqual([]);
+});
 
 test('loads the space, explorer tree and current page', async ({ workbench }) => {
   const { page } = workbench;

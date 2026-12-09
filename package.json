@@ -17,6 +17,7 @@
     "dev.mjs",
     "cordis.patch.yml",
     "apps/server",
+    "core/src",
     "hosts/node",
     "runtime/src",
     "plugins",
@@ -28,6 +29,10 @@
     "locale/*.json",
     "icon.svg",
     "client",
+    "ui-runtime/public/index.html",
+    "ui-runtime/public/ui-base.css",
+    "ui-runtime/public/workbench.css",
+    "ui-runtime/public/js",
     "spaces.edn"
   ],
   "scripts": {
