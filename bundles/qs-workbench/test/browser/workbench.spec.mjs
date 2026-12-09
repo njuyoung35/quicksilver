@@ -288,6 +288,10 @@ test.describe('mobile', () => {
     await expect(page.locator('[data-wb-drawer="left"]')).not.toHaveClass(/is-open/);
     await expect(page.locator('.qs-wb-mobile-crumb')).toContainText('archive');
     await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-space-trigger]').click();
+    await page.locator('[data-wb-space-picker] .qs-wb-space-option', { hasText: 'notes' }).click();
+    await expect.poll(() => page.url()).toContain('/s/notes/index.md');
+    await page.locator('[data-wb-nav="navigator"]').click();
     await page.locator('[data-wb-settings]').click();
     await expect(page.locator('[data-wb-settings-panel="space"]')).toBeVisible();
     await page.locator('[data-wb-settings-tab="app"]').click();
