@@ -96,7 +96,7 @@ try {
   check('default space', catalog.default === 'monospace')
 
   const mobile = workbench.devices?.mobile
-  check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '100%' && mobile?.['hide-containers']?.includes('bhs') === true)
+  check('mobile device layout', mobile?.drawer?.containers?.includes('ilhs') === true && mobile?.drawer?.['right-containers']?.includes('rhs') === true && mobile?.drawer?.width === '92%' && mobile?.['hide-containers']?.includes('bhs') === true)
 
   const replace = await post('navigation/switch-space', { space: 'docs' }, { push: false })
   const replaceEffects = (replace.effects ?? []).map((effect) => effect.effect)

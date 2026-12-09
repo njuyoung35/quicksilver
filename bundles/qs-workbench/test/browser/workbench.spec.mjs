@@ -96,7 +96,7 @@ const test = base.extend({
     });
     const response = await page.goto(runtimeServer.url, { waitUntil: 'networkidle' });
     expect(response?.ok(), 'runtime index loads').toBe(true);
-    await page.waitForSelector('.qs-wb-space-select');
+    await page.waitForSelector('.qs-wb');
     await expect(page.locator('[data-wb-kind="page"]').first()).toBeAttached();
     await use({ page, server: runtimeServer, requests, assets });
     expect(errors, 'uncaught runtime errors').toEqual([]);
@@ -260,17 +260,70 @@ test.describe('mobile', () => {
     await page.mouse.up();
   };
 
-  test('menu and close button operate the mobile drawer', async ({ workbench }) => {
+  test('floating navigator opens the restructured drawer', async ({ workbench }) => {
     const { page } = workbench;
     await expect(page.locator('.qs-wb.is-mobile')).toHaveCount(1);
-    await expect(page.locator('.qs-wb-mobile-actions .qs-wb-icon')).toHaveCount(3);
+    await expect(page.locator('.qs-wb-titlebar .qs-wb-space-select')).toHaveCount(0);
+    await expect(page.locator('.qs-wb-float-nav [data-wb-nav]')).toHaveCount(5);
     const drawer = page.locator('[data-wb-drawer="left"]');
     await expect(drawer).not.toHaveClass(/is-open/);
-    await page.locator('.qs-wb-mobile-actions button[title="Toggle sidebar"]').click();
+    await page.locator('[data-wb-nav="navigator"]').click();
     await expect(drawer).toHaveClass(/is-open/);
+    await expect(page.locator('.qs-wb-float-nav')).toHaveCount(0);
     await expect(page.locator('[data-wb-kind="page"]').first()).toBeVisible();
+    await expect(page.locator('[data-wb-drawer="left"] .qs-wb-activity')).toHaveCount(0);
+    await expect(page.locator('[data-wb-pane-tab]')).toHaveCount(3);
     await page.locator('[data-wb-drawer="left"] .qs-wb-drawer-close').click();
     await expect(drawer).not.toHaveClass(/is-open/);
+    await expect(page.locator('.qs-wb-float-nav')).toHaveCount(1);
+  });
+
+  test('drawer footer switches space and opens separate Space/App settings', async ({ workbench }) => {
+    const { page } = workbench;
+    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-space-trigger]').click();
+    await expect(page.locator('[data-wb-space-picker]')).toBeVisible();
+    await expect(page.locator('[data-wb-space-picker] .qs-wb-space-option')).toContainText(['notes', 'archive']);
+    await page.locator('[data-wb-space-picker] .qs-wb-space-option', { hasText: 'archive' }).click();
+    await expect(page.locator('[data-wb-drawer="left"]')).not.toHaveClass(/is-open/);
+    await expect(page.locator('.qs-wb-mobile-crumb')).toContainText('archive');
+    await page.locator('[data-wb-nav="navigator"]').click();
+    await page.locator('[data-wb-settings]').click();
+    await expect(page.locator('[data-wb-settings-panel="space"]')).toBeVisible();
+    await page.locator('[data-wb-settings-tab="app"]').click();
+    await expect(page.locator('[data-wb-settings-panel="app"]')).toBeVisible();
+    await expect(page.locator('[data-wb-settings-tab="app"]')).toHaveAttribute('aria-selected', 'true');
+    await page.locator('.qs-wb-sheet-close').click();
+    await expect(page.locator('.qs-wb-sheet-layer')).toHaveCount(0);
+  });
+
+  test('floating create/search/more actions and editing state', async ({ workbench }) => {
+    const { page } = workbench;
+    await page.locator('[data-wb-nav="create"]').click();
+    await expect(page.locator('.qs-wb-sheet-header h2')).toHaveText('Create');
+    await page.locator('.qs-wb-sheet-close').click();
+    await page.locator('[data-wb-nav="search"]').click();
+    await expect(page.locator('.qs-wb-palette')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.locator('[data-wb-nav="more"]').click();
+    await expect(page.locator('.qs-wb-sheet-header h2')).toHaveText('More');
+    await page.locator('.qs-wb-sheet-close').click();
+    await page.locator('.qs-wb-textarea').click();
+    await expect(page.locator('.qs-wb-float-nav')).toHaveCount(0);
+    await expect(page.locator('.qs-wb-editor-bar')).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.locator('.qs-wb-float-nav')).toHaveCount(1);
+  });
+
+  test('objects slot and page-level overflow open their sheets', async ({ workbench }) => {
+    const { page } = workbench;
+    await page.locator('[data-wb-nav="objects"]').click();
+    await expect(page.locator('[data-wb-objects-inbox]')).toBeVisible();
+    await page.locator('.qs-wb-sheet-close').click();
+    await page.locator('[data-wb-page-menu]').click();
+    await expect(page.locator('.qs-wb-sheet-header h2')).toHaveText('Page actions');
+    await expect(page.locator('.qs-wb-sheet-action', { hasText: 'Rename' })).toBeVisible();
+    await page.locator('.qs-wb-sheet-close').click();
   });
 
   test('edge swipes open and close left and right drawers', async ({ workbench }) => {

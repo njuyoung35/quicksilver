@@ -14,5 +14,5 @@
                        :right-containers ["rhs"]
                        :edge :left
                        :edge-width 28
-                       :width "100%"
+                       :width "92%"
                        :toggle true}}}}}

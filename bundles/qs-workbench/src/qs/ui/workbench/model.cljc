@@ -12,7 +12,7 @@
    :drawer {:containers ["lhs" "ilhs"]
             :right-containers ["rhs"]
             :edge-width 28
-            :width "100%"
+            :width "92%"
             :toggle true}})
 
 (def initial-state
@@ -22,6 +22,8 @@
    :collapsed #{} :activity "explorer" :panel-tab "overview"
    :filter "" :layout initial-layout :mobile? false
    :palette false :palette-query "" :palette-index 0
+   :space-picker false :settings nil :create false :more false :page-menu false :editing? false
+   :objects nil :objects-inbox false
    :theme {:theme/mode :dark :theme/density :compact}
    :runtime "quicksilver"})
 
@@ -45,7 +47,7 @@
   (merge state (select-keys patch
                             [:space :workbench :tree :pages :folders :currentPath
                              :text :savedText :dirty :savedAt :overview :special
-                             :pageMeta :loading :error])))
+                             :pageMeta :objects :loading :error])))
 (defn command-id [command]
   (cond
     (string? command) command

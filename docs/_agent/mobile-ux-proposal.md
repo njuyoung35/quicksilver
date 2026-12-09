@@ -10,6 +10,17 @@ audience: product/UX review
 
 조사 기준은 2026-12-09 현재 Obsidian 공개 help/changelog(1.11.7 public)다. native build 화면을 직접 캡처한 것이 아니라 공식 문서의 동작 설명과 1.11 changelog를 대조했으므로, iOS/Android 세부 제스처·아이콘 순서는 구현 전 실제 기기 확인이 필요하다.
 
+## 0. 결정 (2026-12-09)
+
+이번 구현에서 확정한 사항:
+
+- 하단 4번째 슬롯은 **Objects**. Tasks UI/명령은 아직 QS 제품 기능으로 확정되지 않았으므로 기본 슬롯에서 제외한다.
+- Space 전환은 **index.md**를 기준으로 한다. index가 없으면 서버의 기존 fallback(첫 페이지)을 사용한다.
+- Space picker는 drawer footer에서 **위쪽으로** 열리고, 오른쪽 원형 버튼의 톱니바퀴가 Settings를 연다.
+- Settings는 **Space**와 **App**을 별도 탭/화면으로 분리한다.
+- Workbench composition snapshot 저장·복구는 후속 작업으로 [todo.md](todo.md)에 등록했다.
+- 이번 slice는 mobile tree/layout과 동작하는 버튼에 한정한다. 읽기/편집 완성, command form의 모바일화, offline PIM 데이터는 포함하지 않는다.
+
 ## 1. 조사: Obsidian mobile 1.11
 
 Obsidian native mobile의 구조를 다음 네 층으로 읽었다.
@@ -280,13 +291,34 @@ Palette:  full-screen search/command                     ← nav 숨김
 
 ## 9. 결정이 필요한 항목
 
-1. **4번째 슬롯 기본값**: Tasks(권장) vs Objects vs 사용자 설정만.
-2. **Create(+)의 기본 동작**: action sheet(권장) vs 즉시 New page vs Capture.
+1. ~~**4번째 슬롯 기본값**~~ — **Objects로 결정.**
+2. ~~**Create(+)의 기본 동작**~~ — action sheet로 구현. New page/Capture는 현재 browser prompt 기반.
 3. **Search와 Command 통합 방식**: 하나의 palette + `>` prefix(권장) vs 두 개의 별도 진입점.
 4. **Space 전환 시 페이지 보존**: 현재 path가 대상 space에 있으면 유지(권장) vs 항상 index.
-5. **Settings 범위**: App 설정과 Space 설정을 한 stack의 두 섹션으로 둘지, 분리할지.
+5. ~~**Settings 범위**~~ — Space/App을 별도 탭으로 분리.
 6. **Tablet breakpoint**: 760px 이하만 mobile로 볼지, 작은 tablet까지 drawer+nav를 적용할지.
 7. **모바일 offline 데이터**: 현재는 shell만. read cache/outbox는 별도 결정(권장: shell 유지 후 read-only snapshot).
+
+## 9.5 구현 상태 (2026-12-09)
+
+이번 branch에 구현된 slice:
+
+- 모바일 titlebar에서 space selector 제거. back, page title/breadcrumb, save, page overflow만 유지.
+- floating nav: `Navigator / Search / Create / Objects / More`.
+- LeftDrawer: activity rail 제거, full-width pane, 하단 pane tabs, space trigger, 원형 Settings gear.
+- Space picker는 footer 위쪽으로 열리고 `index.md` 기준으로 전환.
+- Settings는 Space/App 별도 탭. App theme toggle 동작.
+- Objects slot은 `objects/open-inbox` effect를 받아 entry 통계와 최근 entry를 bottom sheet로 표시.
+- Create sheet: New page / Capture, 기존 command에 prompt 인자를 전달.
+- Top overflow: rename/move/copy link/page info/delete.
+- 편집 중 nav 숨김 + Done/Save editor bar.
+- PWA shell/safe-area 유지.
+
+아직 구현하지 않은 것:
+
+- Workbench composition snapshot 저장/복구([todo](todo.md)).
+- 읽기/편집 완성, command form의 모바일화, offline PIM 데이터.
+- 실제 기기(iOS/Android)에서의 제스처·safe-area 검증.
 
 ## 10. 참고
 

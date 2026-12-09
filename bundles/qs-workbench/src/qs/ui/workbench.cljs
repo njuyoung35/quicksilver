@@ -68,6 +68,7 @@
 (defn- close-drawers! [app]
   (update! app (fn [state]
                  (-> state
+                     (assoc :space-picker false)
                      (assoc-in [:layout :drawer] false)
                      (assoc-in [:layout :right-drawer] false)))))
 
@@ -109,7 +110,8 @@
                    (cond-> next
                       (not= (:space state) (:space next)) task-inspector/invalidate
                      (or (contains? patch :space) (contains? patch :currentPath))
-                     (-> (assoc-in [:layout :drawer] false)
+                     (-> (assoc :editing? false)
+                         (assoc-in [:layout :drawer] false)
                          (assoc-in [:layout :right-drawer] false))))))
         (when (:workbench patch)
           (swap! (:state app) update :panel-tab #(or % "overview"))))
@@ -126,13 +128,19 @@
 
       "overlay/open"
       (let [target (:view effect)]
-        (if (= target "command-palette")
+        (cond
+          (= target "command-palette")
           (swap! (:state app) assoc :palette true :palette-query "" :palette-index 0)
+
+          (= target "objects-inbox")
+          (swap! (:state app) assoc :objects-inbox true :palette false)
+
+          :else
           (do (swap! (:state app) assoc :palette false)
               (log! app (str "overlay not implemented: " target)))))
 
       "overlay/close"
-      (swap! (:state app) assoc :palette false)
+      (swap! (:state app) assoc :palette false :objects-inbox false)
 
       "view/toggle"
       (let [target (:target effect)]
@@ -262,6 +270,94 @@
       (do (log! app "switch cancelled: unsaved changes") (request-render! app))
       (try-switch! app [space] nil true false))))
 
+(defn- back! [app]
+  (if (pos? (.. js/window -history -length))
+    (.back (.-history js/window))
+    (close-drawers! app)))
+
+(defn- choose-space! [app space]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc :space-picker false :settings nil :create false
+                            :more false :page-menu false :editing? false)
+                     (assoc-in [:layout :drawer] false)
+                     (assoc-in [:layout :right-drawer] false))))
+  (switch-space! app space))
+
+(defn- open-objects! [app]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc :more false :page-menu false :create false :editing? false)
+                     (assoc-in [:layout :drawer] false)
+                     (assoc-in [:layout :right-drawer] false))))
+  (execute! app "objects/open-inbox" {}))
+
+(defn- open-calendar! [app]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc :activity "calendar" :filter "" :more false
+                            :page-menu false :create false)
+                     (assoc-in [:layout :drawer] true)
+                     (assoc-in [:layout :right-drawer] false)))))
+
+(defn- open-page-info! [app]
+  (update! app (fn [state]
+                 (-> state
+                     (assoc :page-menu false :create false :more false)
+                     (assoc-in [:layout :right-drawer] true)
+                     (assoc-in [:layout :drawer] false)))))
+
+(defn- create-page! [app]
+  (let [{:keys [space]} @(:state app)
+        name (when space (js/prompt "New page name"))]
+    (when (and space (string? name) (not (str/blank? name)))
+      (update! app assoc :create false :editing? false)
+      (execute! app "file:new-file" {:space space :name name}))))
+
+(defn- capture! [app]
+  (let [{:keys [space]} @(:state app)
+        text (when space (js/prompt "Capture"))]
+    (when (and space (string? text) (not (str/blank? text)))
+      (update! app assoc :create false :editing? false)
+      (execute! app "objects/capture" {:space space :text text}))))
+
+(defn- rename-page! [app]
+  (let [{:keys [space currentPath]} @(:state app)
+        name (when currentPath (js/prompt "Rename page" (last (str/split currentPath #"/"))))]
+    (when (and currentPath (string? name) (not (str/blank? name)))
+      (update! app assoc :page-menu false)
+      (execute! app "file:rename" {:space space :path currentPath :name name}))))
+
+(defn- move-page! [app]
+  (let [{:keys [space currentPath]} @(:state app)
+        target (when currentPath (js/prompt "Move page to folder" ""))]
+    (when (and currentPath (string? target))
+      (update! app assoc :page-menu false)
+      (execute! app "file:move" {:space space :path currentPath :targetDir target}))))
+
+(defn- delete-page! [app]
+  (let [{:keys [space currentPath]} @(:state app)]
+    (when (and currentPath (js/confirm (str "Move " currentPath " to trash?")))
+      (update! app assoc :page-menu false)
+      (execute! app "file:delete" {:space space :path currentPath :confirm true}))))
+
+(defn- copy-page-link! [app]
+  (let [{:keys [space currentPath]} @(:state app)
+        url (when currentPath
+              (str "/s/" (js/encodeURIComponent space) "/"
+                   (str/join "/" (map js/encodeURIComponent (str/split currentPath #"/")))))]
+    (when (and url (exists? js/navigator.clipboard))
+      (-> (.writeText js/navigator.clipboard url)
+          (.then (fn [_] (log! app (str "copied " url))))
+          (.catch (fn [error] (log! app (str "copy failed: " (or (ex-message error) error)))))))
+    (update! app assoc :page-menu false)))
+
+(defn- toggle-theme! [app]
+  (let [mode (get-in @(:state app) [:theme :theme/mode])]
+    (swap! (:state app) assoc-in [:theme :theme/mode] (if (= mode :dark) :light :dark))
+    (apply-theme! app)
+    (request-render! app)))
+
 (defn- palette-key! [app key]
   (let [state @(:state app)
         commands (model/visible-commands state)
@@ -367,7 +463,35 @@
     (case op
       :wb/task (do (when (= "submit" (.-type dom-event)) (.preventDefault dom-event))
                    (task-inspector/dispatch! (:state app) #(request-render! app) (first args) (second args)))
+      :wb/back (back! app)
       :wb/switch-space (switch-space! app (first args))
+      :wb/choose-space (choose-space! app (first args))
+      :wb/toggle-space-picker (update! app update :space-picker not)
+      :wb/open-settings (update! app assoc :settings :space :space-picker false
+                                 :create false :more false :page-menu false)
+      :wb/open-space-picker (update! app assoc :settings nil :space-picker true)
+      :wb/settings-tab (update! app assoc :settings (keyword (first args)))
+      :wb/close-settings (update! app assoc :settings nil)
+      :wb/open-create (update! app assoc :create true :space-picker false
+                               :settings nil :more false :page-menu false)
+      :wb/close-create (update! app assoc :create false)
+      :wb/open-more (update! app assoc :more true :space-picker false
+                             :settings nil :create false :page-menu false)
+      :wb/close-more (update! app assoc :more false)
+      :wb/open-page-menu (update! app assoc :page-menu true :space-picker false)
+      :wb/close-page-menu (update! app assoc :page-menu false)
+      :wb/open-objects (open-objects! app)
+      :wb/close-objects (update! app assoc :objects-inbox false)
+      :wb/open-calendar (open-calendar! app)
+      :wb/open-page-info (open-page-info! app)
+      :wb/create-page (create-page! app)
+      :wb/capture (capture! app)
+      :wb/rename-page (rename-page! app)
+      :wb/move-page (move-page! app)
+      :wb/delete-page (delete-page! app)
+      :wb/copy-page-link (copy-page-link! app)
+      :wb/toggle-theme (toggle-theme! app)
+      :wb/set-editing (update! app assoc :editing? (boolean (first args)))
       :wb/open-page (open-page! app (first args))
       :wb/toggle-folder (update! app update :collapsed
                                  (fn [collapsed]
@@ -430,11 +554,17 @@
   (.remove style))
 
 (def ^:private nexus-actions
-  [:wb/close-drawers :wb/dismiss-error :wb/filter :wb/noop :wb/open-page
-   :wb/palette-close :wb/palette-key :wb/palette-open :wb/palette-query
-   :wb/resize-start :wb/run-command :wb/save :wb/set-activity :wb/set-panel-tab
-   :wb/switch-space :wb/task :wb/toggle-drawer :wb/toggle-folder
-   :wb/toggle-left :wb/toggle-panel :wb/toggle-right :wb/update-text])
+  [:wb/back :wb/capture :wb/choose-space :wb/close-create :wb/close-drawers
+   :wb/close-more :wb/close-page-menu :wb/close-settings :wb/copy-page-link
+   :wb/create-page :wb/delete-page :wb/dismiss-error :wb/filter :wb/move-page
+   :wb/close-objects :wb/noop :wb/open-calendar :wb/open-create :wb/open-more :wb/open-objects
+   :wb/open-page :wb/open-page-info :wb/open-page-menu :wb/open-settings
+   :wb/open-space-picker :wb/palette-close :wb/palette-key
+   :wb/palette-open :wb/palette-query :wb/rename-page :wb/resize-start
+   :wb/run-command :wb/save :wb/set-activity :wb/set-editing :wb/set-panel-tab
+   :wb/settings-tab :wb/switch-space :wb/task :wb/toggle-drawer :wb/toggle-folder
+   :wb/toggle-left :wb/toggle-panel :wb/toggle-right :wb/toggle-theme
+   :wb/toggle-space-picker :wb/update-text])
 
 (defn- nexus-model [app]
   (runtime-nexus/create

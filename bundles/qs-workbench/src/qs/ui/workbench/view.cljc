@@ -57,6 +57,95 @@
     "ui/icon-button" (render-toolbar-item state item)
     [:span {:class "qs-wb-muted"} (item-label item)]))
 
+(defn- page-label [path]
+  (when-not (str/blank? (str path))
+    (last (str/split path #"/"))))
+
+(defn- render-mobile-titlebar [state]
+  (let [path (:currentPath state)]
+    [:header {:class "qs-wb-titlebar qs-wb-mobile-titlebar"}
+     [:button {:type "button" :class "qs-wb-mobile-back" :title "Back"
+               :aria-label "Back" :on {:click [:wb/back]}}
+      (icons/icon "chevron-left" {:size 18})]
+     [:div {:class "qs-wb-mobile-document"}
+      [:span {:class "qs-wb-mobile-page-title"} (or (page-label path) "Quicksilver")]
+      [:span {:class "qs-wb-mobile-crumb"}
+       (str (or (:space state) "—") (when path (str " / " path)))]]
+     [:div {:class "qs-wb-mobile-actions"}
+      (icon-button "save" "Save page" [:wb/save] (nil? path))
+      [:button {:type "button" :class "qs-wb-icon-button" :title "Page actions"
+                :aria-label "Page actions" :data-wb-page-menu true
+                :on {:click [:wb/open-page-menu]}}
+       (icons/icon "more" {:size 18})]]]))
+
+(defn- sheet-header [title close-action]
+  [:div {:class "qs-wb-sheet-header"}
+   [:h2 title]
+   [:button {:type "button" :class "qs-wb-sheet-close" :title "Close"
+             :aria-label "Close" :on {:click close-action}}
+    (icons/icon "x" {:size 16})]])
+
+(defn- sheet-action [icon title detail action & [disabled]]
+  [:button {:type "button" :class "qs-wb-sheet-action" :disabled (boolean disabled)
+            :on {:click action}}
+   [:span {:class "qs-wb-sheet-action-icon"} (icons/icon icon {:size 18})]
+   [:span {:class "qs-wb-sheet-action-copy"}
+    [:strong title]
+    (when detail [:span detail])]])
+
+(defn- sheet-layer [close-action & children]
+  (into [:div {:class "qs-wb-sheet-layer"}]
+        (concat
+         [[:div {:class "qs-wb-sheet-backdrop" :on {:click close-action}}]
+          (into [:section {:class "qs-wb-sheet" :role "dialog" :aria-modal "true"}]
+                children)])))
+
+(defn- render-space-picker [state]
+  [:div {:class "qs-wb-space-picker" :role "dialog" :aria-label "Spaces"
+         :data-wb-space-picker true}
+   [:div {:class "qs-wb-space-picker-title"} "Spaces"]
+   (for [space (:spaces state)]
+     [:button {:type "button"
+               :class (str "qs-wb-space-option" (when (= (:name space) (:space state)) " is-active"))
+               :on {:click [:wb/choose-space (:name space)]}}
+      [:span (:name space)]
+      (when (= (:name space) (:space state))
+        (icons/icon "check" {:size 15}))])
+   [:button {:type "button" :class "qs-wb-space-option is-muted" :disabled true}
+    "Manage spaces…"]])
+
+(defn- render-drawer-footer [state]
+  (let [entries [{:id "explorer" :icon "explorer" :title "Explorer"}
+                 {:id "search" :icon "search" :title "Search"}
+                 {:id "calendar" :icon "calendar" :title "Calendar"}]]
+    [:div {:class "qs-wb-drawer-footer"}
+     [:div {:class "qs-wb-pane-tabs" :role "tablist" :aria-label "Sidebar views"}
+      (for [entry entries]
+        [:button {:type "button" :role "tab"
+                  :class (str "qs-wb-pane-tab" (when (= (:activity state) (:id entry)) " is-active"))
+                  :aria-selected (str (= (:activity state) (:id entry)))
+                  :title (:title entry)
+                  :data-wb-pane-tab (:id entry)
+                  :on {:click [:wb/set-activity (:id entry)]}}
+         (icons/icon (:icon entry) {:size 18})])]
+     [:div {:class "qs-wb-space-row"}
+      [:button {:type "button" :class "qs-wb-space-trigger"
+                :data-wb-space-trigger true
+                :title "Switch space"
+                :on {:click [:wb/toggle-space-picker]}}
+       (icons/icon "library" {:size 16})
+       [:span (:space state "No space")]
+       (icons/icon "chevron-up" {:size 14})]
+      [:button {:type "button" :class "qs-wb-settings-button"
+                :data-wb-settings true :title "Settings" :aria-label "Settings"
+                :on {:click [:wb/open-settings]}}
+       (icons/icon "settings" {:size 16})]]
+     (when (:space-picker state)
+       (list
+        [:div {:class "qs-wb-space-picker-backdrop"
+               :on {:click [:wb/toggle-space-picker]}}]
+        (render-space-picker state)))]))
+
 (defn- render-titlebar [state]
   (let [titlebar (container state :titlebar)
         title-items (items state :titlebar)
@@ -193,9 +282,17 @@
       [:span {:class "qs-wb-tab"} "No page"])]
    (render-breadcrumbs state)
    (if (:currentPath state)
-     [:textarea {:class "qs-wb-textarea" :value (:text state) :spellcheck "false"
-                 :aria-label "Page editor"
-                 :on {:input [:wb/update-text :event/target.value]}}]
+     (list
+      [:textarea {:class "qs-wb-textarea" :value (:text state) :spellcheck "false"
+                  :aria-label "Page editor"
+                  :on {:input [:wb/update-text :event/target.value]
+                       :focus [:wb/set-editing true]
+                       :blur [:wb/set-editing false]}}]
+      (when (and (:mobile? state) (:editing? state))
+        [:div {:class "qs-wb-editor-bar" :role "toolbar" :aria-label "Editor actions"}
+         [:span "Editing"]
+         [:button {:type "button" :on {:click [:wb/set-editing false]}} "Done"]
+         [:button {:type "button" :class "is-primary" :on {:click [:wb/save]}} "Save"]]))
      [:div {:class "qs-wb-empty qs-wb-empty-page"} "Select a page from the explorer."])])
 
 (defn- render-rhs [state]
@@ -278,8 +375,11 @@
   (let [containers (if (= side "left")
                      (model/drawer-containers state)
                      (model/right-drawer-containers state))
-        width (get-in (model/mobile-config state) [:drawer :width] "100%")]
-    [:div {:class (str "qs-wb-drawer " side (when open? " is-open"))
+        width (get-in (model/mobile-config state) [:drawer :width] "92%")
+        mobile? (:mobile? state)]
+    [:div {:class (str "qs-wb-drawer " side
+                       (when mobile? " qs-wb-mobile-drawer")
+                       (when open? " is-open"))
            :data-wb-drawer side
            :aria-hidden (str (not open?))
            :inert (not open?)
@@ -288,10 +388,17 @@
                :aria-label "Close drawer"
                :on {:click [:wb/close-drawers]}}
       (icons/icon "x" {:size 14})]
-     (when (contains? containers "lhs") (render-activity state))
-     (when (contains? containers "ilhs")
-       [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])
-     (when (contains? containers "rhs") (render-rhs state))]))
+     (if (and mobile? (= side "left"))
+       (list
+        [:div {:class "qs-wb-drawer-body"}
+         (when (contains? containers "ilhs")
+           [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])]
+        (render-drawer-footer state))
+       (list
+        (when (contains? containers "lhs") (render-activity state))
+        (when (contains? containers "ilhs")
+          [:aside {:class "qs-wb-ilhs"} (render-ilhs state)])
+        (when (contains? containers "rhs") (render-rhs state))))]))
 
 (defn- render-mobile-body [state]
   (let [left-open? (get-in state [:layout :drawer])
@@ -307,12 +414,138 @@
      (when (or left-open? right-open?)
        [:div {:class "qs-wb-backdrop" :on {:click [:wb/close-drawers]}}])]))
 
+(defn- mobile-nav-visible? [state]
+  (and (:mobile? state)
+       (not (:editing? state))
+       (not (:palette state))
+       (not (:settings state))
+       (not (:create state))
+       (not (:more state))
+       (not (:page-menu state))
+       (not (:objects-inbox state))
+       (not (get-in state [:layout :drawer]))
+       (not (get-in state [:layout :right-drawer]))))
+
+(defn- render-objects-inbox [state]
+  (let [objects (:objects state)
+        entries (take 20 (:entries objects))
+        stats (:stats objects)]
+    (sheet-layer
+     [:wb/close-objects]
+     (sheet-header "Objects" [:wb/close-objects])
+     [:div {:class "qs-wb-objects-inbox" :data-wb-objects-inbox true}
+      [:p {:class "qs-wb-muted"}
+       (if objects
+         (str (get stats :entries 0) " entries · "
+              (get stats :pages 0) " pages · "
+              (get stats :taxa 0) " taxa · "
+              (get stats :frames 0) " frames")
+         "Objects are unavailable in this space.")]
+      (if (seq entries)
+        (into [:ul {:class "qs-wb-objects-list"}]
+              (for [entry entries]
+                [:li {:class "qs-wb-objects-entry"}
+                 [:strong (or (:title entry) "Untitled")]
+                 (when-let [text (:text entry)]
+                   [:span (:text entry)])]))
+        [:div {:class "qs-wb-empty"} "No entries yet."])])))
+
+(defn- render-settings-sheet [state]
+  (let [tab (or (:settings state) :space)]
+    (sheet-layer
+     [:wb/close-settings]
+     (sheet-header "Settings" [:wb/close-settings])
+     [:div {:class "qs-wb-settings-tabs" :role "tablist"}
+      (for [[id label] [[:space "Space"] [:app "App"]]]
+        [:button {:type "button" :role "tab"
+                  :class (str "qs-wb-settings-tab" (when (= tab id) " is-active"))
+                  :aria-selected (str (= tab id))
+                  :data-wb-settings-tab (name id)
+                  :on {:click [:wb/settings-tab (name id)]}}
+         label])]
+     (if (= tab :space)
+       [:div {:class "qs-wb-settings-section" :data-wb-settings-panel "space"}
+        [:h3 (or (:space state) "No space")]
+        [:p "Space settings are separate from App settings."]
+        [:p {:class "qs-wb-muted"} (str "Pages: " (count (:pages state)))]
+        [:button {:type "button" :class "qs-wb-sheet-action"
+                  :on {:click [:wb/open-space-picker]}}
+         [:span {:class "qs-wb-sheet-action-icon"} (icons/icon "library" {:size 18})]
+         [:span {:class "qs-wb-sheet-action-copy"}
+          [:strong "Switch space"]
+          [:span "Open the space picker"]]
+         (icons/icon "chevron-up" {:size 14})]]
+       [:div {:class "qs-wb-settings-section" :data-wb-settings-panel "app"}
+        [:h3 "App settings"]
+        [:p "Navigation, theme and installation are app-level."]
+        [:button {:type "button" :class "qs-wb-sheet-action"
+                  :on {:click [:wb/toggle-theme]}}
+         [:span {:class "qs-wb-sheet-action-icon"} (icons/icon "theme" {:size 18})]
+         [:span {:class "qs-wb-sheet-action-copy"}
+          [:strong "Toggle theme"]
+          [:span (str "Current: " (name (get-in state [:theme :theme/mode] :dark)))]]]
+        [:p {:class "qs-wb-muted"} "Install: add this page to your home screen from the browser menu."]]))))
+
+(defn- render-create-sheet [_state]
+  (sheet-layer
+   [:wb/close-create]
+   (sheet-header "Create" [:wb/close-create])
+   [:div {:class "qs-wb-sheet-actions"}
+    (sheet-action "file-plus" "New page" "Create a Markdown page" [:wb/create-page])
+    (sheet-action "plus" "Capture" "Append a time entry to this space" [:wb/capture])]))
+
+(defn- render-more-sheet [state]
+  (sheet-layer
+   [:wb/close-more]
+   (sheet-header "More" [:wb/close-more])
+   [:div {:class "qs-wb-sheet-actions"}
+    (sheet-action "objects" "Objects inbox" "Open the space's object index" [:wb/open-objects])
+    (sheet-action "calendar" "Calendar" "Open the calendar pane" [:wb/open-calendar])
+    (sheet-action "panel-right" "Page info" "Open the inspector for this page"
+                  [:wb/open-page-info] (nil? (:currentPath state)))]))
+
+(defn- render-page-menu [state]
+  (let [path (:currentPath state)]
+    (sheet-layer
+     [:wb/close-page-menu]
+     (sheet-header "Page actions" [:wb/close-page-menu])
+     [:div {:class "qs-wb-sheet-actions"}
+      (sheet-action "file-text" "Rename" "Rename the current page" [:wb/rename-page] (nil? path))
+      (sheet-action "folder" "Move" "Move the current page" [:wb/move-page] (nil? path))
+      (sheet-action "file" "Copy link" "Copy the canonical page URL" [:wb/copy-page-link] (nil? path))
+      (sheet-action "panel-right" "Page info" "Open the inspector" [:wb/open-page-info] (nil? path))
+      (sheet-action "x" "Delete" "Move the current page to trash" [:wb/delete-page] (nil? path))])))
+
+(defn- render-floating-nav [state]
+  (let [drawer? (get-in state [:layout :drawer])]
+    [:nav {:class "qs-wb-float-nav" :aria-label "Primary navigation"}
+     [:button {:type "button" :class (str "qs-wb-float-item" (when drawer? " is-active"))
+               :data-wb-nav "navigator" :title "Navigator" :aria-label "Navigator"
+               :on {:click [:wb/toggle-drawer :left]}}
+      (icons/icon "navigator" {:size 19})]
+     [:button {:type "button" :class (str "qs-wb-float-item" (when (:palette state) " is-active"))
+               :data-wb-nav "search" :title "Search and commands" :aria-label "Search and commands"
+               :on {:click [:wb/palette-open]}}
+      (icons/icon "search" {:size 19})]
+     [:button {:type "button" :class "qs-wb-float-item is-primary"
+               :data-wb-nav "create" :title "Create" :aria-label "Create"
+               :on {:click [:wb/open-create]}}
+      (icons/icon "plus" {:size 22})]
+     [:button {:type "button" :class "qs-wb-float-item"
+               :data-wb-nav "objects" :title "Objects" :aria-label "Objects"
+               :on {:click [:wb/open-objects]}}
+      (icons/icon "objects" {:size 19})]
+     [:button {:type "button" :class (str "qs-wb-float-item" (when (:more state) " is-active"))
+               :data-wb-nav "more" :title "More" :aria-label "More"
+               :on {:click [:wb/open-more]}}
+      (icons/icon "more" {:size 19})]]))
+
 (defn render-app [state]
   (let [mobile? (:mobile? state)]
     [:div {:class (str "qs-wb" (when mobile? " is-mobile"))
            :style (model/layout-style (:layout state))
            :data-qs-workbench true}
-     (render-titlebar state)
+     (if mobile? (render-mobile-titlebar state) (render-titlebar state))
      (if mobile?
        (render-mobile-body state)
        [:div {:class "qs-wb-body"}
@@ -329,8 +562,14 @@
        [:div {:class "qs-wb-resizer is-horizontal" :data-wb-resizer "bhs"
               :on {:pointerdown [:wb/resize-start "bhs"]}}])
      (when (and (not mobile?) (get-in state [:layout :panel?])) (render-panel state))
-     (render-statusbar state)
+     (when-not mobile? (render-statusbar state))
+     (when (mobile-nav-visible? state) (render-floating-nav state))
      (when (:palette state) (render-palette state))
+     (when (and mobile? (:objects-inbox state)) (render-objects-inbox state))
+     (when (and mobile? (:settings state)) (render-settings-sheet state))
+     (when (and mobile? (:create state)) (render-create-sheet state))
+     (when (and mobile? (:more state)) (render-more-sheet state))
+     (when (and mobile? (:page-menu state)) (render-page-menu state))
      (when (:loading state) [:div {:class "qs-wb-loading" :aria-label "Loading"}])
      (when-let [error (:error state)]
        [:div {:class "qs-wb-error"} [:span error]
