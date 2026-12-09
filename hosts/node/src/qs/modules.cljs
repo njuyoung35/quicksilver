@@ -10,18 +10,9 @@
   Broken definitions are reported as diagnostics instead of failing the server."
   (:require [clojure.string :as str]
             [qs.fs :as fs]
+            [qs.plugin-paths :as plugin-paths]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
-
-(defn- subdirectories [dir]
-  (if (node-fs/existsSync dir)
-    (->> (.readdirSync node-fs dir #js {:withFileTypes true})
-         (filter (fn [entry] (.isDirectory entry)))
-         (map (fn [entry] (.-name entry)))
-         (filter (fn [name] (not (str/starts-with? name "_"))))
-         (filter (fn [name] (not (str/starts-with? name "."))))
-         sort)
-    []))
 
 (defn- read-edn-safe [file]
   (try
@@ -158,7 +149,7 @@
   "Loads every plugin directory under `plugins-dir`."
   [plugins-dir]
   (if (and plugins-dir (node-fs/existsSync plugins-dir))
-    (mapv (fn [dir-name] (load-plugin plugins-dir dir-name)) (subdirectories plugins-dir))
+    (mapv (fn [dir-name] (load-plugin plugins-dir dir-name)) (plugin-paths/directories plugins-dir))
     []))
 
 (defn- valid-definitions [plugins key]

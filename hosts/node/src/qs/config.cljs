@@ -16,8 +16,8 @@
                (number? value) value
                (string? value) (js/parseInt value 10)
                :else nil)]
-    (when-not (and (integer? port) (<= 1 port 65535))
-      (throw (js/Error. (str "quicksilver: port must be an integer from 1 to 65535 / 포트는 1~65535 사이의 정수여야 합니다: "
+    (when-not (and (integer? port) (<= 0 port 65535))
+      (throw (js/Error. (str "quicksilver: port must be an integer from 0 to 65535 (0 selects an ephemeral port): "
                              (pr-str value)))))
     port))
 
@@ -37,4 +37,5 @@
      :plugins-dir (:pluginsDir explicit)
      :registry-file (:registryFile explicit)
      :spaces-file (:spacesFile explicit)
+     :ui-mode (:uiMode explicit)
      :client-dir (:clientDir explicit)}))

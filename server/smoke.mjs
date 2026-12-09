@@ -17,7 +17,7 @@ const spacesFile = join(root, 'spaces.edn')
 await mkdir(join(root, 'spaces/docs'), { recursive: true })
 await mkdir(join(root, 'spaces/monospace'), { recursive: true })
 await writeFile(join(root, 'spaces/docs/index.md'), '# Synthetic Docs\n')
-await writeFile(join(root, 'spaces/docs/adr.md'), '# Synthetic ADR\n')
+await writeFile(join(root, 'spaces/docs/adr.md'), '# Synthetic ADR\n\n**Rendered by the browser host**\n')
 await writeFile(spacesFile, `{:version 1 :default "monospace"
  :spaces [{:name "docs" :path "spaces/docs" :kind "docs"}
           {:name "monospace" :path "spaces/monospace"}]}`)
@@ -220,6 +220,8 @@ try {
   check('v1 page read', pageApi.response.status === 200 && pageApi.text.includes('qs/doc: pim'))
   const cleanUrl = await fetch(`${base}/notes`)
   check('clean space URL', cleanUrl.status === 200 && (await cleanUrl.text()).includes('<qs-workbench'))
+  const rendered = await fetch(`${base}/spaces/docs/adr.md`)
+  check('browser host renders Markdown', rendered.status === 200 && (await rendered.text()).includes('<strong>Rendered by the browser host</strong>'))
   const missingSpaceApi = await api('GET', '/v1/spaces/not-a-space')
   check('v1 unknown space', missingSpaceApi.response.status === 404 && missingSpaceApi.text.includes(':not-found'))
   const previewApi = await api('POST', '/v1/spaces/notes/previews',

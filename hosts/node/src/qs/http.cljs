@@ -52,6 +52,18 @@
 (defn- segments [p]
   (->> (str/split p #"/") (remove str/blank?) vec))
 
+(defn decode-file-path
+  "Decodes a wildcard file path component-by-component, not as a new URL."
+  [raw]
+  (try
+    (let [parts (mapv #(js/decodeURIComponent %) (segments raw))]
+      (when (and (seq parts)
+                 (every? #(and (not (contains? #{"." ".."} %))
+                               (not (re-find #"[/\\\x00]" %)))
+                         parts))
+        (str/join "/" parts)))
+    (catch :default _ nil)))
+
 (defn- match-segments [pattern path]
   (letfn [(walk [patterns parts params]
             (cond

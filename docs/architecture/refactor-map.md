@@ -11,7 +11,7 @@ date: 2026-12-09
 | --- | --- | --- |
 | **R0** 기준선 | 통과 | synthetic 루트 서버 smoke 74/74, legacy smoke, CLI 2/2, UI unit 19/171·browser 18/18. pack의 기존 누락을 기록. |
 | **A1** Journal | 이행 중 | 기존 v1 Capture에 한 번만 쓰고, CLI에서 원문·ref/instant·zone 날짜 조회, 재시작 후 조회/export 확인. |
-| **B1** Headless | 이행 중 | `apps/server`가 `hosts/node`와 PIM을 조립. UI 소스·artifact 없이 별도 부팅, UI 호스트에서 기존 계약 유지. |
+| **B1** Headless | 통과 | [앱 부트](../../apps/server/boot.mjs)에서 [headless 조합](../../apps/server/src/qs/main.cljs) 및 [브라우저 라우트](../../plugins/qs-workbench/src/qs/workbench/host.cljs)를 선택한다. [headless 계약 테스트](../../test/contract/headless.test.mjs)는 UI/런타임 소스 및 artifact 없는 staging에서 v1과 restart/retry를 검증한다. [페이지 계약](../../test/contract/page-operation.test.mjs)은 리스너 없이 실행된다. |
 | **B2** 정의·자원 | 예정 | `apps/workbench`·`apps/lab` 분리, 제품/실험 EDN 소유권 및 compile 경계, legacy manifest의 순수 normalize와 진단. |
 | **A2** Task + Inspector | 예정 | 파생 Task와 원본 ref/revision, 성공 receipt·실패·중복·stale, 키보드 접근 기록. |
 | **B3** 실행·수명 | 예정 | `core`의 최소 참조/호출 계약과 `runtime`의 인스턴스, registry 수명·trace. optional 엔진은 실제 호스트에서 비교. |

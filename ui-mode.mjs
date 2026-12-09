@@ -9,21 +9,13 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { DEFAULT_MODE, normalizeMode } from './apps/server/profiles.mjs'
 
+export { DEFAULT_MODE, MODES, normalizeMode } from './apps/server/profiles.mjs'
 export const REPO_DIR = fileURLToPath(new URL('.', import.meta.url))
 export const MODE_FILE = join(REPO_DIR, '.qs-ui-mode')
-export const MODES = Object.freeze(['legacy', 'declarative'])
-export const DEFAULT_MODE = 'legacy'
 export const LEGACY_DIR = join(REPO_DIR, 'client/dist')
 export const RUNTIME_DIR = join(REPO_DIR, 'ui-runtime/public')
-
-export function normalizeMode(value, source = 'mode') {
-  const mode = typeof value === 'string' ? value.trim() : ''
-  if (!MODES.includes(mode)) {
-    throw new Error(`${source}: expected one of ${MODES.join(', ')}; got ${JSON.stringify(value)}`)
-  }
-  return mode
-}
 
 /** Reads an explicit/env mode first, then the local mode file, then legacy. */
 export function readMode(explicit = process.env.QS_UI_MODE) {
@@ -45,7 +37,9 @@ export function writeMode(value) {
 }
 
 export function clientDirFor(mode) {
-  return normalizeMode(mode) === 'declarative' ? RUNTIME_DIR : LEGACY_DIR
+  const profile = normalizeMode(mode)
+  if (profile === 'headless') return undefined
+  return profile === 'declarative' ? RUNTIME_DIR : LEGACY_DIR
 }
 
 export function legacyReady() {
@@ -61,7 +55,9 @@ export function runtimeReady() {
 }
 
 export function isReady(mode) {
-  return normalizeMode(mode) === 'declarative' ? runtimeReady() : legacyReady()
+  const profile = normalizeMode(mode)
+  if (profile === 'headless') return true
+  return profile === 'declarative' ? runtimeReady() : legacyReady()
 }
 
 /**
@@ -105,6 +101,7 @@ function buildEnv(profile) {
 /** Builds only the selected profile. It does not start a server. */
 export function build(mode) {
   const profile = normalizeMode(mode)
+  if (profile === 'headless') return
   const legacy = profile === 'legacy'
   const env = buildEnv(profile)
   const result = legacy
@@ -123,7 +120,7 @@ export function build(mode) {
 
 function usage() {
   console.error(`usage:
-  node ui-mode.mjs show             print legacy|declarative
+  node ui-mode.mjs show             print legacy|declarative|headless
   node ui-mode.mjs status           show mode, readiness and client directory
   node ui-mode.mjs set <mode>       write ${MODE_FILE}
   node ui-mode.mjs build            build the selected profile
@@ -141,7 +138,7 @@ function main(argv) {
         const mode = readMode()
         console.log(`mode: ${mode}`)
         console.log(`ready: ${isReady(mode)}`)
-        console.log(`client: ${clientDirFor(mode)}`)
+        console.log(`client: ${clientDirFor(mode) ?? '(none)'}`)
         return
       }
       case 'set': {
@@ -152,13 +149,17 @@ function main(argv) {
       }
       case 'build': {
         const mode = readMode()
+        if (mode === 'headless') {
+          console.log('headless mode has no browser assets to build')
+          return
+        }
         console.log(`building UI hosting mode: ${mode}`)
         build(mode)
         console.log(`built UI hosting mode: ${mode}`)
         return
       }
       case 'dir':
-        console.log(clientDirFor(readMode()))
+        console.log(clientDirFor(readMode()) ?? '')
         return
       default:
         usage()

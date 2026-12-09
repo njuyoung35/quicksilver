@@ -9,8 +9,8 @@
       (str/replace ">" "&gt;")
       (str/replace "\"" "&quot;")))
 
-(defn- markdown->html [source]
-  (if-let [render (.-__QS_RENDER__ js/globalThis)]
+(defn- markdown->html [render source]
+  (if render
     (render source)
     (str "<pre>" (esc source) "</pre>")))
 
@@ -76,7 +76,7 @@
                        pages))
         "</ul>")))
 
-(defn doc-page [space-name page]
+(defn doc-page [space-name page render]
   (let [frontmatter (:frontmatter page)
         title (or (:title frontmatter) (:path page))
         author (:author frontmatter)]
@@ -89,5 +89,5 @@
                  (when (:updated frontmatter)
                    (str " · updated " (esc (:updated frontmatter))))
                  "</p>"))
-          "<article>" (markdown->html (:body page)) "</article>"
+          "<article>" (markdown->html render (:body page)) "</article>"
           "<footer>page <code>" (esc (:path page)) "</code> · space <code>" (esc space-name) "</code></footer>"))))

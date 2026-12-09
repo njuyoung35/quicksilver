@@ -1,13 +1,9 @@
-(ns qs.main
-  "Server composition: configuration, root initialization, routes, listener."
-  (:require [qs.config :as config]
-            [qs.discovery :as discovery]
-            [qs.api :as api]
-            [qs.commands :as commands]
+(ns qs.workbench.host
+  "Optional browser routes and legacy JSON effects for the workbench."
+  (:require [qs.commands :as commands]
             [qs.commands.builtin]
             [qs.commands.file]
             [qs.commands.ui]
-            [qs.fs :as fs]
             [qs.http :as http]
             [qs.pages :as pages]
             [qs.spaces :as spaces]
@@ -15,21 +11,6 @@
             [qs.workbench :as workbench]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
-
-(defn- ensure-file! [file content]
-  (when-not (node-fs/existsSync file)
-    (fs/write-json! file content)))
-
-(defn- ensure-root!
-  "Creates the server-owned root layout; existing files are never rewritten."
-  [cfg]
-  (fs/ensure-dir! (:root cfg))
-  (fs/ensure-dir! (path/join (:root cfg) "spaces"))
-  (fs/ensure-dir! (path/join (:root cfg) "search" "indexes"))
-  (ensure-file! (path/join (:root cfg) "server.json") {:version 1 :createdAt (js/Date.)})
-  (ensure-file! (path/join (:root cfg) "users.json") {:version 1 :users []})
-  (ensure-file! (path/join (:root cfg) "update-check.json") {:version 1})
-  (spaces/ensure! cfg))
 
 (defn- client-index
   "The workbench shell; falls back to a build hint when client/dist is absent."
@@ -67,18 +48,13 @@
                  "cache-control" "public, max-age=3600"}
        :body (node-fs/readFileSync file)})))
 
-(defn- routes [cfg]
-  (into (api/routes cfg)
-        [["GET" "/release/qs-cli.tgz"
-          (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
-         ["GET" "/release/qs-cli-0.1.0.tgz"
-          (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
-         ["GET" "/api/health"
-    (fn [_req _params]
-      (http/json {:ok true
-                  :name "quicksilver"
-                  :version "0.4.0"
-                  :root (:root cfg)}))]
+(defn routes
+  "Browser transport and assets. Only composed into a UI profile."
+  [cfg render-markdown]
+  [["GET" "/release/qs-cli.tgz"
+    (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
+   ["GET" "/release/qs-cli-0.1.0.tgz"
+    (fn [_req _params] (or (cli-tarball cfg) (http/not-found)))]
 
    ["GET" "/api/spaces"
     (fn [_req _params]
@@ -100,7 +76,7 @@
    ["GET" "/api/spaces/:name/page"
     (fn [req {:keys [name]}]
       (let [rel (http/query req "path")]
-        (if-let [page (and rel (spaces/read-page cfg name rel))]
+        (if-let [page (spaces/read-page-ref cfg {:space name :path rel})]
           (http/json page)
           (http/json-error 404 "page not found"))))]
 
@@ -230,8 +206,8 @@
 
    ["GET" "/spaces/:name/*path"
     (fn [_req {:keys [name path]}]
-      (if-let [page (spaces/read-page cfg name path)]
-        (http/html (pages/doc-page name page))
+      (if-let [page (spaces/read-page-ref cfg {:space name :path (http/decode-file-path path)})]
+        (http/html (pages/doc-page name page render-markdown))
         (http/not-found)))]
 
    ;; Clean workbench URL: /{space}/{path}. /s/{space}/... remains canonical
@@ -246,20 +222,4 @@
     (fn [_req {:keys [space]}]
       (if (spaces/find-space cfg space)
         (client-index cfg)
-        (http/not-found)))]]))
-
-(defn start
-  "Initializes the root, binds the listener, and resolves with a JS handle."
-  [raw-config]
-  (let [cfg (config/normalize raw-config)
-        _ (ensure-root! cfg)
-        server (http/create-server (routes cfg))]
-    (js/Promise.
-     (fn [resolve reject]
-       (.once server "error" reject)
-       (.listen server (:port cfg) (:host cfg)
-                (fn []
-                  (resolve #js {:host (:host cfg)
-                                :port (.-port (.address server))
-                                :root (:root cfg)
-                                :stop (fn [] (http/stop! server))})))))))
+        (http/not-found)))]])

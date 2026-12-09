@@ -213,11 +213,23 @@
     (string? value) [value]
     :else []))
 
-(defn- missing-blobs [root body]
-  (->> (walk-strings body)
-       (filter #(str/starts-with? % "sha256:"))
-       (filter (fn [sha] (not (node-fs/existsSync (blob-file root sha)))))
-       set))
+(defn- without-body-text [fields]
+  (if (map? fields) (dissoc fields :body :pim/body) fields))
+
+(defn- missing-blobs [root request]
+  ;; Vocabulary digests and raw body text are data, not material references.
+  (let [references (-> (dissoc request :vocabulary)
+                       (update :ops (fn [ops]
+                                      (mapv (fn [op]
+                                              (case (:op op)
+                                                :record/create (update-in op [:record :fields] without-body-text)
+                                                :record/patch (update op :set-fields without-body-text)
+                                                op))
+                                            ops))))]
+    (->> (walk-strings references)
+         (filter #(re-matches #"sha256:[0-9a-f]{64}" %))
+         (remove #(node-fs/existsSync (blob-file root %)))
+         set)))
 
 (defn- item-status [op]
   (case (:op op)

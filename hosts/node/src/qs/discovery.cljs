@@ -2,19 +2,10 @@
   "Plugin discovery: feature packages under `plugins/` plus the static
   registry index. A plugin directory carries `package.json` (required by DSH
   and by packaging) and `plugin.edn` (the quicksilver manifest)."
-  (:require [clojure.string :as str]
-            [qs.fs :as fs]
+  (:require [qs.fs :as fs]
+            [qs.plugin-paths :as plugin-paths]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
-
-(defn- subdirectories [dir]
-  (if (node-fs/existsSync dir)
-    (->> (.readdirSync node-fs dir #js {:withFileTypes true})
-         (filter (fn [entry] (.isDirectory entry)))
-         (map (fn [entry] (.-name entry)))
-         (filter (fn [name] (not (str/starts-with? name "_"))))
-         (sort))
-    []))
 
 (defn- safe-read [read file]
   (try
@@ -43,7 +34,7 @@
   [cfg]
   (let [plugins-dir (:plugins-dir cfg)]
     (mapv (fn [dir-name] (plugin-entry plugins-dir dir-name))
-          (subdirectories plugins-dir))))
+          (plugin-paths/directories plugins-dir))))
 
 (defn registry
   "Reads the static registry index."

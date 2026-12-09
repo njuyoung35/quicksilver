@@ -23,6 +23,7 @@ jobs:
       - run: node client/build.mjs
       - run: node client/smoke.mjs
       - run: node server/smoke.mjs
+      - run: npm run test:contracts
       - name: Package tests
         working-directory: packages/qs
         run: |

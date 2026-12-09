@@ -4,6 +4,7 @@
   it is absolute (a space hosted in place, such as this repository's docs/)."
   (:require [clojure.string :as str]
             [qs.fs :as fs]
+            [qs.pim.page :as page]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
 
@@ -205,20 +206,6 @@
       (when (str/starts-with? target prefix)
         target))))
 
-(defn parse-frontmatter
-  "Splits an optional leading YAML-ish `---` block into simple key/value pairs."
-  [text]
-  (if-let [matched (re-matches #"(?s)^---\r?\n(.*?)\r?\n---\r?\n?(.*)$" text)]
-    (let [head (nth matched 1)
-          body (nth matched 2)
-          fields (into {}
-                       (keep (fn [line]
-                               (when-let [kv (re-matches #"^\s*([A-Za-z0-9_-]+)\s*:\s*(.*)$" line)]
-                                 [(keyword (nth kv 1)) (nth kv 2)]))
-                             (str/split-lines head)))]
-      {:frontmatter fields :frontmatter-text (nth matched 1) :body body})
-    {:frontmatter {} :body text}))
-
 (defn write-page!
   "Atomically writes a Markdown page; false when the target is invalid."
   [cfg name rel text]
@@ -267,7 +254,10 @@
     (when-let [file (safe-page-path root rel)]
       (when (and (node-fs/existsSync file) (.isFile (node-fs/statSync file)))
         (let [text (node-fs/readFileSync file "utf8")]
-          (merge {:path rel} (parse-frontmatter text)))))))
+          (merge {:path rel} (page/parse-frontmatter text)))))))
+
+(defn read-page-ref [cfg reference]
+  (page/read-one (partial read-page cfg) reference))
 
 ;; --- Explorer file operations -------------------------------------------------
 

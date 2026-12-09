@@ -7,7 +7,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { isIP } from 'node:net'
-import { start, stop } from './boot.mjs'
+import { start } from './boot.mjs'
 import { clientDirFor, isReady, normalizeMode, readMode } from './ui-mode.mjs'
 
 /** The bundle directory, used to locate plugins/ and registry/. */
@@ -43,8 +43,8 @@ function readConfig(config) {
     throw new Error('quicksilver: ui 설정은 객체여야 합니다 / ui config must be an object')
   }
   const uiMode = normalizeMode(ui.mode ?? readMode(), 'ui.mode')
-  const clientDir = ui.clientDir ?? clientDirFor(uiMode)
-  if (typeof clientDir !== 'string' || clientDir.length === 0) {
+  const clientDir = uiMode === 'headless' ? undefined : (ui.clientDir ?? clientDirFor(uiMode))
+  if (uiMode !== 'headless' && (typeof clientDir !== 'string' || clientDir.length === 0)) {
     throw new Error('quicksilver: ui.clientDir는 비어 있지 않은 문자열이어야 합니다 / ui.clientDir must be a non-empty string')
   }
   // The legacy server keeps its build-hint fallback for a missing client/dist.
@@ -87,5 +87,5 @@ export async function apply(ctx, config) {
     throw error
   }
   logger.info(`spaces server on http://${shownHost(settings.host)}:${handle.port}/ (ui ${settings.uiMode}, root ${settings.root})`)
-  ctx.effect(() => () => stop(), 'quicksilver spaces server')
+  ctx.effect(() => () => handle.stop(), 'quicksilver spaces server')
 }

@@ -52,7 +52,7 @@
   (let [cfg (:cfg ctx)
         space (arg-or-client ctx args :space)
         path (arg-or-client ctx args :path)]
-    (if-let [page (and space path (spaces/read-page cfg space path))]
+    (if-let [page (spaces/read-page-ref cfg {:space space :path path})]
       (do
         (check! ctx)
         {:effects (into [{:effect "store/patch"

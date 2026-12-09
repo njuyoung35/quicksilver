@@ -136,7 +136,7 @@
    ["GET" "/v1/spaces/:space/pages/*path"
     (fn [req {:keys [space path]}]
       (read-space cfg req space
-                  #(if-let [page (spaces/read-page cfg space path)]
+                  #(if-let [page (spaces/read-page-ref cfg {:space space :path (http/decode-file-path path)})]
                      (http/edn (assoc page :space space))
                      (http/edn-error 404 :not-found (str "page not found: " path) nil))))]
 
