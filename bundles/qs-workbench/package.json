@@ -7,8 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node tool/stage-assets.mjs workbench lab && shadow-cljs release browser lab",
-    "build:workbench": "node tool/stage-assets.mjs workbench && shadow-cljs release browser",
+    "build": "node tool/stage-assets.mjs workbench lab && shadow-cljs release browser lab && node tool/build-pwa.mjs",
+    "build:workbench": "node tool/stage-assets.mjs workbench && shadow-cljs release browser && node tool/build-pwa.mjs",
     "build:lab": "node tool/stage-assets.mjs lab && shadow-cljs release lab",
     "watch": "shadow-cljs watch browser lab",
     "dev": "npm run watch",

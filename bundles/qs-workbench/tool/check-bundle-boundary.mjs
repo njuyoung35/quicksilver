@@ -21,7 +21,10 @@ async function* assets(root, prefix = '') {
   }
 }
 
-const required = new Set(['index.html', 'ui-base.css', 'workbench.css', 'js/main.js']);
+const required = new Set([
+  'index.html', 'ui-base.css', 'workbench.css', 'js/main.js',
+  'manifest.webmanifest', 'sw.js', 'pwa/icon-192.png', 'pwa/icon-512.png', 'pwa/icon.svg',
+]);
 for await (const path of assets(workbenchDir)) {
   assert(!path.startsWith('lab/') && path !== 'lab.css', `Lab asset in product: ${path}`);
   const content = await readFile(join(workbenchDir, path));
@@ -33,6 +36,16 @@ for await (const path of assets(workbenchDir)) {
 assert.equal(required.size, 0, `Missing product assets: ${[...required].join(', ')}`);
 assert.match(await readFile(join(workbenchDir, 'js/main.js'), 'utf8'), /\/api\/spaces/,
   'Product JS does not contain the workbench API client');
+
+const manifest = JSON.parse(await readFile(join(workbenchDir, 'manifest.webmanifest'), 'utf8'));
+assert.equal(manifest.start_url, '/');
+assert.equal(manifest.scope, '/');
+assert.equal(manifest.display, 'standalone');
+assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'));
+assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose.includes('maskable')));
+const worker = await readFile(join(workbenchDir, 'sw.js'), 'utf8');
+assert.match(worker, /CACHE = 'qs-workbench-[a-f0-9]{12}'/);
+assert.ok(worker.includes("'/api/'") && worker.includes("'/v1/'"));
 
 if (mode !== '--workbench-only') {
   const lab = await readFile(join(labDir, 'lab/js/main.js'));

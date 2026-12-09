@@ -116,6 +116,30 @@ test('loads only the product workbench artifact', async ({ workbench }) => {
     getComputedStyle(root).getPropertyValue('--qs-color-bg').trim())).toBe('#151c29');
 });
 
+test('serves installable PWA metadata and registers the service worker', async ({ workbench }) => {
+  const { page, server: runtimeServer } = workbench;
+  const manifestResponse = await page.request.get(`${runtimeServer.url}/manifest.webmanifest`);
+  expect(manifestResponse.status()).toBe(200);
+  const manifest = await manifestResponse.json();
+  expect(manifest.start_url).toBe('/');
+  expect(manifest.scope).toBe('/');
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.icons.some((icon) => icon.sizes === '192x192')).toBe(true);
+  expect(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose.includes('maskable'))).toBe(true);
+  expect((await page.request.get(`${runtimeServer.url}/sw.js`)).status()).toBe(200);
+  expect(await page.locator('link[rel="manifest"]').getAttribute('href')).toBe('/manifest.webmanifest');
+  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#0f1117');
+  const registration = await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return null;
+    const ready = await navigator.serviceWorker.ready;
+    return { scope: ready.scope, active: Boolean(ready.active), script: ready.active?.scriptURL ?? null };
+  });
+  expect(registration).not.toBeNull();
+  expect(registration.scope).toBe(`${runtimeServer.url}/`);
+  expect(registration.active).toBe(true);
+  expect(registration.script).toBe(`${runtimeServer.url}/sw.js`);
+});
+
 test('derives and completes a managed task from a journal capture', async ({ page, runtimeServer }) => {
   await seedJournalCapture(runtimeServer);
   await page.addInitScript(() => localStorage.setItem('qs-runtime-layout', JSON.stringify({ 'right?': true })));

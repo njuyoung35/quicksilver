@@ -9,6 +9,7 @@ dev/host.pid
 # generated UI artifacts; authored shells/styles remain tracked
 bundles/qs-workbench/public/js/
 bundles/qs-workbench/public/ui-base.css
+bundles/qs-workbench/public/sw.js
 bundles/qs-lab/public/lab/js/
 bundles/qs-lab/public/lab/ui-base.css
 

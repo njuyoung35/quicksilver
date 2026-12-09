@@ -53,6 +53,7 @@ npm run preview:lab       # 127.0.0.1:8766
 - [Architecture index](docs/architecture/README.md)
 - [Approved UX](docs/approved/ux.md) (human-owned)
 - [API v1](docs/architecture/api-v1.md)
+- [PWA hosting](docs/architecture/pwa.md)
 - [Development](docs/architecture/dev.md)
 
 ## Contracts

@@ -227,7 +227,27 @@ try {
   const pageApi = await api('GET', '/v1/spaces/notes/pages/Library/PIM.md')
   check('v1 page read', pageApi.response.status === 200 && pageApi.text.includes('qs/doc: pim'))
   const cleanUrl = await fetch(`${base}/notes`)
-  check('clean space URL', cleanUrl.status === 200 && (await cleanUrl.text()).includes('data-qs-runtime'))
+  const cleanHtml = await cleanUrl.text()
+  check('clean space URL', cleanUrl.status === 200 && cleanHtml.includes('data-qs-runtime'))
+  const manifestResponse = await fetch(`${base}/manifest.webmanifest`)
+  const manifest = await manifestResponse.json()
+  check('PWA manifest', manifestResponse.status === 200 &&
+    manifestResponse.headers.get('content-type')?.startsWith('application/manifest+json') &&
+    manifest.start_url === '/' && manifest.scope === '/' && manifest.display === 'standalone' &&
+    manifest.icons?.some((icon) => icon.sizes === '192x192') &&
+    manifest.icons?.some((icon) => icon.sizes === '512x512' && icon.purpose.includes('maskable')))
+  const workerResponse = await fetch(`${base}/sw.js`)
+  const worker = await workerResponse.text()
+  check('PWA service worker', workerResponse.status === 200 &&
+    workerResponse.headers.get('service-worker-allowed') === '/' &&
+    worker.includes("'/js/main.js'") && worker.includes('qs-workbench-'))
+  const icons = await Promise.all(['icon-192.png', 'icon-512.png', 'icon.svg'].map(async (name) => {
+    const response = await fetch(`${base}/assets/pwa/${name}`)
+    return response.status === 200 && response.headers.get('content-type')?.startsWith('image/')
+  }))
+  check('PWA icons', icons.every(Boolean))
+  check('PWA shell links', cleanHtml.includes('rel="manifest"') &&
+    cleanHtml.includes('/manifest.webmanifest') && cleanHtml.includes('theme-color'))
   const rendered = await fetch(`${base}/spaces/docs/adr.md`)
   check('browser host renders Markdown', rendered.status === 200 && (await rendered.text()).includes('<strong>Rendered by the browser host</strong>'))
   const missingSpaceApi = await api('GET', '/v1/spaces/not-a-space')

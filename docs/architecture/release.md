@@ -14,7 +14,7 @@ npm ci
 cd bundles/qs-workbench && npm ci && npm run build:workbench
 ```
 
-`bundles/qs-workbench/public` contains authored `index.html`/`workbench.css` and generated `js/`/`ui-base.css`. Generated files are ignored in git but included when packaging from a built tree. The lab is not included in the product package.
+`bundles/qs-workbench/public` contains authored `index.html`/`workbench.css`/`manifest.webmanifest`/`pwa` icons and generated `js/`/`ui-base.css`/`sw.js`. Generated files are ignored in git but included when packaging from a built tree. The lab is not included in the product package.
 
 ## Verify
 

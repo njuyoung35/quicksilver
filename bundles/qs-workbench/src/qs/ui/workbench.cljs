@@ -447,6 +447,16 @@
    (fn [_ctx error]
      (log! app (str "action failed: " (or (:message error) error))))))
 
+(defn- register-pwa! []
+  (when (and (exists? js/navigator)
+             (exists? js/navigator.serviceWorker)
+             (true? js/isSecureContext))
+    (-> (.register js/navigator.serviceWorker "/sw.js"
+                   #js {:scope "/" :updateViaCache "none"})
+        (.catch (fn [error]
+                  (js/console.warn "qs: service worker registration failed"
+                                   (or (.-message error) error)))))))
+
 (defn ^:dev/after-load init! []
   (when-let [previous @current] (destroy! previous))
   (let [root (.getElementById js/document "qs-root")
@@ -477,6 +487,7 @@
     (apply-theme! app)
     (render! app)
     (bootstrap! app)
+    (register-pwa!)
     (let [keydown (fn [event] (on-keydown app event))
           popstate (fn [_] (on-popstate app))
           pointerdown (fn [event] (start-swipe! app event))

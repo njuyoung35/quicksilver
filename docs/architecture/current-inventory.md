@@ -44,12 +44,12 @@ DSH index.js / bundles/qs-server/dev.mjs
 | Command | Result |
 | --- | --- |
 | `npm run test:contracts` | 8/8 pass |
-| `node test/integration/server-smoke.mjs` | 76 checks pass |
+| `node test/integration/server-smoke.mjs` | 80 checks pass (including PWA manifest/sw/icons) |
 | `npm --prefix bundles/qs-workbench test` | 19 tests / 171 assertions |
-| `npm --prefix bundles/qs-workbench run test:browser:built` | 20 browser tests pass; product artifact has no lab markers |
+| `npm --prefix bundles/qs-workbench run test:browser:built` | 21 browser tests pass; PWA service worker registers; product artifact has no lab markers |
 | `npm --prefix packages/qs test` | 11/11 unit tests |
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
-| clean package boot | pass: 159-file tarball; server UI 404, workbench index/JS/API 200 |
+| clean package boot | pass: 164-file tarball; server UI 404; workbench index/JS/API and manifest/sw/icons 200 |
 
 The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 
