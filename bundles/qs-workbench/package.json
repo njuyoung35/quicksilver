@@ -29,5 +29,13 @@
     "@playwright/test": "1.65.2",
     "edn-data": "1.2.3",
     "shadow-cljs": "3.5.15"
-  }
+  },
+  "files": [
+    "bundle.edn",
+    "public",
+    "src",
+    "test",
+    "tool",
+    "package.json"
+  ]
 }

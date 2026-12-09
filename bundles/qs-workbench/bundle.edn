@@ -1,0 +1,9 @@
+{:qs/bundle 1
+ :id "workbench"
+ :kind :ui
+ :profile "workbench"
+ :runtime "qs-runtime-nexus"
+ :entry "public/index.html"
+ :plugins ["workbench-shell" "workbench-explorer" "workbench-editor"
+           "workbench-dock" "workbench-palette" "qs-mobile" "qs-objects"]
+ :test "test:browser:built"}

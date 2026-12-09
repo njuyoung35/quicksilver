@@ -2,5 +2,11 @@
   "name": "@qs/lab-bundle",
   "version": "0.1.0",
   "private": true,
-  "files": ["public", "resources", "src", "test", "README.md"]
+  "files": [
+    "public",
+    "resources",
+    "src",
+    "test",
+    "README.md"
+  ]
 }
