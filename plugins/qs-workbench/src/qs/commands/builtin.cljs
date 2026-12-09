@@ -5,7 +5,6 @@
   generically (store patch, overlay, history, dock, theme, notify)."
   (:require [clojure.string :as str]
             [qs.cancellation :as cancellation]
-            [qs.commands :as commands]
             [qs.spaces :as spaces]
             [qs.workbench :as workbench]))
 
@@ -137,37 +136,35 @@
       :else
       {:ok false :error (str "cannot save page: " space "/" path)})))
 
-(commands/register!
- {:id "navigation/switch-space"
-  :title "Switch space"
-  :category "Navigation"
-  :scope "global"
-  :palette false
-  :cancelable true
-  :context ["space" "path"]
-  :args {:space :string :path :string}
-  :handler switch-space})
+(def definitions
+  [{:id "navigation/switch-space"
+   :title "Switch space"
+   :category "Navigation"
+   :scope "global"
+   :palette false
+   :cancelable true
+   :context ["space" "path"]
+   :args {:space :string :path :string}
+   :handler switch-space}
 
-(commands/register!
- {:id "navigation/open-page"
-  :title "Open page"
-  :category "Navigation"
-  :icon "file-text"
-  :scope "navigation"
-  :palette false
-  :cancelable true
-  :context ["space" "path"]
-  :args {:space :string :path :string}
-  :handler open-page})
+   {:id "navigation/open-page"
+   :title "Open page"
+   :category "Navigation"
+   :icon "file-text"
+   :scope "navigation"
+   :palette false
+   :cancelable true
+   :context ["space" "path"]
+   :args {:space :string :path :string}
+   :handler open-page}
 
-(commands/register!
- {:id "editor/save"
-  :title "Save page"
-  :category "Editor"
-  :icon "save"
-  :scope "editor"
-  :key "Mod-S"
-  :cancelable true
-  :context ["space" "path" "text"]
-  :args {:space :string :path :string :text :string}
-  :handler save-page})
+   {:id "editor/save"
+   :title "Save page"
+   :category "Editor"
+   :icon "save"
+   :scope "editor"
+   :key "Mod-S"
+   :cancelable true
+   :context ["space" "path" "text"]
+   :args {:space :string :path :string :text :string}
+   :handler save-page}])

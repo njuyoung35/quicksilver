@@ -24,7 +24,8 @@ function inside(root, file) {
 
 /** Compatibility loader for trusted local browser plugins. Headless never calls it. */
 async function loadCodeModules(modules) {
-  for (const { dir, path } of modules) {
+  const bindings = []
+  for (const { dir, path, plugin } of modules) {
     const pluginDir = realpathSync(dir)
     const file = resolve(pluginDir, path)
     try {
@@ -37,12 +38,13 @@ async function loadCodeModules(modules) {
       for (const candidate of [join(pluginDir, 'src'), join(pluginDir, 'modules')]) {
         if (existsSync(candidate) && inside(pluginDir, realpathSync(candidate))) addSource(candidate)
       }
-      await loadFile(source)
-      console.log(`[quicksilver] loaded module ${path} from ${pluginDir}`)
+      bindings.push({ value: await loadFile(source), plugin, path })
+      console.log(`[quicksilver] bound module ${path} from ${plugin}`)
     } catch (error) {
       throw new Error(`[quicksilver] cannot load ${file}: ${error.message}`, { cause: error })
     }
   }
+  return bindings
 }
 
 async function bindBrowser(pluginsDir) {
@@ -55,8 +57,7 @@ async function bindBrowser(pluginsDir) {
   const source = join(pluginsDir, 'qs-workbench', 'src')
   const entry = join(source, 'qs/workbench/host.cljs')
   if (!existsSync(entry)) throw new Error(`quicksilver: workbench browser host not found: ${entry}`)
-  addSource(join(ROOT, 'core/src'))
-  addSource(join(ROOT, 'runtime/src'))
+  addSource(join(ROOT, 'plugins/base/src'))
   addSource(source)
   const readPlan = await loadString(`
     (do (require '[qs.workbench.legacy-plan :as plan])
@@ -68,10 +69,14 @@ async function bindBrowser(pluginsDir) {
   const description = describePlan(plan)
   if (!description.ok) throw new Error(`quicksilver: invalid browser definitions: ${description.diagnostics.join('; ')}`)
   await loadFile(entry)
-  await loadCodeModules(description.modules)
+  const modules = await loadCodeModules(description.modules)
   const { renderMarkdown } = await import('../../render.mjs')
-  const bind = await loadString('(fn [render plan] (qs.workbench.host/bind-routes render plan))')
-  const routes = bind(renderMarkdown, plan)
+  const bind = await loadString(`
+    (fn [render plan bindings]
+      (qs.workbench.host/bind-routes render plan
+        (mapv (fn [binding] {:value (.-value binding)
+                            :owner {:plugin (.-plugin binding) :definition-path (.-path binding)}}) bindings)))`)
+  const routes = bind(renderMarkdown, plan, modules)
   browserComposition = { pluginsDir, routes }
   return routes
 }
@@ -84,6 +89,8 @@ export async function start(config = {}) {
     const uiMode = normalizeMode(config.uiMode ?? DEFAULT_MODE, 'uiMode')
     const pluginsDir = resolve(config.pluginsDir ?? join(ROOT, 'plugins'))
     if (!launch) {
+      addSource(join(ROOT, 'core/src'))
+      addSource(join(ROOT, 'runtime/src'))
       addSource(join(ROOT, 'hosts/node/src'))
       addSource(join(ROOT, 'plugins/pim/src'))
       addSource(join(ROOT, 'apps/server/src'))

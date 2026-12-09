@@ -4,6 +4,7 @@
             [qs.config :as config]
             [qs.fs :as fs]
             [qs.http :as http]
+            [qs.runtime.application :as application]
             [qs.spaces :as spaces]
             ["node:fs" :as node-fs]
             ["node:path" :as path]))
@@ -29,19 +30,31 @@
      (http/json {:ok true :name "quicksilver" :version "0.4.0" :root (:root cfg)}))])
 
 (defn start
-  "Initializes the root, binds the listener, and resolves with a JS handle."
+  "Initializes root and bindings, then mounts the transport for one application."
   [raw-config browser-routes]
   (let [cfg (config/normalize raw-config)
-        _ (ensure-root! cfg)
-        routes (conj (api/routes cfg) (health-route cfg))
-        routes (if browser-routes (into routes (browser-routes cfg)) routes)
-        server (http/create-server routes)]
+        {:keys [app configuration]}
+        (application/compose!
+         (fn [app]
+           (ensure-root! cfg)
+           (let [routes (conj (api/routes cfg) (health-route cfg))]
+             (if browser-routes
+               (into routes (browser-routes (assoc cfg :application app)))
+               routes))))
+        server (http/create-server configuration)]
     (js/Promise.
      (fn [resolve reject]
-       (.once server "error" reject)
-       (.listen server (:port cfg) (:host cfg)
-                (fn []
-                  (resolve #js {:host (:host cfg)
-                                :port (.-port (.address server))
-                                :root (:root cfg)
-                                :stop (fn [] (http/stop! server))})))))))
+       (let [failed (fn [error]
+                      (application/stop! app)
+                      (reject error))]
+         (.once server "error" failed)
+         (.listen server (:port cfg) (:host cfg)
+                  (fn []
+                    (.off server "error" failed)
+                    (resolve #js {:host (:host cfg)
+                                  :port (.-port (.address server))
+                                  :root (:root cfg)
+                                  :inspect (fn [] (clj->js (application/inspect app)))
+                                  :stop (fn []
+                                          (application/stop! app)
+                                          (http/stop! server))}))))))))

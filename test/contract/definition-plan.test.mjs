@@ -42,7 +42,7 @@ test('legacy declarations are read without evaluating their implementation; inva
   const initial = load(root)
   assert.equal(initial.ok, true)
   assert.deepEqual(initial.views, ['sample'])
-  assert.deepEqual(initial.code, [{ dir: join(root, 'alpha'), path: 'entry.cljs' }])
+  assert.deepEqual(initial.code, [{ dir: join(root, 'alpha'), path: 'entry.cljs', plugin: 'alpha' }])
 
   await writeFile(join(root, 'alpha/view.edn'), view.replace(':container "main"', ':container "missing"'))
   let invalid = load(root)

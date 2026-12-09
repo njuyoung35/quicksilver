@@ -9,7 +9,6 @@
   The actual space model and entry log are space data; this module only owns
   the metamodel/engine wiring."
   (:require [qs.commands :as commands]
-            [qs.contributions :as contributions]
             [qs.objects :as objects]
             [qs.spaces :as spaces]))
 
@@ -86,74 +85,68 @@
                             {:effect "notify" :level "info" :message "captured entry"}]
                            cfg space)})))
 
-(contributions/register!
- {:qs/module 1
-  :id "qs-objects"
-  :title "Objects"
-  :version "0.1.0"
-  :api 1
-  :plugin-id "qs-objects"
-  :views
-  [{:qs/view 1
-    :id "objects-inbox"
-    :title "Time inbox"
-    :type :objects/inbox
-    :props {:placeholder "Write a time entry…"}
-    :placements [{:container "overlay" :slot :items :order 5}]}
-   {:qs/view 1
-    :id "objects-time-button"
-    :title "Time"
-    :type :ui/icon-button
-    :props {:title "Time inbox"
-            :icon "clock"
-            :command [:command :objects/open-inbox]}
-    :placements [{:container "titlebar" :slot :toolbar :order 35}]}]})
+{:manifest {:qs/module 1
+            :id "qs-objects"
+            :title "Objects"
+            :version "0.1.0"
+            :api 1
+            :plugin-id "qs-objects"
+            :views
+            [{:qs/view 1
+              :id "objects-inbox"
+              :title "Time inbox"
+              :type :objects/inbox
+              :props {:placeholder "Write a time entry…"}
+              :placements [{:container "overlay" :slot :items :order 5}]}
+             {:qs/view 1
+              :id "objects-time-button"
+              :title "Time"
+              :type :ui/icon-button
+              :props {:title "Time inbox"
+                      :icon "clock"
+                      :command [:command :objects/open-inbox]}
+              :placements [{:container "titlebar" :slot :toolbar :order 35}]}]}
+ :commands
+ [{:id "objects/open-inbox"
+   :title "Open time inbox"
+   :category "Objects"
+   :icon "clock"
+   :scope "global"
+   :key "Mod-Shift-T"
+   :context ["space" "client" "zone"]
+   :handler inbox-effects}
 
-(commands/register!
- {:id "objects/open-inbox"
-  :title "Open time inbox"
-  :category "Objects"
-  :icon "clock"
-  :scope "global"
-  :key "Mod-Shift-T"
-  :context ["space" "client" "zone"]
-  :handler inbox-effects})
+  {:id "objects/open-model"
+   :title "Open object model"
+   :category "Objects"
+   :icon "file-text"
+   :scope "global"
+   :key "Mod-Shift-O"
+   :context ["space"]
+   :handler open-model}
 
-(commands/register!
- {:id "objects/open-model"
-  :title "Open object model"
-  :category "Objects"
-  :icon "file-text"
-  :scope "global"
-  :key "Mod-Shift-O"
-  :context ["space"]
-  :handler open-model})
+  {:id "objects/open-config"
+   :title "Open space config"
+   :category "Objects"
+   :icon "file-text"
+   :scope "global"
+   :context ["space"]
+   :handler open-config}
 
-(commands/register!
- {:id "objects/open-config"
-  :title "Open space config"
-  :category "Objects"
-  :icon "file-text"
-  :scope "global"
-  :context ["space"]
-  :handler open-config})
+  {:id "objects/refresh"
+   :title "Refresh object index"
+   :category "Objects"
+   :scope "global"
+   :palette false
+   :context ["space" "client" "zone"]
+   :handler refresh-effects}
 
-(commands/register!
- {:id "objects/refresh"
-  :title "Refresh object index"
-  :category "Objects"
-  :scope "global"
-  :palette false
-  :context ["space" "client" "zone"]
-  :handler refresh-effects})
-
-(commands/register!
- {:id "objects/capture"
-  :title "Capture time entry"
-  :category "Objects"
-  :icon "plus"
-  :scope "global"
-  :palette false
-  :context ["space" "client" "zone"]
-  :args {:text :string :refers-to :string :recorded-at :string}
-  :handler capture-effects})
+  {:id "objects/capture"
+   :title "Capture time entry"
+   :category "Objects"
+   :icon "plus"
+   :scope "global"
+   :palette false
+   :context ["space" "client" "zone"]
+   :args {:text :string :refers-to :string :recorded-at :string}
+   :handler capture-effects}]}

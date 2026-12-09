@@ -44,7 +44,7 @@
                                            data-modules)
                                       (for [{:keys [code path problems]} (:modules plugin)
                                             :when (and code (empty? problems))]
-                                        (entry :code-module (str id "/" path) {:dir dir :path path}
+                                        (entry :code-module (str id "/" path) {:dir dir :path path :plugin id}
                                                (assoc owner :definition-path path) []))))))
                         plugins)]
     (validate entries (modules/diagnostics plugins))))

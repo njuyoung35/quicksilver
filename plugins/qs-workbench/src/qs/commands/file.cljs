@@ -2,7 +2,6 @@
   "File mutations. These commands own filesystem semantics only; the explorer,
   palette and forms are consumers that supply explicit arguments."
   (:require [clojure.string :as str]
-            [qs.commands :as commands]
             [qs.spaces :as spaces]))
 
 (defn- arg-or-client [ctx args key]
@@ -209,82 +208,78 @@
                                  {:history (when affected (history "history/replace" space new-path))
                                   :notify-message (str "moved to " new-path)}))))))))
 
-(commands/register!
- {:id "file:new-file"
-  :title "New file"
-  :icon "file-plus"
-  :category "File"
-  :scope "global"
-  :palette true
-  :context ["space" "path"]
-  :args {:space {:type :string :source :context :hidden true :required true}
-         :parent {:type :folder :label "Folder" :source :context
-                  :default :current-dir :required true :allow-empty true}
-         :name {:type :string :label "Name" :widget :text
-                :required true :non-empty true :placeholder "untitled"}}
-  :form {:title "New file" :submit "Create"}
-  :handler create-page})
+(def definitions
+  [{:id "file:new-file"
+   :title "New file"
+   :icon "file-plus"
+   :category "File"
+   :scope "global"
+   :palette true
+   :context ["space" "path"]
+   :args {:space {:type :string :source :context :hidden true :required true}
+          :parent {:type :folder :label "Folder" :source :context
+                   :default :current-dir :required true :allow-empty true}
+          :name {:type :string :label "Name" :widget :text
+                 :required true :non-empty true :placeholder "untitled"}}
+   :form {:title "New file" :submit "Create"}
+   :handler create-page}
 
-(commands/register!
- {:id "file:new-folder"
-  :title "New folder"
-  :icon "folder-plus"
-  :category "File"
-  :scope "global"
-  :palette true
-  :context ["space" "path"]
-  :args {:space {:type :string :source :context :hidden true :required true}
-         :parent {:type :folder :label "Folder" :source :context
-                  :default :current-dir :required true :allow-empty true}
-         :name {:type :string :label "Name" :widget :text
-                :required true :non-empty true :placeholder "untitled"}}
-  :form {:title "New folder" :submit "Create"}
-  :handler create-folder})
+   {:id "file:new-folder"
+   :title "New folder"
+   :icon "folder-plus"
+   :category "File"
+   :scope "global"
+   :palette true
+   :context ["space" "path"]
+   :args {:space {:type :string :source :context :hidden true :required true}
+          :parent {:type :folder :label "Folder" :source :context
+                   :default :current-dir :required true :allow-empty true}
+          :name {:type :string :label "Name" :widget :text
+                 :required true :non-empty true :placeholder "untitled"}}
+   :form {:title "New folder" :submit "Create"}
+   :handler create-folder}
 
-(commands/register!
- {:id "file:rename"
-  :title "Rename"
-  :icon "pencil"
-  :category "File"
-  :scope "global"
-  :palette true
-  :context ["space" "path"]
-  :args {:space {:type :string :source :context :hidden true :required true}
-         :path {:type :path :label "Item" :source :current-page
-                :required true :widget :file-picker}
-         :name {:type :string :label "New name" :widget :text
-                :required true :non-empty true :initial :current-name}}
-  :form {:title "Rename" :submit "Rename"}
-  :handler rename-item})
+   {:id "file:rename"
+   :title "Rename"
+   :icon "pencil"
+   :category "File"
+   :scope "global"
+   :palette true
+   :context ["space" "path"]
+   :args {:space {:type :string :source :context :hidden true :required true}
+          :path {:type :path :label "Item" :source :current-page
+                 :required true :widget :file-picker}
+          :name {:type :string :label "New name" :widget :text
+                 :required true :non-empty true :initial :current-name}}
+   :form {:title "Rename" :submit "Rename"}
+   :handler rename-item}
 
-(commands/register!
- {:id "file:delete"
-  :title "Move to trash"
-  :icon "trash-2"
-  :category "File"
-  :scope "global"
-  :palette true
-  :context ["space" "path"]
-  :args {:space {:type :string :source :context :hidden true :required true}
-         :path {:type :path :label "Item" :source :current-page
-                :required true :widget :file-picker}
-         :confirm {:type :boolean :label "Move to trash?" :widget :confirm
-                   :required true}}
-  :form {:title "Move to trash" :submit "Move to trash"}
-  :handler delete-item})
+   {:id "file:delete"
+   :title "Move to trash"
+   :icon "trash-2"
+   :category "File"
+   :scope "global"
+   :palette true
+   :context ["space" "path"]
+   :args {:space {:type :string :source :context :hidden true :required true}
+          :path {:type :path :label "Item" :source :current-page
+                 :required true :widget :file-picker}
+          :confirm {:type :boolean :label "Move to trash?" :widget :confirm
+                    :required true}}
+   :form {:title "Move to trash" :submit "Move to trash"}
+   :handler delete-item}
 
-(commands/register!
- {:id "file:move"
-  :title "Move to…"
-  :icon "folder-input"
-  :category "File"
-  :scope "global"
-  :palette true
-  :context ["space" "path"]
-  :args {:space {:type :string :source :context :hidden true :required true}
-         :path {:type :path :label "Page" :source :current-page
-                :required true :widget :file-picker}
-         :targetDir {:type :folder :label "Destination" :widget :folder-picker
-                     :required true :allow-empty true}}
-  :form {:title "Move page" :submit "Move"}
-  :handler move-page})
+   {:id "file:move"
+   :title "Move to…"
+   :icon "folder-input"
+   :category "File"
+   :scope "global"
+   :palette true
+   :context ["space" "path"]
+   :args {:space {:type :string :source :context :hidden true :required true}
+          :path {:type :path :label "Page" :source :current-page
+                 :required true :widget :file-picker}
+          :targetDir {:type :folder :label "Destination" :widget :folder-picker
+                      :required true :allow-empty true}}
+   :form {:title "Move page" :submit "Move"}
+   :handler move-page}])

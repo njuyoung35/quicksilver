@@ -14,7 +14,7 @@ date: 2026-12-09
 | **B1** Headless | 통과 | [앱 부트](../../apps/server/boot.mjs)에서 [headless 조합](../../apps/server/src/qs/main.cljs) 및 [브라우저 라우트](../../plugins/qs-workbench/src/qs/workbench/host.cljs)를 선택한다. [headless 계약 테스트](../../test/contract/headless.test.mjs)는 UI/런타임 소스 및 artifact 없는 staging에서 v1과 restart/retry를 검증한다. [페이지 계약](../../test/contract/page-operation.test.mjs)은 리스너 없이 실행된다. |
 | **B2** 정의·자원 | 통과 | [Workbench](../../apps/workbench/src/qs/ui/workbench.cljs), [Lab](../../apps/lab/README.md), [공용 UI 디자인](../../plugins/ui/src/qs/ui/design/resources.cljs)을 분리했다. [브라우저 아티팩트 계약](../../ui-runtime/tool/check-bundle-boundary.mjs)으로 제품에 Lab 시드가 없음을 검증한다. [정의 계획](../../plugins/qs-workbench/src/qs/workbench/legacy_plan.cljs)은 코드 평가 전에 참조/충돌을 진단하고 시작 시 스냅샷으로 고정한다. |
 | **A2** Task + Inspector | 예정 | 파생 Task와 원본 ref/revision, 성공 receipt·실패·중복·stale, 키보드 접근 기록. |
-| **B3** 실행·수명 | 예정 | `core`의 최소 참조/호출 계약과 `runtime`의 인스턴스, registry 수명·trace. optional 엔진은 실제 호스트에서 비교. |
+| **B3** 실행·수명 | 일부 통과 | [실행 인스턴스](../../runtime/src/qs/runtime/application.cljs)와 [명령 실행](../../runtime/src/qs/commands.cljc)이 등록·취소·짧은 trace를 소유한다. [계약 테스트](../../test/contract/runtime-lifecycle.test.mjs)는 두 문맥·실패/역순 정리·늦은 완료를 검증한다. 엔진·스키마·인덱스 비교는 별도 게이트다. |
 | **B4** 확장 | 예정 | `bundles`의 명시 조합, data-only 정의·trusted 구현 결속, feature off와 dispose/실패 검증. |
 | **B5** UI·기술 실험 | 예정 | 필요한 기술에 대해 version/host/rollback을 기록. 기능 동작이 검증되지 않으면 기본 의존성에 추가하지 않음. |
 | **R1** 배포·profile | 예정 | clean pack/install smoke, v1/CLI/legacy 호환과 배포 구성 비교. 운영 이관·활성 전환은 별도 결정. |

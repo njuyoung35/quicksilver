@@ -1,9 +1,9 @@
 (ns qs.workbench.host
   "Optional browser routes and legacy JSON effects for the workbench."
   (:require [qs.commands :as commands]
-            [qs.commands.builtin]
-            [qs.commands.file]
-            [qs.commands.ui]
+            [qs.commands.builtin :as builtin]
+            [qs.commands.file :as files]
+            [qs.commands.ui :as ui]
             [qs.contributions :as contributions]
             [qs.http :as http]
             [qs.pages :as pages]
@@ -61,11 +61,19 @@
 
 (declare routes)
 
-(defn bind-routes [render-markdown plan]
-  (let [snapshot (legacy-plan/with-trusted-contributions plan (contributions/all))]
+(defn bind-routes [render-markdown plan bindings]
+  (let [modules (mapv (fn [{:keys [value owner]}] (contributions/module value owner)) bindings)
+        manifests (mapv :manifest modules)
+        snapshot (legacy-plan/with-trusted-contributions plan manifests)
+        definitions (into (mapv #(assoc % :owner {:plugin "qs-workbench"})
+                                (concat builtin/definitions files/definitions ui/definitions))
+                          (mapcat :commands modules))]
     (when-not (:ok? snapshot)
       (throw (ex-info "invalid trusted browser contributions" {:diagnostics (:diagnostics snapshot)})))
-    (fn [cfg] (routes (assoc cfg :definition-snapshot snapshot) render-markdown))))
+    (fn [cfg]
+      (routes (assoc cfg :definition-snapshot snapshot :module-manifests manifests
+                     :command-runtime (commands/create! (:application cfg) definitions))
+              render-markdown))))
 
 (defn routes
   "Browser transport and assets. Only composed into a UI profile."
@@ -132,16 +140,10 @@
                              args (js->clj (or (aget payload "args") #js {}) :keywordize-keys true)
                              context (js->clj (or (aget payload "context") #js {}) :keywordize-keys true)
                              request-id (aget payload "requestId")
-                             token (commands/begin! request-id)
-                             result (commands/execute! {:cfg cfg
-                                                        :client context
-                                                        :token token} id args)
-                             respond (fn [value]
-                                       (commands/finish! request-id)
-                                       (http/json (json-friendly value)))
-                             failed (fn [error]
-                                      (commands/finish! request-id)
-                                      (http/json-error 500 (or (ex-message error) (str error))))]
+                              result (commands/invoke! (:command-runtime cfg) request-id
+                                                       {:cfg cfg :client context} id args)
+                              respond (fn [value] (http/json (json-friendly value)))
+                              failed (fn [error] (http/json-error 500 (or (ex-message error) (str error))))]
                          (if (and result (fn? (.-then result)))
                            (-> result
                                (.then respond)
@@ -154,7 +156,7 @@
           (.then (fn [body]
                    (let [payload (try (js/JSON.parse body) (catch :default _ nil))]
                      (if-let [request-id (and payload (aget payload "requestId"))]
-                       (http/json {:ok (commands/cancel-request! request-id)})
+                       (http/json {:ok (commands/cancel-request! (:command-runtime cfg) request-id)})
                        (http/json-error 400 "missing requestId")))))))]
 
    ["GET" "/api/spaces/:name/overview"
