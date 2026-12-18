@@ -1,0 +1,3 @@
+{:tasks
+ {doctor {:doc "Check tool versions, resolved executables, and Polylith boundaries"
+          :task (load-file "scripts/doctor.clj")}}}

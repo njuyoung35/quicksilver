@@ -1,0 +1,7 @@
+{:top-namespace "quicksilver"
+ :interface-ns "api"
+ :default-profile-name "default"
+ :compact-views #{}
+ :vcs {:name "git"
+       :auto-add false}
+ :projects {"development" {:alias "dev"}}}

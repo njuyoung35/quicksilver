@@ -1,0 +1,13 @@
+# Local tool state
+.cache/
+.cpcache/
+.clj-kondo/.cache/
+.lsp/.cache/
+.nrepl-port
+mise.local.toml
+.mise.local.toml
+
+# Generated files
+target/
+node_modules/
+.DS_Store

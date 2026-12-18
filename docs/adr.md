@@ -4,27 +4,22 @@
 - **불변 원칙:** 과거 결정을 덮어쓰지 않습니다. 결정이 바뀌면 기존 항목의 상태를 `Superseded by ADR-XXX`로 바꾸고 새 번호를 추가합니다.
 - **에이전트 규칙:** 작업 시작 시 상단 인덱스 표를 먼저 확인하고, 현재 `Active` 상태인 결정을 명시적 `TX` 지시 없이 임의로 번복하지 않습니다.
 
+## Template
+
+```markdown
+## ADR-XXX | YYYY-MM-DD | 결정 제목
+- **Status:** `Proposed` | `Active` | `Superseded by ADR-YYY` | `Deprecated`
+- **Context:** 결정이 필요한 문제와 제약, 관련 TX
+- **Decision:** 선택한 방향
+- **Rejected:** 검토했으나 채택하지 않은 대안과 이유
+- **Consequences:** 얻는 것과 감수할 제약
+```
+
 ## Index
 
 | ID | 날짜 | 제목 | 상태 | 관련 TX |
 |---|---|---|---|---|
 | [ADR-001](#adr-001) | 2026-12-18 | Polylith(`api` 경계) + mise 기반 기판 채택 | `Active` | `TX-001` |
-
----
-
-## Template
-
-```markdown
-## ADR-XXX | YYYY-MM-DD | 결정 제목 (동사/명사구로 간결하게)
-- **Status:** `Proposed` | `Active` | `Superseded by ADR-YYY` | `Deprecated`
-- **TX:** `TX-XXX`
-- **Context:** 어떤 제약이나 문제 때문에 선택이 필요했는가 (2~3줄)
-- **Decision:** 무엇을 선택했는가 (단정적 문장 1~2줄)
-- **Rejected:** 진지하게 고려했으나 버린 대안과 버린 이유 (1~2줄)
-- **Consequences:** 이 결정으로 얻는 것과 감수해야 하는 비용/제약
-- **Revisit-if:** 어떤 조건이 깨지거나 나타나면 이 결정을 다시 검토할 것인가
-
-```
 
 ---
 

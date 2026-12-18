@@ -1,0 +1,7 @@
+{:paths []
+ :deps {org.clojure/clojure {:mvn/version "1.12.3"}}
+ :aliases
+ {:dev {:extra-paths ["development/src"]}
+  :test {:extra-paths []}
+  :poly {:extra-deps {polylith/clj-poly {:mvn/version "0.3.33"}}
+         :main-opts ["-m" "polylith.clj.core.poly-cli.core"]}}}
