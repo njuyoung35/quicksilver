@@ -21,5 +21,7 @@ jobs:
           cache: false
       - name: Verify the workspace and lint the workflow
         run: mise x -- bb doctor
+      - name: Run static checks
+        run: mise x -- bb check
 
   # Future: add web bundle and static hosting jobs after doctor passes.

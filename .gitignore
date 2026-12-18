@@ -2,6 +2,7 @@
 .cache/
 .cpcache/
 .clj-kondo/.cache/
+.clj-kondo/imports/
 .lsp/.cache/
 .nrepl-port
 mise.local.toml

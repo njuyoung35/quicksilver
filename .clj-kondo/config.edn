@@ -1,0 +1,9 @@
+{:linters
+ {:unused-binding {:level :error}
+  :unused-referred-var {:level :error}
+  :unused-namespace {:level :error}
+  :shadowed-var {:level :error}
+  :consistent-alias {:level :error
+                     :aliases {clojure.string str
+                               clojure.set set
+                               clojure.edn edn}}}}

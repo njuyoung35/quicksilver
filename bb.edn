@@ -1,3 +1,11 @@
 {:tasks
  {doctor {:doc "Check tool versions, resolved executables, and Polylith boundaries"
-          :task (load-file "scripts/doctor.clj")}}}
+          :task (load-file "scripts/doctor.clj")}
+  check {:doc "Run clj-kondo, Polylith, and workflow checks"
+         :task (doseq [command [["clj-kondo" "--lint" "scripts" "components" "bases"]
+                                ["clojure" "-M:poly" "check"]
+                                ["actionlint" ".github/workflows/ci.yml"]]]
+                 (apply println "$" command)
+                 (flush)
+                 (when-not (zero? (:exit (apply shell {:continue true} command)))
+                   (System/exit 1)))}}}
