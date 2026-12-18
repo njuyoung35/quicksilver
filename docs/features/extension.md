@@ -2,6 +2,7 @@
 author: deepseek
 title: Extension model
 date: 2026-12-09
+human_read_pct: null
 ---
 # Extension model
 
@@ -13,7 +14,7 @@ The extension boundary is **package → bundle/profile → plugin → feature �
 | --- | --- |
 | package | Implementation/contracts with an import direction (`qs-core` … `qs-pim`) |
 | bundle | Composition of packages/plugins/providers/features |
-| profile | Named bundle/feature/binding selection (`server`, `workbench`) |
+| profile | Host-level bundle/feature selection (`web`, `headless`) |
 | plugin | Identity, version, lifecycle, categories/tags and feature map (`plugin.edn`) |
 | feature | Additive capability inside a plugin (`features/<id>.{edn,cljc}`) |
 | contribution | View/container/command/device/input-prefix definition |
@@ -26,7 +27,7 @@ The extension boundary is **package → bundle/profile → plugin → feature �
 2. A data-only plugin is never evaluated as code.
 3. Only explicitly trusted feature implementations can execute, and only from the shipped plugin root.
 4. Duplicate IDs, missing dependencies and unknown containers are diagnosed before activation.
-5. Deactivation releases owned resources in reverse order; failed activation leaves the previous composition intact.
+5. App stop or failed runtime initialization releases acquired resources in reverse order. There is no live composition swap or per-plugin unload today.
 6. A feature is additive. If a choice is mutually exclusive at the product level, use a bundle/profile, not a runtime mode.
 7. Bundle/plugin `:categories` and `:tags` are discovery metadata in the initial model; `pack`/`surface` are not runtime types yet.
 
@@ -50,4 +51,6 @@ The pure palette engine lives in `src/qs/workbench_palette.cljc`. Replicant rend
 
 ## Compatibility
 
-The legacy top-level `:views`/`:view-containers`/`:modules` parser remains for older data. `.mod.cljc` is no longer a new-file convention. Use feature files for new extensions; see [bundles](bundles.md).
+The current Web boot reads legacy top-level `:views`/`:view-containers`/`:modules` alongside new `:features`. `.mod.cljc` is no longer a new-file convention. Use feature files for new QS contributions; see [bundles](../architecture/bundles.md).
+
+An independent service in another process/language is not automatically a QS plugin or bundle. Its proposed versioned, scoped interaction belongs at the [host boundary](../host/capabilities.md).

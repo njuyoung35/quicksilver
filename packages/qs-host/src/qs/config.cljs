@@ -3,7 +3,8 @@
 
   Precedence, lowest to highest: built-in defaults, `<root>/server.json`, the
   explicit config passed by the DSH row or the dev entry."
-  (:require [qs.fs :as fs]
+  (:require [clojure.string :as str]
+            [qs.fs :as fs]
             ["node:path" :as path]))
 
 (def defaults
@@ -21,6 +22,34 @@
                              (pr-str value)))))
     port))
 
+(defn- observation-spaces [value]
+  (when-not (or (nil? value)
+                (and (vector? value)
+                     (every? #(and (string? %) (not (str/blank? %)) (<= (count %) 128)
+                                    (not (contains? #{"." ".."} %))
+                                    (not (re-find #"[/\\\x00-\x1f\x7f-\x9f]" %))) value)))
+    (throw (js/Error. "quicksilver: fileObservationSpaces must contain explicit space names")))
+  (set value))
+
+(defn- revision-spaces [value]
+  (when-not (or (nil? value)
+                (and (vector? value)
+                     (every? #(and (string? %) (not (str/blank? %)) (<= (count %) 128)
+                                    (not (contains? #{"." ".."} %))
+                                    (not (re-find #"[/\\\x00-\x1f\x7f-\x9f]" %))) value)))
+    (throw (js/Error. "quicksilver: revisionSpaces must contain explicit space names")))
+  (set value))
+
+(defn- duration-option [value fallback]
+  (let [number (cond
+                 (number? value) value
+                 (string? value) (js/parseInt value 10)
+                 (nil? value) fallback
+                 :else (throw (js/Error. "quicksilver: revision duration must be a positive integer")))]
+    (when-not (and (integer? number) (pos? number))
+      (throw (js/Error. "quicksilver: revision duration must be a positive integer")))
+    number))
+
 (defn normalize
   "Returns a complete config map for the server."
   [raw]
@@ -37,5 +66,10 @@
      :plugins-dir (:pluginsDir explicit)
      :registry-file (:registryFile explicit)
      :spaces-file (:spacesFile explicit)
+     :file-observation-spaces (observation-spaces (:fileObservationSpaces explicit))
+     :revision-spaces (revision-spaces (:revisionSpaces explicit))
+     :revision-quiet-ms (duration-option (:revisionQuietMs explicit) 30000)
+     :revision-max-ms (duration-option (:revisionMaxMs explicit) 300000)
+     :revision-poll-ms (duration-option (:revisionPollMs explicit) 1000)
      :profile (:profile explicit)
      :client-dir (:clientDir explicit)}))

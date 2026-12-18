@@ -1,373 +1,45 @@
 ---
 author: deepseek
 status: substrate inventory
-date: 2026-12-10
+human_read_pct: null
 ---
-# Platform API inventory
+# Platform API — what the substrate has today
 
-This is the **current low-level API map**: namespaces, key functions, data contracts, consumers, and completeness. It is intentionally an inventory, not a promise that every namespace is a public extension API.
+**기판은 내장 기능을 조립하고 실행할 수 있다.** 임의 제3자 plugin/host, 일반 renderer/effect 등록, 교체 가능한 store, job scheduler까지 제공하는 플랫폼은 아니다. 이 페이지의 namespace는 현재 소스에서 읽을 수 있는 표면이지, 공개 API 보장 목록이 아니다. [문서 지도](../index.md) · [ADR 상태](../adr.md)
 
-Labels:
-
-- **Stable contract** — covered by tests and preserved across refactors
-- **Internal** — used by the shipped app; may change without a public migration
-- **Experimental** — prototype or lab path; not wired into the product
-- **Missing** — required for a third-party plugin platform but not present
-
-## 1. Stack
-
-```text
-apps/qs                         entry: server + browser + profiles
-  profiles/web.edn, headless.edn
-    → bundles/                  ordered composition
-      → plugins/                identity + feature declarations
-        → packages/             implementation and contracts
-```
-
-Current bundles:
-
-- `bundles/qs-base`, `qs-pim`, `qs-ui`, `qs-objects`
-- `bundles/qs-runtime-nexus`, `qs-runtime-reframe2`
-- app-local: `apps/qs/server.bundle.edn`, `workbench.bundle.edn`, `lab/lab.bundle.edn`
-
-## 2. API map
-
-### 2.1 Contribution and registry
-
-| Namespace | Key functions / data | Role | Status |
-| --- | --- | --- | --- |
-| `qs.core.registry` | `snapshot`, `definitions-at` | pure validation of definitions at caller-supplied contribution points | **stable internal** |
-| `apps/qs/src/qs/workbench/legacy_plan.cljs` | `read-plan`, `code-features`, `with-trusted-contributions`, `views-of`, `containers-of` | maps plugin/view/container data into registry points | **internal** |
-| `qs.ui.catalog` | `assemble`, `valid-value?`, `validate-editor-layout!`, `document-ids` | v1 UI document/pack validation and assembly | **experimental** (lab path) |
-| `qs.ui.semantic` | `matches?`, `views-at`, `directive`, `plan`, `apply-updates`, `observe` | pure context/directive/effect planning for the UI document model | **experimental** |
-
-Current registry points in the product workbench plan:
-
-```clojure
-#{:plugin :view :container :data-module :code-feature}
-```
-
-These are internal points. There is no public `register-contribution-point!` API yet.
-
-### 2.2 Plugin and feature API
-
-The manifest is the current plugin API.
-
-```clojure
-{:qs/plugin 1
- :id "qs-workbench"
- :title "Quicksilver Workbench"
- :version "0.1.0"
- :api 1
- :categories [:workbench]
- :tags [:surface :ui :product]
- :features
- {:shell    {:default true :source "features/shell.edn"}
-  :palette  {:default true :requires [:shell] :source "features/palette.cljc"}}}
-```
-
-A code feature returns a manifest plus contribution data:
-
-```clojure
-{:manifest {:qs/feature 1
-            :id "palette"
-            :title "Command palette"
-            :version "0.1.0"
-            :api 1
-            :plugin-id "qs-workbench"
-            :views [...]}
- :commands [...]
- :view-containers [...]
- :devices {...}
- :input-prefixes [...]}
-```
-
-| Namespace | Key functions | Role | Status |
-| --- | --- | --- | --- |
-| `qs.modules` | `load-all`, `load-selected`, `valid-views`, `valid-containers`, `valid-modules`, `diagnostics` | reads `plugin.edn`, features, view/container data, metadata | **internal** |
-| `qs.plugin-paths` | `directories` | discovers plugin directories | internal |
-| `apps/qs/boot.mjs` | `bindFeatures` (private) | trusted feature loading and implementation binding | **internal** |
-| `apps/qs/src/qs/contributions.cljs` | `feature`, `devices`, `input-prefixes` | projects bound feature values into host data | internal |
-
-Important properties:
-
-- Features are loaded only from shipped plugin roots and explicit trusted paths.
-- `:requires` is checked among loaded features.
-- `:default false` features are not loaded.
-- Plugin/feature categories/tags are validated metadata; they do not create new runtime types.
-- There is **no dynamic load/unload**, no plugin dependency resolution beyond bundle requires, and no per-plugin capability grant yet.
-- There is **no central plugin registry**; manifests are authoritative. `registry/index.json` and discovery are discovery data, not execution authority.
-
-### 2.3 Bundle and profile API
-
-| Namespace | Key function | Role | Status |
-| --- | --- | --- | --- |
-| `qs.runtime.composition` | `resolve-profile` | validates bundle metadata, resolves `:requires`, profile feature selection, trusted features and providers | **stable internal** |
-| `apps/qs/boot.mjs` | `start`, `stop`, private `readProfile` | selects `web`/`headless` (aliases `workbench`/`server`) and binds the app | internal |
-
-Document shape (shipped catalogs):
-
-```clojure
-{:qs/bundles 1
- :bundles
- {"qs-base" {:providers ["node-http"]
-             :kind :base
-             :categories [:base]
-             :tags [:substrate :server]}
-  "qs-pim"  {:requires ["qs-base"]
-             :providers ["pim-files"]
-             :kind :pack
-             :categories [:pim]}}
- :features {"objects-inbox" {:bundle "qs-objects"}}}
-```
-
-Profile shape:
-
-```clojure
-{:qs/profile 1
- :id "web"
- :title "Quicksilver Web"
- :bundles ["qs-ui"]
- :default-features ["objects-inbox"]}
-```
-
-Current guarantees:
-
-- Ordered composition; `:requires` guarantees presence, not order.
-- Missing/cyclic bundle dependencies are rejected.
-- `:providers`, `:trusted-features`, plugin IDs and feature defaults are resolved.
-- `:bundle-metadata` is returned for discovery.
-- Bundle-level **defaults/config overrides are not evaluated yet**; the replacement-over-deep-merge contract is documented in [composition model](composition-model.md).
-
-### 2.4 Command API
-
-| Namespace | Key functions | Role | Status |
-| --- | --- | --- | --- |
-| `qs.command.catalog` | `index`, `metadata`, `namespaces` | namespaced command IDs, duplicate detection, transport metadata | **stable internal** |
-| `qs.commands` | `create!`, `invoke!`, `execute!`, `cancel-request!`, `metadata`, `namespaces` | application-owned invocation, tracing, cancellation | **stable internal** |
-| `qs.cancellation` | `source`; protocols `CancellationToken`, `CancellationTokenSource` | cooperative cancellation | **stable internal** |
-| `apps/qs/src/qs/workbench/host.cljs` | `POST /api/commands`, `POST /api/commands/cancel` | browser transport | internal |
-| `apps/qs/src/qs/ui/workbench.cljs` | `execute!`, `apply-effects!` (private) | client command invocation and effect application | internal |
-
-Command shape:
-
-```clojure
-{:id "editor/save"
- :title "Save page"
- :category "Editor"
- :scope "global"
- :key "Mod-S"
- :context []
- :args {:space {:type "string" :required true}}
- :handler (fn [ctx args] {:effects [...]})}
-```
-
-Command IDs must be namespaced (`namespace/action` or `namespace:action`). The runtime provides `ctx` with `:cfg`, `:client`, `:token` and command-runtime; handlers return `{:effects [...]}` (or a promise).
-
-Effects currently understood by the product client:
-
-```text
-store/patch
-history/push
-history/replace
-overlay/open
-overlay/close
-view/toggle
-theme/toggle
-save/applied
-notify
-developer/* (log-only placeholders)
-```
-
-This effect vocabulary is **application-internal**, not a stable plugin API. A plugin command can currently only produce effects the product client understands. There is no effect schema registry or third-party effect handler.
-
-Transport:
-
-- `POST /api/commands` JSON `{id, args, context, requestId}`
-- `POST /api/commands/cancel` JSON `{requestId}`
-- server commands are listed in `/api/workbench` payload
-- `/v1` is the EDN PIM API, not the command API
-
-### 2.5 UI API
-
-The product UI has two different paths:
-
-1. **Product Workbench renderer**: fixed functions in `apps/qs/src/qs/ui/workbench/view.cljc`; view types are hard-coded (`:ui/icon-button`, `:explorer/tree`, `:view/texteditor`, `:palette/command`, `:picker/page`, `:form/command`, `:objects/inbox`, etc.).
-2. **UI v1 document path**: `qs.ui.catalog` + `qs.ui.semantic` + `qs.ui.hiccup` + `qs.ui.zag`; used by the lab/experimental path, not by the product workbench.
-
-| Namespace | Key functions | Role | Status |
-| --- | --- | --- | --- |
-| `qs.ui.catalog` | `assemble`, `valid-value?`, `validate-editor-layout!` | UI document/pack assembly | **experimental** |
-| `qs.ui.semantic` | `matches?`, `views-at`, `plan`, `apply-updates`, `observe` | context predicates and directive planning | **experimental** |
-| `qs.ui.design` | `compile-design`, `slot-class` | design document compilation | **partial** |
-| `qs.ui.design.css` | `compile-css`, `slot-class` | CSS generation | partial |
-| `qs.ui.design.tokens` | `resolve-tokens`, `contrast-results` | token resolution | partial |
-| `qs.ui.design.value` | `normalize`, `css-value` | design value validation | internal |
-| `qs.ui.design.resources` | `tokens`, `recipes`, `theme` | shipped v0.1 design inputs | internal |
-| `qs.ui.hiccup` | `bind-view`, `id-label` | Hiccup/Replicant binding | experimental |
-| `qs.ui.props` | `to-attrs`, `merge-part` | DOM prop projection | experimental |
-| `qs.ui.zag` | `runtime`, `create!`, `start!`, `dispose!`, `binding-for`, `part-attrs`, `configure!`, `effect!` | Zag widget runtime | experimental |
-| `qs.ui.icons` | `icon` | Lucide icon naming | product |
-| `qs.ui.scheduler` | `create` | render scheduling | product |
-
-Critical gap: **there is no product view-type renderer registry**. Adding a new `:type` in a plugin view does not give the product a renderer; the Workbench `case` must be edited. This is the single largest blocker for Obsidian/Notion-style third-party UI plugins.
-
-### 2.6 System/host API
-
-There is no injected `sys` service yet. Plugins are trusted code in the same nbb classpath and packages are called directly; this is an internal API, not a capability boundary.
-
-| Namespace | Key functions | Role | Status |
-| --- | --- | --- | --- |
-| `qs.runtime.application` | `create`, `compose!`, `own!`, `stop!`, `running?`, `record!`, `inspect` | process-local resource ownership and trace | **stable internal** |
-| `qs.runtime.composition` | `resolve-profile` | profile/bundle resolution | stable internal |
-| `qs.config` | `defaults`, `normalize` | server config precedence | internal |
-| `qs.http` | `json`, `edn`, `html`, `read-body`, `read-bytes`, `query`, `create-server`, `stop!` | transport helpers | internal |
-| `qs.auth` | `authorize`, `all-scopes` | bearer/loopback v1 authorization | internal |
-| `qs.static` | `serve` | safe static file serving | product |
-| `qs.fs` | `exists?`, `ensure-dir!`, `read-json`, `read-edn`, `write-json!` | filesystem helpers | internal |
-| `qs.discovery` | `plugins`, `registry`, `report` | discovery/index payloads | internal |
-| `qs.plugin-paths` | `directories` | plugin directory names | internal |
-| `qs.modules` | loader/validation | manifests and trusted feature metadata | internal |
-| `apps/qs/src/qs/main.cljs` | `start` | root initialization, API + browser routes, listener | internal |
-| `apps/qs/boot.mjs` | `start`, `stop` | app composition and trusted binding | internal |
-| `apps/qs/src/qs/workbench/host.cljs` | `bind-routes`, `routes` | browser transport, assets, markdown rendering | internal |
-
-Missing sys APIs:
-
-- injected service/context for plugins
-- capability-scoped fs/network/auth access
-- plugin lifecycle hooks
-- versioned host service contracts
-- per-plugin teardown beyond command runtime and app resource ownership
-
-### 2.7 Domain APIs
-
-| Namespace | Key functions | Role | Status |
-| --- | --- | --- | --- |
-| `qs.spaces` | `load`, `ensure!`, `find-space`, `list-spaces`, `space-root`, `tree`, `pages`, `read-page`, `write-page!`, `create-page!`, `create-folder!`, `rename!`, `move-page!`, `trash!`, `overview` | generic space registry + page model | **moved to `packages/qs-base`; stable internal** |
-| `qs.page` | `parse-frontmatter`, `read-one` | Markdown page format | moved to base |
-| `qs.pim` | `vocabulary`, `state`, `space-info`, `put-blob`, `get-blob`, `create-preview`, `get-preview`, `commit-preview`, `get-record`, `query`, `changes`, `resolve-space`, `get-transaction`, `object-model` | PIM records/preview/commit/receipt/query | **current package, splitting next** |
-| `qs.pim.task` | `plan`, `task-op?`, `managed?`, `reserved-meta?` | portable task transition planning | **current package, splitting next** |
-
-Current PIM status:
-
-- Generic spaces/page model: moved to `qs-base`.
-- PIM records/tasks: still `packages/qs-pim`.
-- Host API still imports `qs.pim` directly.
-- PIM v1 routes are still mounted by `qs.api`, not plugin contributions.
-- `plugins/qs-pages`, `qs-records`, `qs-tasks`, `qs-calendar` do not exist yet.
-- `bundles/qs-pim` is still a bundle that selects the PIM package through the server app; it is not yet a pure composing bundle of flat plugins.
-
-## 3. End-to-end flows
-
-### Browser command
-
-```text
-view/intent
-  → apps/qs workbench execute!
-  → POST /api/commands
-  → qs.workbench.host route
-  → qs.commands/invoke!
-  → command handler (server)
-  → {:effects [...]}
-  → JSON response
-  → apps/qs apply-effects!
-  → store patch / history / overlay / ...
-```
-
-### Plugin/feature binding
-
-```text
-profile
-  → composition/resolve-profile
-  → bundle plugin IDs + trusted feature paths
-  → qs.modules/read-plan
-  → boot/bindFeatures
-  → feature manifest + commands/views/devices
-  → host snapshot (registry)
-  → command runtime / workbench payload
-```
-
-### UI (product vs lab)
-
-```text
-product: plugin view type → fixed Workbench renderer case
-lab:     UI v1 docs → qs.ui.catalog/assemble → semantic/plan → hiccup/zag
-```
-
-The product does **not** yet use the generic UI v1 semantic pipeline. That is why the lab APIs are marked experimental despite being useful prototypes.
-
-## 4. Completeness matrix
-
-| Capability | Status | Evidence / gap |
+| 경계 | Namespace / 대표 함수 | 구현과 빈 곳 |
 | --- | --- | --- |
-| Definition registry and duplicate/missing validation | **complete** | `qs.core.registry`, contract tests |
-| Bundle/profile resolution | **complete** | `resolve-profile`, profile files, tests |
-| Plugin/feature manifests, feature requires/defaults | **complete for shipped plugins** | `plugin.edn`, `qs.modules`, tests |
-| Trusted feature binding | **complete for shipped code** | boot bindFeatures; no third-party runtime loading |
-| Plugin categories/tags metadata | **complete (initial)** | loader/composition validation |
-| Command runtime, tracing, cancellation | **complete** | `qs.commands`, `qs.cancellation`, tests |
-| Command effect contract | **partial** | string effect handlers in product; no schema registry |
-| Sys service/capability API | **missing** | direct imports, no plugin context |
-| Product view-type contribution registry | **missing** | fixed `case` in `view.cljc` |
-| UI v1 document/semantic engine | **experimental** | lab path; not product |
-| Dynamic plugin load/unload | **missing** | process-start binding only |
-| Per-plugin feature runtime toggle | **partial** | bundle `:default-features`/feature defaults; no per-plugin feature config |
-| Bundle defaults/overrides | **missing** | contract documented; runtime not evaluating |
-| Spaces/pages in base | **complete** | `packages/qs-base/src/qs/spaces.cljs`, `page.cljc` |
-| PIM package removed | **missing** | still `packages/qs-pim` |
-| Host PIM direct import removed | **missing** | `qs.api` requires `qs.pim` |
-| Flat PIM plugins | **missing** | plan in [pim-split](pim-split.md) |
-| Marketplace install/discovery | **partial** | discovery/registry payload; no install lifecycle |
-| PWA/product shell | **complete** | browser/PWA tests |
+| **Contribution / core** | [`qs.core.registry`](../../packages/qs-core/src/qs/core/registry.cljc) — `snapshot`, `definitions-at` | 순수 정의 값·ref 검증. 등록 서비스/범용 저장소 없음. [레지스트리 비교](../core/registry.md) |
+| **Base** | [`qs.command.catalog`](../../packages/qs-base/src/qs/command/catalog.cljc) — `index`, `metadata`, `namespaces`; [`qs.spaces`](../../packages/qs-base/src/qs/spaces.cljs) — `find-space`, `list-spaces`, `tree`, `read-page`; [`qs.page`](../../packages/qs-base/src/qs/page.cljc) — `read-one`, `parse-frontmatter` | Command 어휘, Space 등록, 원문 I/O. `qs.page`는 reader를 받지만 `qs.spaces`는 Node 파일에 연결. [Base](../base/pages.md) |
+| **Plugin / definition binding** | [`qs.modules`](../../packages/qs-host/src/qs/modules.cljs) — `load-selected`, `valid-views`, `valid-containers`, `valid-modules`, `diagnostics`; [`qs.workbench.legacy-plan`](../../apps/qs/src/qs/workbench/legacy_plan.cljs) — `read-plan`, `with-trusted-contributions`; [`boot.mjs`](../../apps/qs/boot.mjs#L33-L89) — `bindFeatures` (private) | legacy 입력과 `:features`를 읽고, 승인된 shipped 코드만 부팅에서 바인딩. runtime load/unload, capabilities 없음. [포맷](../features/plugin-features.md) |
+| **Bundle / profile** | [`qs.runtime.composition`](../../packages/qs-runtime/src/qs/runtime/composition.cljc) — `resolve-profile` | `web`/`headless`가 provider·plugin·선택 feature를 결정. 현재 resolver는 dependency-first 순회, 중복 방문 제거 및 누락/순환 진단. space별 bundle 합성·bundle defaults/overrides는 미구현. 기존 Workbench view별 config merge는 별도 호환 정책. [대상 모델](composition-model.md) |
+| **Command / runtime** | [`qs.commands`](../../packages/qs-runtime/src/qs/commands.cljc) — `create!`, `invoke!`, `execute!`, `cancel-request!`; [`qs.cancellation`](../../packages/qs-runtime/src/qs/cancellation.cljc) — `source`, `token` | app-owned handler와 active 요청, cooperative 취소/trace. queue, 강제 abort/rollback이나 공통 effect registry 없음. [동작 방식](../runtime/commands.md) |
+| **Sys / host** | [`qs.runtime.application`](../../packages/qs-runtime/src/qs/runtime/application.cljs) — `compose!`, `own!`, `stop!`, `inspect`; [`qs.config`](../../packages/qs-host/src/qs/config.cljs) — `normalize`; [`qs.http`](../../packages/qs-host/src/qs/http.cljs) — `create-server`, `read-body`, `edn`; [`qs.auth`](../../packages/qs-host/src/qs/auth.cljs) — `authorize`; [`qs.fs`](../../packages/qs-host/src/qs/fs.cljs) — `read-edn`, `write-json!` | 내부 helper와 Node adapter. 동일한 `sys` wire protocol, plugin별 scope/격리는 미구현. [호스트 경계](../host/capabilities.md) |
+| **UI / Workbench** | [`qs.workbench`](../../apps/qs/src/qs/workbench.cljs) — `assemble`, `payload`; [`qs.ui.design`](../../packages/qs-ui/src/qs/ui/design.cljc) — `compile-design`, `slot-class`; [`qs.ui.scheduler`](../../packages/qs-ui/src/qs/ui/scheduler.cljs) — `create`; [`qs.runtime.nexus`](../../packages/qs-runtime/src/qs/runtime/nexus.cljs) — `create`, `dispatch!` | EDN 뷰/배치와 고정 제품 renderer, PWA, render coalescing. Nexus는 브라우저에서 사용 중, re-frame2는 비활성 후보. [엔진](../runtime/engines.md), [UI 주소](../ui/ux/components.md) |
+| **UI / Lab** | [`qs.ui.catalog`](../../packages/qs-ui/src/qs/ui/catalog.cljc) — `assemble`, `validate-editor-layout!`; [`qs.ui.semantic`](../../packages/qs-ui/src/qs/ui/semantic.cljc) — `views-at`, `plan`, `observe`; [`qs.ui.hiccup`](../../packages/qs-ui/src/qs/ui/hiccup.cljs) — `bind-view`; [`qs.ui.zag`](../../packages/qs-ui/src/qs/ui/zag.cljs) — `runtime`, `start!`, `dispose!`, `binding-for` | 선언 문서→계획→live widget의 실험 경로. 제품 renderer/registry가 이를 사용하지 않는다. |
+| **Domain** | [`qs.pim`](../../packages/qs-pim/src/qs/pim.cljs) — `space-id`, `vocabulary`, `create-preview`, `commit-preview`, `query`, `changes`; [`qs.pim.task`](../../packages/qs-pim/src/qs/pim/task.cljc) — `plan`; [`qs.objects`](../../plugins/qs-objects/src/qs/objects.cljs) — `inbox`, `capture!`, `refresh!` | v1 record authority와 별도 Time Inbox MVP가 존재한다. host의 PIM import, record/task 패키지, 동기 object projection은 남아 있다. [PIM split](../features/pim-split.md), [인덱스 제안](../features/markdown-objects.md) |
 
-## 5. What this means for Obsidian/SilverBullet/Notion features
+## 실제 흐름 / 호환 표면
 
-Can be built with the current substrate:
+```text
+web profile → runtime resolve-profile → legacy-plan/read-plan
+  → core snapshot + trusted binding → command catalog + Workbench projection
 
-- commands and shortcuts
-- server-side domain commands and effects already recognized by the product
-- static views registered by `plugin.edn`/feature data for existing view types
-- page/space operations via `qs.spaces`
-- PIM records via the current `/v1` API and package
-- command palette/page picker/input prefix features
-
-Blocked or expensive today:
-
-- a new custom visual editor
-- a new view type with its own renderer
-- a plugin that injects a settings page without editing the product
-- a plugin that dynamically installs/uninstalls at runtime
-- a plugin that owns its own HTTP API route without host changes
-- a third-party plugin with limited fs/network capabilities
-- a graph/backlink pane with a new visualization type unless the workbench renderer is extended
-
-## 6. Next low-level APIs, in priority order
-
-1. **View type registry** — `:view/type` → renderer component; product Workbench consumes registry.
-2. **Plugin context/sys API** — explicit service handles for fs, http, config, auth, app lifecycle; capability metadata.
-3. **Command effect schema registry** — named effects with payload schemas and client handlers.
-4. **PIM route contribution API** — plugins can register `/v1`/API routes without host edits.
-5. **Bundle defaults/overrides evaluation** — layer contract from [composition model](composition-model.md).
-6. **Per-plugin feature selection** — profile/space selects features, not just plugins.
-7. **Dynamic install/lifecycle** — only after trust/capability and diagnostics exist.
-
-## 7. Verification entry points
-
-```sh
-npm run test:contracts
-npm --prefix apps/qs test
-npm --prefix apps/qs run test:browser:built
-node test/integration/server-smoke.mjs
-node bin/qs.mjs dev check plugins/qs-workbench
-node bin/qs.mjs dev check plugins/qs-objects
+Replicant DOM action → Nexus → local handler (필요시 HTTP command)
+  → POST /api/commands → qs.commands/invoke! → handler + token
+  → JSON response → Workbench의 고정 apply-effects!
 ```
 
-Related documents:
+- 선언 예시는 [Workbench feature manifest](../../plugins/qs-workbench/plugin.edn)와 [palette feature](../../plugins/qs-workbench/features/palette.cljc). View `:type`을 선언하는 것과 렌더러를 지원하는 것은 별개다. unsupported type을 선언한다고 새 editor/pane가 그려지지 않는다.
+- `GET /api/workbench?space=…` EDN은 resolved view/container, metadata, config provenance/diagnostic을 보여준다. JSON command는 `{id,args,context,requestId}`; `POST /api/commands/cancel`은 `{requestId}`. 응답 effect(`store/patch`, `overlay/open`, `history/push` 등)는 앱 내부 어휘다.
+- `/v1` EDN은 별도 [외부 데이터 계약](api-v1.md)이다. CLI/MCP와 PIM 상태·revision을 이 경계에서 보존한다. `headless`가 browser plan을 건너뛰어도 v1을 제공한다.
+- [파일 관측 pilot](file-observation.md)은 허용된 Space의 한 파일과 범위가 분명한 복구 묶음만 제공한다. 읽기용 EAV/PIM 통합과 물리 저장소 이동은 별도다.
+- [발견용 목록](../../packages/qs-host/src/qs/discovery.cljs)은 실행 권한이나 설치 레지스트리가 아니다. 현재 host는 예전 `/api/discovery` 링크에도 discovery route를 mount하지 않는다.
 
-- [Composition model](composition-model.md)
-- [Plugin and feature layout](plugin-features.md)
-- [PIM split](pim-split.md)
-- [Bundles](bundles.md)
-- [Packages](packages.md)
-- [Glossary](../foundations/glossary.md)
+## 다음 검증 — 두 트랙
+
+1. **Outline 기능 + contribution/UI API**: 하나의 읽기 전용 뷰를 선택·비선택하고 renderer lookup과 `Inspect → owner/source`를 검증한다. 주소/배치를 바꿔도 definition identity는 유지한다.
+2. **페이지/Backlinks 기능 + sys/runtime API**: read-only page capability(Node와 fake), parser LoD, page 단위 invalidate/publish/diagnostics를 검증한다. [cold/warm/hot 제안](../runtime/execution-paths.md).
+3. **Markdown checkbox·table/관리 Task + command/index API**: source 변환, view preview와 PIM 거래 경계를 확인한다. 일반 statechart·모든 데이터용 fact store를 선행 도입하지 않는다.
+
+구현 확인: [현행 인벤토리 및 테스트](current-inventory.md) · [데이터/UX 호환 계약](contracts.md). 위 1–3은 검토 순서이며 실행 완료나 ADR 승인을 뜻하지 않는다.

@@ -12,6 +12,27 @@ const JOURNAL_HELP = `  qs journal capture (<text> | --text TEXT | --file FILE |
   qs journal export --zone IANA-ZONE [--day YYYY-MM-DD] [--space name]
   qs journal receipt <operation-id> <preview-id> <preview-digest> [--space name]`
 
+const ARTIFACT_COMMANDS = `  qs artifact inspect <path> [--space name]
+  qs artifact export <path> --out NEW_DIR [--space name]
+  qs artifact verify <package>
+  qs artifact diff <before-package> <after-package>
+  qs artifact restore <package> --out NEW_DIR`
+
+const ARTIFACT_HELP = `${ARTIFACT_COMMANDS}
+
+  Inspect reads metadata only. Export and restore create a new directory under an existing parent.
+  Verify, diff and restore are offline. A package preserves one observed file, not Space history.`
+
+const REVISION_HELP = `  qs revision status [--space name]
+  qs revision log [--limit N] [--before REV] [--q TEXT] [--space name]
+  qs revision show <rev> [--space name]
+  qs revision changes <rev> [--space name]
+  qs revision diff [<rev>] [--from REV] [--to HEAD|WORKING] [--path PATH] [--space name]
+  qs revision file <rev> <path> [--out FILE] [--space name]
+  qs revision init [--mode manual|managed|disabled] [--space name]
+  qs revision snapshot [--message TEXT] [--operation-id UUID] [--expected-head REV] [--space name]
+  qs revision receipt <operation-id> [--space name]`
+
 const HELP = `qs — Quicksilver PIM CLI
 
 usage:
@@ -25,6 +46,7 @@ usage:
   qs preview --file ops.edn [--space name]
   qs commit <preview-id> <preview-digest> [--operation-id uuid] [--space name]
 ${JOURNAL_HELP}
+${ARTIFACT_COMMANDS}
   qs changes [--after N] [--space name]
   qs blob put <file> [--sha sha256:...] [--space name]
   qs blob get <sha256> [--out FILE] [--space name]
@@ -33,6 +55,7 @@ ${JOURNAL_HELP}
   qs model [--space name]
   qs pages [--space name]
   qs page <path> [--space name]
+  qs revision ...                inspect or snapshot Markdown revisions
   qs mcp                         start the MCP stdio server
   qs help
 
@@ -128,6 +151,96 @@ async function journal (sub, argv) {
   return print(sub === 'export' ? stringifyEdn(snapshot) : snapshot)
 }
 
+async function artifact (sub, argv) {
+  if (!sub || ['help', '--help', '-h'].includes(sub)) return print(`usage:\n${ARTIFACT_HELP}`)
+  if (!['inspect', 'export', 'verify', 'diff', 'restore'].includes(sub)) {
+    throw new QsError(`unknown artifact command "${sub}" (try qs artifact help)`)
+  }
+  const observe = sub === 'inspect' || sub === 'export'
+  const write = sub === 'export' || sub === 'restore'
+  const options = {
+    ...(observe ? { space: { type: 'string' } } : {}),
+    ...(write ? { out: { type: 'string' } } : {}),
+  }
+  const { values, positionals } = parseArgs({ args: argv, options, allowPositionals: true })
+  if (positionals.length !== (sub === 'diff' ? 2 : 1) || positionals.some(value => !value)) {
+    throw new QsError(`wrong number of arguments for qs artifact ${sub} (try qs artifact help)`)
+  }
+  const [path, after] = positionals
+  const out = write ? requireValue(values, 'out') : undefined
+  if (sub === 'inspect') return print(await client(values).observeFile(values.space, path))
+
+  const { exportMrr, verifyMrr, diffMrr, restoreMrr } = await import('../lib/mrr.js')
+  if (sub === 'export') return print(await exportMrr(await client(values).observeFile(values.space, path, { include: 'bytes' }), out))
+  if (sub === 'verify') return print(await verifyMrr(path))
+  if (sub === 'diff') return print(await diffMrr(path, after))
+  return print(await restoreMrr(path, out))
+}
+
+async function revision (sub, argv) {
+  if (!sub || ['help', '--help', '-h'].includes(sub)) return print(`usage:\n${REVISION_HELP}`)
+  const { flags, positional } = args(argv)
+  const c = client(flags)
+  const space = c.defaultSpace
+  const requirePos = (index, usage) => {
+    if (!positional[index]) throw new QsError(usage)
+    return positional[index]
+  }
+  switch (sub) {
+    case 'status':
+      return print(await c.revisionStatus(space))
+    case 'log':
+      return print(await c.revisionLog(space, {
+        limit: flags.limit === undefined ? 50 : Number(flags.limit),
+        before: typeof flags.before === 'string' ? flags.before : undefined,
+        q: typeof flags.q === 'string' ? flags.q : undefined,
+        path: typeof flags.path === 'string' ? flags.path : undefined,
+      }))
+    case 'show':
+      return print(await c.revisionCommit(space, requirePos(0, 'usage: qs revision show <rev>')))
+    case 'changes':
+      return print(await c.revisionChanges(space, requirePos(0, 'usage: qs revision changes <rev>')))
+    case 'diff': {
+      const path = typeof flags.path === 'string' ? flags.path : undefined
+      if (positional[0]) return print(await c.revisionDiff(space, positional[0], path))
+      if (typeof flags.from !== 'string' && typeof flags.to !== 'string') {
+        throw new QsError('usage: qs revision diff <rev> | --from REV [--to HEAD|WORKING]')
+      }
+      return print(await c.revisionRangeDiff(space, {
+        from: typeof flags.from === 'string' ? flags.from : undefined,
+        to: typeof flags.to === 'string' ? flags.to : 'HEAD',
+        path,
+      }))
+    }
+    case 'file': {
+      const rev = requirePos(0, 'usage: qs revision file <rev> <path>')
+      const file = requirePos(1, 'usage: qs revision file <rev> <path>')
+      const bytes = await c.revisionFile(space, rev, file)
+      if (typeof flags.out === 'string') {
+        const { writeFile } = await import('node:fs/promises')
+        await writeFile(flags.out, bytes)
+        return print(`wrote ${flags.out}`)
+      }
+      process.stdout.write(bytes)
+      return
+    }
+    case 'init':
+      return print(await c.revisionInit(space, typeof flags.mode === 'string' ? flags.mode : 'manual'))
+    case 'snapshot': {
+      const operationId = typeof flags['operation-id'] === 'string' ? flags['operation-id'] : randomUUID()
+      return print(await c.revisionSnapshot(space, {
+        'operation-id': operationId,
+        message: typeof flags.message === 'string' ? flags.message : undefined,
+        'expected-head': typeof flags['expected-head'] === 'string' ? flags['expected-head'] : undefined,
+      }))
+    }
+    case 'receipt':
+      return print(await c.revisionReceipt(space, requirePos(0, 'usage: qs revision receipt <operation-id>')))
+    default:
+      throw new QsError(`unknown revision command "${sub}" (try qs revision help)`)
+  }
+}
+
 async function main (argv) {
   const [command, ...rest] = argv
   if (!command || command === 'help' || command === '--help' || command === '-h') return process.stdout.write(HELP)
@@ -169,6 +282,8 @@ async function main (argv) {
   }
 
   if (command === 'journal') return journal(rest[0], rest.slice(1))
+  if (command === 'revision') return revision(rest[0], rest.slice(1))
+  if (command === 'artifact') return artifact(rest[0], rest.slice(1))
 
   if (command === 'records') {
     const [sub, ...tail] = rest

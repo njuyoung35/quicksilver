@@ -2,6 +2,7 @@
 author: deepseek
 title: Development
 date: 2026-12-09
+human_read_pct: null
 ---
 # Development
 
@@ -58,7 +59,7 @@ node test/integration/server-smoke.mjs    # real product server/API smoke
 npm --prefix apps/qs test    # CLJC/CLJS unit tests
 npm --prefix apps/qs run test:browser:built
 npm --prefix packages/qs test             # CLI transport tests
-node --test packages/qs/test/journal-v1.mjs
+node --test packages/qs/test/journal-v1.mjs packages/qs/test/artifact-v1.mjs packages/qs/test/revision-v1.mjs
 ```
 
 `test:browser:built` requires both product and lab releases; run `npm run build` in the bundle first. Product artifact scanning rejects lab-only fixtures.

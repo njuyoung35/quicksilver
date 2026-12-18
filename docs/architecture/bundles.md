@@ -2,6 +2,7 @@
 author: deepseek
 status: composition
 date: 2026-12-09
+human_read_pct: null
 ---
 # Bundles and profiles
 
@@ -53,4 +54,4 @@ The pure command-palette engine is `plugins/qs-workbench/src/qs/workbench_palett
 1. A profile selects bundles; a bundle selects plugins/features.
 2. A feature is additive and may be disabled by profile/config; it does not change the UI host.
 3. A data-only plugin is read without evaluating code. Only explicitly trusted modules are bound.
-4. Failure during activation releases owned resources in reverse order and leaves the previous composition intact.
+4. App initialization failure releases resources owned by that attempt in reverse order. There is no hot composition replacement today.

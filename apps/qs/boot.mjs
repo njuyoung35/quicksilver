@@ -131,6 +131,7 @@ export async function start(config = {}) {
       addSource(join(ROOT, 'packages/qs-base/src'))
       addSource(join(ROOT, 'packages/qs-runtime/src'))
       addSource(join(ROOT, 'packages/qs-host/src'))
+      addSource(join(ROOT, 'packages/qs-revision/src'))
       addSource(join(ROOT, 'packages/qs-pim/src'))
       addSource(join(ROOT, 'apps/qs/src'))
       readEdnJson = await loadString('(fn [text] (js/JSON.stringify (clj->js (clojure.edn/read-string text))))')

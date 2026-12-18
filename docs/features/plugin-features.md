@@ -2,6 +2,7 @@
 author: deepseek
 status: extension contract
 date: 2026-12-09
+human_read_pct: null
 ---
 # Plugin and feature layout
 
@@ -65,6 +66,6 @@ The browser renderer stays in `apps/qs`; that is an intentional adapter boundary
 ## Related
 
 - [Extension model](extension.md)
-- [Bundles](bundles.md)
+- [Bundles](../architecture/bundles.md)
 - [Command palette](command-palette.md)
 - ADR-0025/0026 in [adr.md](../adr.md)

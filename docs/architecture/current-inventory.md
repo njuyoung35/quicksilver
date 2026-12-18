@@ -2,6 +2,7 @@
 author: deepseek
 status: current branch inventory
 date: 2026-12-09
+human_read_pct: null
 ---
 # Current inventory
 
@@ -28,7 +29,7 @@ DSH index.js / apps/qs/dev.mjs
 | `packages/qs-base/src/qs/` | Generic space/page model and standard command metadata |
 | `packages/qs-host/src/qs/` | Node HTTP/fs/auth/config/discovery/compatibility manifests |
 | `packages/qs-ui/src/qs/ui/` | Compiler, renderer adapters, design resources |
-| `packages/qs-pim/src/qs/` | Spaces, PIM, preview/commit, Task domain |
+| `packages/qs-pim/src/qs/` | PIM records, preview/commit, managed Task domain |
 | `apps/qs/` | Single product app: host, browser build, lab dev surface, browser tests |
 | `profiles/` | Host profiles (`web`, `headless`) |
 | `apps/qs/workbench.bundle.edn` | Surface composition manifest |
@@ -53,10 +54,10 @@ DSH index.js / apps/qs/dev.mjs
 | `node --test packages/qs/test/journal-v1.mjs` | 1 real loopback v1 integration pass |
 | clean package boot | pass: 156-file tarball; headless UI 404; web index/JS/API, manifest/sw, favicons and light/dark PWA icons 200 |
 
-The single-app/profile migration is complete; the PIM package-to-flat-plugin migration remains (see [composition model](composition-model.md)). The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
+See the [code-verified namespace inventory](platform-api.md) for the API boundaries. The single-app/profile migration is complete; the PIM package-to-flat-plugin migration remains (see [composition model](composition-model.md)). The browser bundle uses Nexus `2026.08.1` for declarative action dispatch. re-frame2 remains a pinned source candidate (`a76a8945…`, `0.0.1.alpha`) and is not an active dependency.
 
 ## Preserved contracts
 
 - `/api` command IDs/effects, `/v1` EDN API, `spaces.edn`, Markdown page paths, PIM state/commit/receipt formats, and CLI/MCP package boundaries.
-- `docs/approved/ux.md` is human-owned and unchanged.
+- The [human-owned UX body](../approved/ux.md) and approvals are unchanged. [Desktop/mobile reading sheets](../ui/ux/components.md) are descriptive.
 - Operational vaults and the DSH profile were not used or modified.

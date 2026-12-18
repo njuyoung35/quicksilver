@@ -2,6 +2,7 @@
 author: deepseek
 status: migration plan
 date: 2026-12-10
+human_read_pct: null
 ---
 # PIM split
 
@@ -46,11 +47,11 @@ The current host imports PIM directly:
 
 Before removing `packages/qs-pim`:
 
-1. Move generic spaces into `packages/qs-base`.
-2. Define a plugin contribution for PIM v1 HTTP routes and commands (or a host service that plugins register with).
-3. Make the host API mount PIM routes from the composed bundle, not import `qs.pim`.
-4. Make workbench use generic space/base APIs plus command routes.
-5. Make CLI use `/v1`/HTTP rather than PIM internals.
+1. **Done:** move generic spaces into `packages/qs-base`.
+2. Define a trusted plugin contribution or explicit service binding for PIM routes and commands.
+3. Make the host mount the existing v1 routes from the selected composition, not import `qs.pim`.
+4. Keep Workbench on generic space/base APIs and the existing command/data routes.
+5. **Already the boundary:** CLI/MCP use `/v1`/HTTP; keep this contract as implementations move.
 
 A plugin that is not selected must contribute no routes, commands, state or startup effects.
 
@@ -74,11 +75,11 @@ At each step keep:
 
 ## Composition
 
-`bundles/qs-pim` is a layer, not a package. It may override plugin defaults; it must not deep-merge configurations by default. Use whole-config replacement and explicit defaults per plugin, matching [composition model](composition-model.md).
+`bundles/qs-pim` is a layer, not a package. It may override plugin defaults; it must not deep-merge configurations by default. Use whole-config replacement and explicit defaults per plugin, matching [composition model](../architecture/composition-model.md).
 
 - PIM bundle requires `qs-base`.
 - Pages/records/tasks/calendar may be selected independently where the feature set allows.
-- The personal profile enables the full PIM bundle; a specialized pack may select a subset.
+- A **personal space composition** may select the full PIM bundle; a specialized pack may select a subset. `web`/`headless` remain host profiles, not personal/team space types.
 - A space template selects the bundle/pack; it does not start another app.
 
 ## Tests
@@ -91,7 +92,7 @@ At each step keep:
 
 ## Related
 
-- [Composition model](composition-model.md)
-- [Packages](packages.md)
-- [Bundles](bundles.md)
-- [Refactor map](refactor-map.md)
+- [Composition model](../architecture/composition-model.md)
+- [Packages](../architecture/packages.md)
+- [Bundles](../architecture/bundles.md)
+- [Refactor map](../architecture/refactor-map.md)

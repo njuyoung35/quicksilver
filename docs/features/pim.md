@@ -3,6 +3,7 @@ title: PIM vocabulary and import plan
 author: deepseek
 date: 2026-12-06
 status: draft
+human_read_pct: null
 ---
 
 # PIM vocabulary and import plan
@@ -121,10 +122,9 @@ Safety rules:
 - imported provenance is never replaced by a later classification;
 - the source archive can be retained or removed by explicit policy.
 
-## 6. API — pending contract
+## 6. API — pending importer design
 
-The source machine will provide the report/design. Until then, **no endpoint is
-invented**. It should define two connected surfaces:
+The [v1 API](../architecture/api-v1.md) already offers blob, preview, and commit operations. The source-machine design will inform orchestration on top of these; the following are questions, not new endpoints. Consider two surfaces:
 
 **material transfer** — archive/chunks, manifest, checksums, extraction paths,
 retention and size limits;
@@ -151,8 +151,8 @@ manifest, a staging state and a commit/report step. See
 
 ## 7. Next implementation slices
 
-1. `.qs/pim/records.edn` append/read/validate primitives.
-2. object-index projection over PIM records.
+1. Preserve the shipped `state.edn` / commit / receipt contract when separating host and PIM.
+2. Consider PIM record projections independently of the [Markdown index](markdown-objects.md).
 3. a read-only `objects/pim` view for counts, unknown types and import jobs.
 4. import manifest reader + checksum verification (without HTTP).
 5. upload endpoint once the contract arrives.

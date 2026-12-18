@@ -20,6 +20,10 @@ const config = {
   pluginsDir: process.env.QS_PLUGINS ?? `${ROOT}plugins`,
   registryFile: process.env.QS_REGISTRY ?? `${ROOT}registry/index.json`,
   spacesFile: process.env.QS_SPACES ?? `${ROOT}spaces.edn`,
+  fileObservationSpaces: (process.env.QS_FILE_OBSERVATION_SPACES ?? '')
+    .split(',').map(name => name.trim()).filter(Boolean),
+  revisionSpaces: (process.env.QS_REVISION_SPACES ?? '')
+    .split(',').map(name => name.trim()).filter(Boolean),
   clientDir,
 }
 

@@ -3,6 +3,7 @@ title: Quicksilver v1 PIM API
 author: DeepSeek Harness
 date: 2026-12-06
 status: implemented subset
+human_read_pct: null
 ---
 
 # Quicksilver v1 PIM API
@@ -101,6 +102,20 @@ All success bodies are EDN unless noted.
 | `GET /v1/spaces/{space}/previews/{id}` | read preview/request | read |
 | `PUT /v1/spaces/{space}/transactions/{operation-id}` | commit preview | commit |
 | `GET /v1/spaces/{space}/transactions/{operation-id}` | idempotent receipt | commit |
+| `GET /v1/spaces/{space}/revisions/status` | revision mode/head/commits/uncommitted | read |
+| `GET /v1/spaces/{space}/revisions?limit=&before=&q=&path=` | revision commit log, optionally one path | read |
+| `GET /v1/spaces/{space}/revisions/{rev}` | one commit + changed files | read |
+| `GET /v1/spaces/{space}/revisions/{rev}/changes` | changes in one commit | read |
+| `GET /v1/spaces/{space}/revisions/{rev}/files/*path` | exact bytes at a revision | read |
+| `GET /v1/spaces/{space}/revisions/{rev}/diff?path=` | unified commit/range diff (`text/plain`) | read |
+| `GET /v1/spaces/{space}/revisions/diff?from=&to=&path=` | range diff, full revs or `HEAD` | read |
+| `POST /v1/spaces/{space}/revisions/init` | enable `manual`/`managed`/`disabled` | commit |
+| `POST /v1/spaces/{space}/revisions` | manual Git snapshot | commit |
+| `GET /v1/spaces/{space}/revisions/operations/{operation-id}` | idempotent snapshot receipt | read |
+
+Revision routes exist only for Spaces named in the host's `revisionSpaces` allowlist; otherwise they are unregistered or return 404. `rev` must be a full 40/64-character object id. `diff` accepts full revisions, `HEAD`, and `WORKING` (working Markdown compared through an unreferenced tree; no commit is written). The store is a bare shadow Git repository at `<space>/.qs/revisions/git`; see [Git revision store](revision-git.md).
+
+The development [P1 file observation pilot](file-observation.md) adds a separate read-only `GET /v1/spaces/{space}/file-observation` on explicitly enabled Spaces only. It does not change page/record shapes, existing Blob endpoints, or any write permissions. It is not advertised as a generally available PIM capability.
 
 ### Space
 

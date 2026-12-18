@@ -2,6 +2,7 @@
 title: Formatting and linting space EDN
 author: DeepSeek Harness
 date: 2026-12-06
+human_read_pct: null
 ---
 
 # Formatting and linting space EDN

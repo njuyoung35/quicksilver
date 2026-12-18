@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,12 @@ import { workbenchDir } from '../../tool/surfaces.mjs';
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 
-async function startRuntimeServer() {
+const observedPath = 'Library/Observe # 한글.md';
+const originalBytes = '\uFEFF# Observation\n\n이전 줄\n\nUnchanged tail.\n';
+const notesObservation = '/v1/spaces/notes/file-observation';
+const digest = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+
+async function startRuntimeServer(observeNotesFiles, revisionNotes) {
   const root = await mkdtemp(join(tmpdir(), 'qs-runtime-e2e-'));
   await mkdir(join(root, 'spaces/notes/Library'), { recursive: true });
   await mkdir(join(root, 'spaces/archive'), { recursive: true });
@@ -18,6 +24,9 @@ async function startRuntimeServer() {
   await writeFile(join(root, 'spaces/notes/save.md'), '# Save me\n\ninitial\n');
   await writeFile(join(root, 'spaces/notes/Library/PIM.md'), '# PIM fixture\n\n```edn\n{:pim/pack 2 :pim/types {:pim/capture {:required #{:body}} :pim/task {:required #{:title}}}}\n```\n');
   await writeFile(join(root, 'spaces/archive/old.md'), '# Archive\n\nOld page.\n');
+  if (observeNotesFiles) {
+    await writeFile(join(root, 'spaces/notes', observedPath), originalBytes);
+  }
   await writeFile(join(root, 'spaces.json'), JSON.stringify({
     version: 1,
     spaces: [
@@ -38,6 +47,8 @@ async function startRuntimeServer() {
         pluginsDir: join(REPO, 'plugins'),
         profile: 'workbench',
         clientDir: workbenchDir,
+        ...(observeNotesFiles ? { fileObservationSpaces: ['notes'] } : {}),
+        ...(revisionNotes ? { revisionSpaces: ['notes'] } : {}),
       });
     } catch (error) {
       lastError = error;
@@ -45,6 +56,17 @@ async function startRuntimeServer() {
     }
   }
   if (!handle) throw lastError ?? new Error('could not start runtime server');
+  if (revisionNotes) {
+    const init = await fetch(`http://127.0.0.1:${handle.port}/v1/spaces/notes/revisions/init`, {
+      method: 'POST', headers: { 'content-type': 'application/edn' }, body: '{:mode :manual}',
+    });
+    expect(init.status).toBe(200);
+    const snapshot = await fetch(`http://127.0.0.1:${handle.port}/v1/spaces/notes/revisions`, {
+      method: 'POST', headers: { 'content-type': 'application/edn' },
+      body: '{:operation-id "55555555-5555-4555-8555-555555555555" :message "fixture snapshot"}',
+    });
+    expect(snapshot.status).toBe(200);
+  }
   return {
     root,
     url: `http://127.0.0.1:${handle.port}`,
@@ -75,8 +97,10 @@ async function seedJournalCapture (runtimeServer) {
 }
 
 const test = base.extend({
-  runtimeServer: [async ({}, use) => {
-    const server = await startRuntimeServer();
+  observeNotesFiles: [false, { scope: 'worker' }],
+  revisionNotes: [false, { scope: 'worker' }],
+  runtimeServer: [async ({ observeNotesFiles, revisionNotes }, use) => {
+    const server = await startRuntimeServer(observeNotesFiles, revisionNotes);
     try {
       await use(server);
     } finally {
@@ -102,6 +126,9 @@ const test = base.extend({
     expect(errors, 'uncaught runtime errors').toEqual([]);
   },
 });
+
+const pilot = test.extend({ observeNotesFiles: [true, { scope: 'worker' }] });
+const revisionPilot = test.extend({ revisionNotes: [true, { scope: 'worker' }] });
 
 export { expect, test };
 
@@ -214,6 +241,212 @@ test('switches spaces through the existing navigation command', async ({ workben
   await expect(page.locator('[data-wb-kind="page"][data-wb-path="old.md"]')).toBeVisible();
   await expect(page.locator('.qs-wb-status-path')).toHaveText('old.md');
   await expect(page.locator('.qs-wb-textarea')).toHaveValue(/# Archive/);
+});
+
+const inspectorToggle = (page) => page.getByRole('button', { name: 'Toggle right sidebar' });
+const fileObservation = (page) => page.getByRole('region', { name: 'File observation' });
+const openPage = (page, path) => page.locator(`[data-wb-kind="page"][data-wb-path="${path}"]`).click();
+const returnFocus = (page) => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+test('keeps File observation out of the default Inspector', async ({ workbench }) => {
+  const { page, requests } = workbench;
+  await inspectorToggle(page).click();
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
+  await expect(fileObservation(page)).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Revision history' })).toHaveCount(0);
+  await returnFocus(page);
+  expect([...requests]).not.toContain(notesObservation);
+});
+
+pilot.describe('File observation pilot', () => {
+  pilot('compares explicit on-disk observations without changing the draft or navigation', async ({ workbench }) => {
+    const { page, server, requests } = workbench;
+    await openPage(page, observedPath);
+    await expect(page.locator('.qs-wb-status-path')).toHaveText(observedPath);
+    await inspectorToggle(page).click();
+    const observation = fileObservation(page);
+    const capture = observation.getByRole('button', { name: 'Capture baseline' });
+    await expect(capture).toBeEnabled();
+    await returnFocus(page);
+    expect([...requests]).not.toContain(notesObservation);
+
+    const baselineRead = page.waitForResponse((response) => new URL(response.url()).pathname === notesObservation);
+    await capture.click();
+    const response = await baselineRead;
+    expect(response.ok()).toBe(true);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    expect(response.request().method()).toBe('GET');
+    const query = new URL(response.url()).searchParams;
+    expect(query.get('path')).toBe(observedPath);
+    expect(query.get('include')).toBe('preview');
+    const baselineDigest = observation.getByText(digest(originalBytes), { exact: true });
+    await expect(baselineDigest).toHaveCount(1);
+
+    const editor = page.getByRole('textbox', { name: 'Page editor' });
+    const loadedText = await editor.inputValue();
+    const draft = `${loadedText}\nEditor-only draft.`;
+    await editor.fill(draft);
+    const route = page.url();
+    const file = join(server.root, 'spaces/notes', observedPath);
+    const externalBytes = originalBytes.replace('이전 줄', '새 줄').replaceAll('\n', '\r\n');
+    await writeFile(file, externalBytes);
+
+    await observation.getByRole('button', { name: 'Check again' }).click();
+    await expect(observation.getByRole('status')).toHaveText('Bytes differ from the baseline.');
+    await expect(observation.getByText(digest(externalBytes), { exact: true })).toBeVisible();
+    await expect(baselineDigest).toHaveCount(1);
+    await expect(observation.getByText('Markdown changed span')).toBeVisible();
+    await expect(observation.getByText('Baseline line 3')).toBeVisible();
+    await expect(observation.getByText('Latest line 3')).toBeVisible();
+    await expect(observation.locator('pre')).toHaveText(['이전 줄', '새 줄']);
+    await expect(editor).toHaveValue(draft);
+    await expect(page.locator('.qs-wb-status-dirty')).toBeVisible();
+    await expect(page).toHaveURL(route);
+    expect(await readFile(file, 'utf8')).toBe(externalBytes);
+    // Restoring the originally loaded editor text remains clean, independently of the observed bytes.
+    await editor.fill(loadedText);
+    await expect(page.locator('.qs-wb-status-dirty')).toHaveCount(0);
+    await editor.fill(draft);
+
+    await writeFile(file, originalBytes);
+    await returnFocus(page);
+    await expect(observation.getByRole('status')).toHaveText('The observed bytes match the baseline.');
+    await expect(baselineDigest).toHaveCount(2);
+    await expect(editor).toHaveValue(draft);
+    await expect(page.locator('.qs-wb-status-dirty')).toBeVisible();
+  });
+
+  pilot('drops a late observation after leaving and returning to the same path', async ({ workbench }) => {
+    const { page } = workbench;
+    await inspectorToggle(page).click();
+    const observation = fileObservation(page);
+    const capture = observation.getByRole('button', { name: 'Capture baseline' });
+    const release = Promise.withResolvers();
+    const intercepted = Promise.withResolvers();
+    await page.route((url) => url.pathname === notesObservation, async (route) => {
+      try {
+        const response = await route.fetch();
+        intercepted.resolve(route.request());
+        await release.promise;
+        await route.fulfill({ response });
+      } catch (error) {
+        intercepted.reject(error);
+        throw error;
+      }
+    }, { times: 1 });
+
+    try {
+      await capture.click();
+      const stale = await intercepted.promise;
+      await expect(capture).toBeDisabled();
+      await openPage(page, 'hello.md');
+      await expect(page.locator('.qs-wb-status-path')).toHaveText('hello.md');
+      await openPage(page, 'index.md');
+      await expect(page.locator('.qs-wb-status-path')).toHaveText('index.md');
+      await expect(capture).toBeEnabled();
+
+      const delivered = page.waitForResponse((response) => response.request() === stale);
+      release.resolve();
+      const response = await delivered;
+      expect(response.ok()).toBe(true);
+      await response.finished();
+      // Allow the browser response callback and Workbench's animation-frame render to run.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await expect(capture).toBeEnabled();
+      await expect(observation.getByText('Baseline', { exact: true })).toHaveCount(0);
+
+      await capture.click();
+      await expect(observation.getByText('Baseline', { exact: true })).toBeVisible();
+      await page.locator('.qs-wb-space-select').selectOption('archive');
+      await expect(page.locator('.qs-wb-status-path')).toHaveText('old.md');
+      await expect(fileObservation(page)).toHaveCount(0);
+    } finally {
+      release.resolve();
+    }
+  });
+
+  pilot('compares binary digests and reports an unavailable file without a verdict', async ({ page, runtimeServer }) => {
+    const file = join(runtimeServer.root, 'spaces/notes/observation.bin');
+    const initial = Buffer.from([0, 255, 1]);
+    const changed = Buffer.from([0, 254, 1]);
+    await writeFile(file, initial);
+    await page.goto(`${runtimeServer.url}/s/notes/observation.bin`, { waitUntil: 'networkidle' });
+    await expect(page.locator('.qs-wb-status-path')).toHaveText('observation.bin');
+    await inspectorToggle(page).click();
+    const observation = fileObservation(page);
+    await observation.getByRole('button', { name: 'Capture baseline' }).click();
+    await expect(observation.getByText('Binary format; no Markdown text preview.')).toBeVisible();
+    await expect(observation.getByText(digest(initial), { exact: true })).toBeVisible();
+
+    await writeFile(file, changed);
+    await observation.getByRole('button', { name: 'Check again' }).click();
+    await expect(observation.getByRole('status')).toContainText('A Markdown comparison needs a text preview');
+    await expect(observation.getByText(digest(changed), { exact: true })).toBeVisible();
+    await expect(observation.locator('pre')).toHaveCount(0);
+
+    await rm(file);
+    await observation.getByRole('button', { name: 'Check again' }).click();
+    await expect(observation.getByRole('status')).toContainText('HTTP 404, :not-found');
+    await expect(observation.getByRole('status')).toContainText('No comparison was made.');
+    await expect(observation.getByText(digest(changed), { exact: true })).toHaveCount(0);
+  });
+});
+
+revisionPilot.describe('Revision history pilot', () => {
+  revisionPilot('exposes revision commands and loads history from the palette', async ({ workbench }) => {
+    const { page, server } = workbench;
+    await openPage(page, 'hello.md');
+    const catalog = parseEdn(await (await page.request.get(`${server.url}/api/workbench?space=notes`)).text());
+    const ids = catalog.commands.map((command) => command.id);
+    expect(ids).toContain('revision/load-history');
+    expect(ids).toContain('revision/show-working-diff');
+    expect(ids).toContain('revision/enable-manual');
+    expect(ids).toContain('revision/enable-managed');
+    expect(ids).toContain('revision/snapshot');
+
+    await page.locator('[data-wb-command="palette/open"]').click();
+    await page.locator('.qs-wb-palette-input').fill('load page history');
+    const item = page.locator('.qs-wb-palette-item', { hasText: 'Load page history' });
+    await expect(item).toBeVisible();
+    const historyResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/v1/spaces/notes/revisions' && url.searchParams.get('path') === 'hello.md';
+    });
+    await item.click();
+    expect((await historyResponse).ok()).toBe(true);
+    const section = page.getByRole('region', { name: 'Revision history' });
+    await expect(section).toBeVisible();
+    await expect(section.getByText('fixture snapshot')).toBeVisible();
+  });
+
+  revisionPilot('loads page history and shows the working diff', async ({ workbench }) => {
+    const { page, server } = workbench;
+    await openPage(page, 'hello.md');
+    await inspectorToggle(page).click();
+    const section = page.getByRole('region', { name: 'Revision history' });
+    await expect(section).toBeVisible();
+    const historyResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/v1/spaces/notes/revisions' && url.searchParams.get('path') === 'hello.md';
+    });
+    await section.getByRole('button', { name: 'Load history' }).click();
+    expect((await historyResponse).ok()).toBe(true);
+    await expect(section.getByText('fixture snapshot')).toBeVisible();
+    await expect(section.getByText(/Head [0-9a-f]{10}/)).toBeVisible();
+
+    await writeFile(join(server.root, 'spaces/notes/hello.md'), '# Notes hello\n\nExternal change.\n');
+    await section.getByRole('button', { name: 'Refresh' }).click();
+    await expect(section.getByText(/uncommitted 1/)).toBeVisible();
+    const diffResponse = page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === '/v1/spaces/notes/revisions/diff'
+        && url.searchParams.get('from') === 'HEAD'
+        && url.searchParams.get('to') === 'WORKING';
+    });
+    await section.getByRole('button', { name: 'Show working diff' }).click();
+    expect((await diffResponse).ok()).toBe(true);
+    await expect(section.locator('.qs-wb-revision-diff')).toContainText('+External change.');
+  });
 });
 
 test('edits and saves a page through editor/save', async ({ workbench }) => {

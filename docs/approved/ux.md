@@ -1,3 +1,6 @@
+---
+human_read_pct: null
+---
 # ux
 
 this file MUST be edited only by human, not agent.

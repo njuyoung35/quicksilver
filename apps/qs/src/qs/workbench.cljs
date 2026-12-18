@@ -191,10 +191,18 @@
         snapshot definition-snapshot
         result (assemble (legacy-plan/views-of snapshot) (legacy-plan/containers-of snapshot) cfg space)]
     (qswhen/compile-deep
-     (assoc (update result :diagnostics
-                    (fn [problems]
-                      (into (vec (:diagnostics snapshot)) problems)))
-            :commands (commands/metadata command-runtime)
-            :command-namespaces (commands/namespaces command-runtime)
-            :devices (contributions/devices feature-manifests)
-            :input-prefixes (contributions/input-prefixes feature-manifests)))))
+     (cond-> (assoc (update result :diagnostics
+                            (fn [problems]
+                              (into (vec (:diagnostics snapshot)) problems)))
+                    :commands (->> (commands/metadata command-runtime)
+                                   (filter (fn [command]
+                                             (or (not (str/starts-with? (:id command) "revision/"))
+                                                 (contains? (:revision-spaces cfg) space))))
+                                   vec)
+                    :command-namespaces (commands/namespaces command-runtime)
+                    :devices (contributions/devices feature-manifests)
+                    :input-prefixes (contributions/input-prefixes feature-manifests))
+       (contains? (:file-observation-spaces cfg) space)
+       (assoc :file-observation true)
+       (contains? (:revision-spaces cfg) space)
+       (assoc :revision true)))))

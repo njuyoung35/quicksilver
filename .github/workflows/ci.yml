@@ -27,4 +27,4 @@ jobs:
         run: |
           npm ci
           npm test
-          node --test test/journal-v1.mjs
+          node --test test/journal-v1.mjs test/artifact-v1.mjs test/revision-v1.mjs

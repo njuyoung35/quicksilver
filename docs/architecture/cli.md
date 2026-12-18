@@ -2,9 +2,26 @@
 title: Quicksilver CLI
 author: DeepSeek Harness
 date: 2026-12-06
+human_read_pct: null
 ---
 
 # Quicksilver CLI
+
+For the opt-in development `qs artifact inspect/export/verify/diff/restore` commands, see [P1 file observation and recovery](file-observation.md). These commands are not in the previously published tarball.
+
+For the opt-in development revision commands, see [Git revision store](revision-git.md): `qs revision status|log|show|changes|diff|file|init|snapshot|receipt`. They use the same v1 EDN API and are not in the previously published tarball.
+
+```sh
+qs revision init --mode manual --space notes
+qs revision snapshot --message "checkpoint" --space notes
+qs revision status --space notes
+qs revision log --limit 10 [--path PATH] --space notes
+qs revision diff --from HEAD --to WORKING --path 'Folder/note.md' --space notes
+qs revision show <rev> --space notes
+qs revision file <rev> 'Folder/note.md' --out note.md --space notes
+```
+
+`init` accepts `manual`/`managed`/`disabled`. Managed detection starts only on the server; CLI does not run a watcher. Snapshot is a write; the same `operation-id` is idempotent.
 
 The CLI is a self-contained npm package:
 

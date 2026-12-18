@@ -3,6 +3,8 @@ name: workbench
 on:
   pull_request:
     paths:
+      - 'apps/qs/**'
+      - 'profiles/**'
       - 'bundles/**'
       - 'packages/qs-*/**'
       - 'plugins/**'
@@ -22,22 +24,22 @@ jobs:
     timeout-minutes: 20
     defaults:
       run:
-        working-directory: bundles/qs-workbench
+        working-directory: apps/qs
     env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/bundles/qs-workbench/target/playwright
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/apps/qs/target/playwright
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: bundles/qs-workbench/package-lock.json
+          cache-dependency-path: apps/qs/package-lock.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: bundles/qs-workbench/shadow-cljs.edn
+          cache-dependency-path: apps/qs/shadow-cljs.edn
       - name: Install root dependencies
         working-directory: .
         run: npm ci

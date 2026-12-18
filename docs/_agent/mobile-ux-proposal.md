@@ -3,6 +3,7 @@ author: deepseek
 status: draft proposal
 date: 2026-12-09
 audience: product/UX review
+human_read_pct: null
 ---
 # Quicksilver mobile UX tree — draft
 

@@ -30,12 +30,12 @@ npm run preview:lab       # 127.0.0.1:8766
 
 | Path | Purpose |
 | --- | --- |
-| `packages/qs-core/` | Pure identity/reference/contribution-point contracts |
+| `packages/qs-core/` | Pure definition snapshot validation and definition references |
 | `packages/qs-runtime/` | Application lifecycle, command invocation and runtime adapters |
 | `packages/qs-base/` | Generic space/page model and standard command metadata |
 | `packages/qs-host/` | Node HTTP/fs/auth/config/discovery/compatibility host |
 | `packages/qs-ui/` | UI compiler, renderer adapters and design inputs |
-| `packages/qs-pim/` | Spaces, Markdown/PIM and managed Task domain |
+| `packages/qs-pim/` | PIM records, transactions and managed Task domain |
 | `apps/qs/` | Single product app: Node host, browser build, lab dev surface and tests |
 | `profiles/` | Host profiles: `web` and `headless` |
 | `apps/qs/server.bundle.edn` | Composition catalog |
@@ -51,13 +51,15 @@ npm run preview:lab       # 127.0.0.1:8766
 
 ## Documentation
 
-- [Platform API inventory](docs/architecture/platform-api.md)
-- [Foundations glossary](docs/foundations/glossary.md)
-- [Architecture index](docs/architecture/README.md)
-- [Approved UX](docs/approved/ux.md) (human-owned)
-- [API v1](docs/architecture/api-v1.md)
-- [PWA hosting](docs/architecture/pwa.md)
-- [Development](docs/architecture/dev.md)
+- [Documentation map](docs/index.md) — core, base, runtime, host, UI, features and foundations.
+- [Platform API inventory](docs/architecture/platform-api.md) — what actually runs and where.
+- [Workbench UX and addresses](docs/ui/ux/components.md) — desktop/mobile crosswalk; [approval](docs/approved/ux.md) remains human-owned.
+- [Decisions and their status](docs/adr.md)
+- [API v1](docs/architecture/api-v1.md) · [PWA hosting](docs/architecture/pwa.md) · [Development](docs/architecture/dev.md)
+
+## How we work
+
+Prefer small, independently understandable features that can be selected or omitted without rewriting user data. Evolve substrate APIs alongside real features rather than extending a taxonomy in advance. Pause to refine names and boundaries using code, running examples and other systems; coherence is a human design judgment, not a lint score. Use addresses and inspection to let people find the definition and understand why it ran.
 
 ## Contracts
 

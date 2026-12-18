@@ -17,9 +17,17 @@ npx -y https://raw.githubusercontent.com/njuyoung35/quicksilver/main/packages/qs
 Configure with `QS_URL`, `QS_TOKEN` and `QS_SPACE`, or `qs login`. See the
 repository docs:
 
-- [API](https://github.com/njuyoung35/quicksilver/blob/main/docs/api-v1.md)
-- [CLI](https://github.com/njuyoung35/quicksilver/blob/main/docs/cli.md)
-- [MCP](https://github.com/njuyoung35/quicksilver/blob/main/docs/mcp.md)
+- [API](https://github.com/njuyoung35/quicksilver/blob/main/docs/architecture/api-v1.md)
+- [CLI](https://github.com/njuyoung35/quicksilver/blob/main/docs/architecture/cli.md)
+- [MCP](https://github.com/njuyoung35/quicksilver/blob/main/docs/architecture/mcp.md)
+
+## Artifact observation and single-file recovery (development pilot)
+
+On an explicitly enabled development Space, `qs artifact inspect <path>` shows metadata for one on-disk representation. `qs artifact export <path> --out NEW_DIR` preserves and verifies its exact bytes. `qs artifact verify <package>`, `qs artifact diff <before> <after>` and `qs artifact restore <package> --out NEW_DIR` work offline. Restore never updates an existing directory. `qs_observe_file` is the MCP metadata-only read. A file observation is not retained revision history or a full Space backup. The previously published tarball does not contain this pilot.
+
+## Revision history (development pilot)
+
+On a host that explicitly enables revisions for the Space, `qs revision status|log|show|changes|diff|file|init|snapshot|receipt` use the same v1 API as MCP. `qs revision init --mode manual|managed` opens a Space's Git-backed store; `qs revision snapshot` creates a Markdown snapshot. Files are preserved byte-for-byte (BOM/CRLF/Unicode). This pilot is not a full Space backup or remote sync, and it is not in the previously published tarball.
 
 ## Journal
 

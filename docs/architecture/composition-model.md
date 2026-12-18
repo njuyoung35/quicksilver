@@ -2,6 +2,7 @@
 author: deepseek
 status: composition contract
 date: 2026-12-10
+human_read_pct: null
 ---
 # Composition model
 
@@ -151,13 +152,13 @@ apps/qs/workbench.bundle.edn ; surface composition
 bundles/qs-base/         ; substrate composition
 ```
 
-The generic space registry/identity belongs in `packages/qs-base`. PIM pages, records, tasks and calendar behavior live in plugins. The detailed gates and current mapping are in [PIM split](pim-split.md). The host must stop importing PIM directly; PIM routes/commands become plugin contributions.
+The generic space registry/identity belongs in `packages/qs-base`. PIM pages, records, tasks and calendar behavior live in plugins. The detailed gates and current mapping are in [PIM split](../features/pim-split.md). The host must stop importing PIM directly; PIM routes/commands become plugin contributions.
 
 ## Related
 
 - [Packages](packages.md)
 - [Bundles](bundles.md)
-- [Extension model](extension.md)
-- [Plugin and feature layout](plugin-features.md)
-- [Command palette](command-palette.md)
+- [Extension model](../features/extension.md)
+- [Plugin and feature layout](../features/plugin-features.md)
+- [Command palette](../features/command-palette.md)
 - ADR-0027 in [adr.md](../adr.md)

@@ -2,10 +2,11 @@
 author: deepseek
 status: feature architecture
 date: 2026-12-09
+human_read_pct: null
 ---
 # Command palette
 
-The palette is both a product surface and the **command catalog UI**. It is implemented as a dedicated plugin so command metadata, matching, keybindings and chords can evolve without growing the Workbench assembly.
+The palette is both a product surface and the **command catalog UI**. It is a feature of `qs-workbench`, not its own plugin. Command metadata, matching, keybindings and chords can evolve separately from layout assembly.
 
 ## Plugin location
 
@@ -25,6 +26,20 @@ Wiring:
 - `apps/qs/boot.mjs` adds the same source and feature files to nbb.
 - `apps/qs/src/qs/ui/workbench/view.cljc` renders the palette.
 - `apps/qs/src/qs/ui/workbench.cljs` owns focus, capture, persistence and execution side effects.
+
+## Revision commands
+
+When the active Space is listed in the host's `revisionSpaces`, the palette includes four `revision:` commands. They operate on the current page and open the existing RHS Inspector:
+
+| Command ID | Effect |
+| --- | --- |
+| `revision/load-history` | open RHS and load page-scoped status/log |
+| `revision/show-working-diff` | load the `HEAD..WORKING` diff for the current page |
+| `revision/enable-manual` | POST `/revisions/init` with `manual` mode (write) |
+| `revision/enable-managed` | POST `/revisions/init` with `managed` mode; server watcher begins (write) |
+| `revision/snapshot` | POST a manual Git snapshot (write) |
+
+They are hidden from Spaces not on the allowlist. The command handlers only emit effects; the browser performs the v1 request and drops stale responses. They do not auto-poll or modify the editor draft. See [Git revision store](../architecture/revision-git.md).
 
 ## Palette UX
 

@@ -6,6 +6,8 @@
   (:require [clojure.string :as str]
             [qs.ui.icons :as icons]
             [qs.workbench-palette :as palette]
+            [qs.ui.workbench.file-view :as file-view]
+            [qs.ui.workbench.revision-view :as revision-view]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-view :as task-view]))
 
@@ -333,6 +335,8 @@
       [:div {:class "qs-wb-overview"}
        [:p (str "Pages: " (:pages overview 0) " · Tasks: "
                 (get-in overview [:tasks :open] 0) " open")]])
+     (file-view/render state)
+     (revision-view/render state)
      (task-view/render state)]])
 
 (defn- render-panel [state]

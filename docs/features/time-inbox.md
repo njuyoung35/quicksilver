@@ -1,7 +1,10 @@
 ---
 author: deepseek
+human_read_pct: null
 ---
 # Objects
+
+**이 페이지는 *기록* 기능이다.** 계획된 시간 구간(Timebox)과 실제 세션은 [Timebox / Session](timebox.md)에서 따로 다루며, 같은 저장소나 전이 엔진을 쓰지 않는다.
 
 The monospace space now lives at `/var/lib/qs/spaces/monospace`. Its visible PIM
 vocabulary is `Library/PIM.md`; the stateful object model is
@@ -15,7 +18,7 @@ The first object-index slice is implemented by the official **`qs-objects`** plu
 - **Space model**: the visible page `Library/Objects.md` owns the live taxonomy and frames (an EDN block inside a Markdown page). The plugin provides defaults; the space owns the state. `config.md` is the reserved space config page.
 - **Object index**: a rebuildable projection over entries, Markdown pages, taxa and frames. It resolves `@handle` mentions and `#tag` tags, records unresolved handles as *aspiring*, and builds backlinks.
 - **Generic surface**: the Time inbox (`objects/inbox`) with a composer, entry timeline and mention chips. It is opened from the titlebar clock button or `Mod-Shift-T`.
-- **Editor support**: Markdown fenced code blocks tagged `edn`, `clojure`, `clj`, `cljc` or `cljs` use highlight.js's Clojure grammar (which also covers EDN) plus CodeMirror rainbow brackets, heading/code-fence folding and hljs token colors.
+- **Editor boundary**: the product [editor](../ui/editor.md) is currently a textarea. Tag chips are an Inbox projection, not live Markdown decorations; [Lezer/preview](markdown-objects.md) is a proposed next slice.
 
 ## Usage
 
@@ -54,7 +57,7 @@ not hidden. `.qs/` remains hidden and is for derived/cache/storage data.
 - Ordinary pages remain user-owned Markdown files and are read by the index. The MVP only seeds the two special pages (`Library/Objects.md`, `config.md`).
 - Entries are not Markdown pages. They are time-anchored objects.
 - The object index is not canonical. It is rebuilt from the sidecar files and page files on demand.
-- `.qs/` is ignored by git and hidden from the explorer. `Library/` and `config.md` are visible special paths.
+- `.qs/` is hidden from the explorer. It contains both persistent user data (the capture log) and optional derived artifacts; back it up accordingly. `Library/` and `config.md` are visible special paths.
 - The default `monospace/` vault is gitignored as a whole, so personal edits and PIM settings are not committed by agent work.
 
 ## Current boundaries

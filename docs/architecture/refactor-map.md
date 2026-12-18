@@ -2,10 +2,11 @@
 author: deepseek
 status: migration ledger
 date: 2026-12-09
+human_read_pct: null
 ---
 # Substrate v1 refactor map
 
-The branch starts from `97be4df`. It is a branch-level replacement of the product UI and composition, not a runtime UI-mode system. See [packages](packages.md), [bundles](bundles.md) and [runtime engines](runtime-engines.md).
+The branch starts from `97be4df`. It is a branch-level replacement of the product UI and composition, not a runtime UI-mode system. See [packages](packages.md), [bundles](bundles.md) and [runtime engines](../runtime/engines.md).
 
 | Gate | Status | Evidence / remaining scope |
 | --- | --- | --- |

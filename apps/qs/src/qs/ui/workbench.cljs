@@ -1,6 +1,6 @@
 (ns qs.ui.workbench
-  "Data-connected declarative workbench. It consumes the existing QS HTTP API:
-   GET /api/spaces and POST /api/commands. No server contract is duplicated."
+  "Data-connected declarative Workbench consuming QS navigation and command APIs,
+   plus read-only v1 requests from opt-in Inspector sections."
   (:require [clojure.string :as str]
             [clojure.walk :as walk]
             [cljs.reader :as reader]
@@ -10,6 +10,10 @@
             [qs.ui.design.resources :as design-data]
             [qs.ui.scheduler :as scheduler]
             [qs.workbench-palette :as palette]
+            [qs.ui.workbench.file-inspector :as file-inspector]
+            [qs.ui.workbench.file-observation :as file-observation]
+            [qs.ui.workbench.revision-inspector :as revision-inspector]
+            [qs.ui.workbench.revision :as revision]
             [qs.ui.workbench.http :as http]
             [qs.ui.workbench.model :as model]
             [qs.ui.workbench.task-inspector :as task-inspector]
@@ -33,10 +37,12 @@
       (when-not (= input (.-activeElement js/document))
         (.focus input)))))
 
-(defn- request-render! [app]
-  (when (get-in @(:state app) [:task-inspector :open?])
-    (swap! (:state app) task-inspector/dismiss-hidden))
-  ((:request! (:scheduler app))))
+(defn- request-render! [{:keys [state scheduler]}]
+  (when (get-in @state [:task-inspector :open?])
+    (swap! state task-inspector/dismiss-hidden))
+  (when (:file-inspector @state)
+    (swap! state file-observation/keep-current))
+  ((:request! scheduler)))
 
 (defn- update! [app f & args]
   (apply swap! (:state app) f args)
@@ -148,6 +154,20 @@
    :dirty (:dirty state)
    :push true})
 
+(defn- revision-surface! [app effect action]
+  (let [state (:state app)
+        {:keys [space path]} effect]
+    (when (and (= space (:space @state))
+               (or (nil? path) (= path (:currentPath @state))))
+      (swap! state (fn [snapshot]
+                     (cond-> (assoc-in snapshot [:layout :right?] true)
+                       (:mobile? snapshot) (assoc-in [:layout :right-drawer] true))))
+      (request-render! app)
+      (if (= action :init)
+        (revision-inspector/init! state #(request-render! app)
+                                  (keyword (or (:mode effect) "manual")))
+        (revision-inspector/dispatch! state #(request-render! app) action)))))
+
 (defn- apply-effects! [app effects]
   (doseq [effect effects]
     (case (:effect effect)
@@ -158,12 +178,14 @@
                  (let [next (-> (model/merge-patch state patch)
                                 (assoc :loading false :error nil)
                                 (assoc :mobile? (mobile-layout? (model/merge-patch state patch))))]
-                   (cond-> next
-                      (not= (:space state) (:space next)) task-inspector/invalidate
-                     (or (contains? patch :space) (contains? patch :currentPath))
-                     (-> (assoc :editing? false)
-                         (assoc-in [:layout :drawer] false)
-                         (assoc-in [:layout :right-drawer] false))))))
+                   (revision/keep-current
+                    (file-observation/keep-current
+                     (cond-> next
+                       (not= (:space state) (:space next)) task-inspector/invalidate
+                       (or (contains? patch :space) (contains? patch :currentPath))
+                       (-> (assoc :editing? false)
+                           (assoc-in [:layout :drawer] false)
+                           (assoc-in [:layout :right-drawer] false))))))))
         (when (:workbench patch)
           (swap! (:state app) update :panel-tab #(or % "overview"))))
 
@@ -220,6 +242,18 @@
         (when (and (= space (:space state)) (= path (:currentPath state)))
           (swap! (:state app) assoc :savedText (or text "")
                  :dirty (not= (:text state) (or text "")) :savedAt savedAt)))
+
+      "revision/load"
+      (revision-surface! app effect :load)
+
+      "revision/diff"
+      (revision-surface! app effect :diff)
+
+      "revision/init"
+      (revision-surface! app effect :init)
+
+      "revision/snapshot"
+      (revision-surface! app effect :snapshot)
 
       "notify"
       (log! app (:message effect))
@@ -605,6 +639,8 @@
     (case op
       :wb/task (do (when (= "submit" (.-type dom-event)) (.preventDefault dom-event))
                    (task-inspector/dispatch! (:state app) #(request-render! app) (first args) (second args)))
+      :wb/file-observation (file-inspector/dispatch! (:state app) #(request-render! app) (first args))
+      :wb/revision (revision-inspector/dispatch! (:state app) #(request-render! app) (first args))
       :wb/back (back! app)
       :wb/switch-space (switch-space! app (first args))
       :wb/choose-space (choose-space! app (first args))
@@ -742,7 +778,7 @@
       (try-switch! app [(:space @(:state app))] nil false false))))
 
 (defn- destroy! [{:keys [scheduler root style listeners state]}]
-  (swap! state task-inspector/invalidate)
+  (swap! state #(-> % task-inspector/invalidate (dissoc :file-inspector :revision-inspector)))
   ((:stop! scheduler))
   (doseq [[target event handler options] listeners]
     (.removeEventListener target event handler options))
@@ -752,7 +788,7 @@
 (def ^:private nexus-actions
   [:wb/back :wb/capture :wb/choose-space :wb/close-create :wb/close-drawers
    :wb/close-more :wb/close-page-menu :wb/close-settings :wb/copy-page-link
-   :wb/create-page :wb/delete-page :wb/dismiss-error :wb/filter :wb/keybinding-clear
+   :wb/create-page :wb/delete-page :wb/dismiss-error :wb/file-observation :wb/revision :wb/filter :wb/keybinding-clear
    :wb/keybinding-close :wb/keybinding-save :wb/move-page
    :wb/close-objects :wb/noop :wb/open-calendar :wb/open-create :wb/open-more :wb/open-objects
    :wb/open-page :wb/open-page-info :wb/open-page-menu :wb/open-settings
@@ -827,7 +863,8 @@
           touchend (fn [event] (end-touch-swipe! app event))
           touchcancel (fn [_] (cancel-swipe! app))
           touch-options #js {:passive false}
-          resize (fn [_] (on-resize app))]
+          resize (fn [_] (on-resize app))
+          focus (fn [_] (file-inspector/dispatch! state #(request-render! app) :focus))]
       (.addEventListener js/window "keydown" keydown true)
       (.addEventListener js/window "popstate" popstate)
       (.addEventListener js/window "pointerdown" pointerdown true)
@@ -838,6 +875,7 @@
       (.addEventListener js/window "touchend" touchend)
       (.addEventListener js/window "touchcancel" touchcancel)
       (.addEventListener js/window "resize" resize)
+      (.addEventListener js/window "focus" focus)
       (let [listeners [[js/window "keydown" keydown true]
                        [js/window "popstate" popstate nil]
                        [js/window "pointerdown" pointerdown true]
@@ -847,7 +885,8 @@
                        [js/window "touchmove" touchmove touch-options]
                        [js/window "touchend" touchend nil]
                        [js/window "touchcancel" touchcancel nil]
-                       [js/window "resize" resize nil]]]
+                       [js/window "resize" resize nil]
+                       [js/window "focus" focus nil]]]
         (swap! app* assoc :listeners listeners)
         (reset! current (assoc app :listeners listeners))))
     app))

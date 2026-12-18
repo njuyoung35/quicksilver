@@ -3,6 +3,7 @@ title: PIM import API
 author: DeepSeek Harness
 date: 2026-12-06
 status: implemented subset
+human_read_pct: null
 ---
 
 # PIM import API

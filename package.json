@@ -19,6 +19,7 @@
     "packages/qs-host",
     "packages/qs-ui",
     "packages/qs-pim",
+    "packages/qs-revision",
     "plugins",
     "registry",
     "bundle-docs",

@@ -192,10 +192,29 @@
 .qs-wb-inspector dt { color: var(--qs-color-fg-muted, #aab9cc); }
 .qs-wb-inspector dd { margin: 0; overflow-wrap: anywhere; }
 .qs-wb-overview { margin-top: 14px; color: var(--qs-color-fg-muted, #aab9cc); font-size: .9em; }
-.qs-wb-task-inspector {
+.qs-wb-file-observation, .qs-wb-revision, .qs-wb-task-inspector {
   margin-top: 14px;
   padding-top: 10px;
   border-top: 1px solid var(--qs-color-border, #47576c);
+}
+.qs-wb-file-observation h3, .qs-wb-file-observation p, .qs-wb-revision h3, .qs-wb-revision p { margin: 4px 0; }
+.qs-wb-file-observation-summary, .qs-wb-file-observation-span { margin-top: 8px; }
+.qs-wb-file-observation pre {
+  margin: 4px 0;
+  padding: 4px 6px;
+  background: var(--qs-color-bg-raised, #202b3b);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qs-wb-revision ul { margin: 4px 0; padding-left: 18px; }
+.qs-wb-revision li { margin: 4px 0; overflow-wrap: anywhere; }
+.qs-wb-revision .qs-wb-revision-diff {
+  max-height: 220px;
+  overflow: auto;
+  margin: 4px 0;
+  padding: 4px 6px;
+  background: var(--qs-color-bg-raised, #202b3b);
+  white-space: pre;
 }
 .qs-wb-task-controls, .qs-wb-task-form { display: grid; gap: 6px; margin-top: 8px; }
 .qs-wb-task-form + .qs-wb-task-form { padding-top: 8px; border-top: 1px solid var(--qs-color-border, #47576c); }

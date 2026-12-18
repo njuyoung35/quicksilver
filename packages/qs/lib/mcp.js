@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { QsClient } from './client.js'
+import { MAX_OBSERVATION_PATH } from './file-observation.js'
 
 function spaceOf (client, value) {
   const space = value || client.defaultSpace
@@ -84,6 +85,11 @@ function register (server, client) {
       try { return okay(await client.page(spaceOf(client, space), path)) } catch (error) { return fail(error) }
     })
 
+  server.tool('qs_observe_file', 'Read one Space-relative file observation (locator, timestamp, size and digest). Metadata only; no file content, stable artifact ID, or revision history.',
+    { space: z.string().optional(), path: z.string().min(1).max(MAX_OBSERVATION_PATH) }, async ({ space, path }) => {
+      try { return okay(await client.observeFile(space, path)) } catch (error) { return fail(error) }
+    })
+
   server.tool('qs_preview', 'Create an immutable preview for record/link operations. The body is an EDN map with :ops.',
     { space: z.string().optional(), body: z.string() }, async ({ space, body }) => {
       try { return okay(await client.preview(spaceOf(client, space), body)) } catch (error) { return fail(error) }
@@ -117,6 +123,77 @@ function register (server, client) {
         const bytes = await client.getBlob(spaceOf(client, space), sha256)
         return okay({ sha256, contentBase64: Buffer.from(bytes).toString('base64'), bytes: bytes.length })
       } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_status', 'Read one space revision store: mode, HEAD, commit count, uncommitted Markdown and Git availability.',
+    { space: z.string().optional() }, async ({ space }) => {
+      try { return okay(await client.revisionStatus(spaceOf(client, space))) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_log', 'Read recent revision commits, newest first. Optionally scope to one Markdown path.',
+    {
+      space: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+      before: z.string().optional().describe('exclusive full commit id'),
+      q: z.string().optional(),
+      path: z.string().optional(),
+    }, async ({ space, limit, before, q, path }) => {
+      try {
+        return okay(await client.revisionLog(spaceOf(client, space), { limit: limit || 50, before, q, path }))
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_show', 'Read one commit summary with the files it changed.',
+    { space: z.string().optional(), rev: z.string() }, async ({ space, rev }) => {
+      try { return okay(await client.revisionCommit(spaceOf(client, space), rev)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_changes', 'Read the file changes introduced by one commit.',
+    { space: z.string().optional(), rev: z.string() }, async ({ space, rev }) => {
+      try { return okay(await client.revisionChanges(spaceOf(client, space), rev)) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_diff', 'Read a commit diff, or a from/to range diff including WORKING.',
+    {
+      space: z.string().optional(),
+      rev: z.string().optional(),
+      from: z.string().optional(),
+      to: z.string().optional(),
+      path: z.string().optional(),
+    }, async ({ space, rev, from, to, path }) => {
+      try {
+        const name = spaceOf(client, space)
+        const diff = rev
+          ? await client.revisionDiff(name, rev, path)
+          : await client.revisionRangeDiff(name, { from, to: to || 'HEAD', path })
+        return okay({ rev: rev || null, from: from || null, to: rev ? null : (to || 'HEAD'), path: path || null, diff })
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_init', 'Enable manual revisions for one configured space.',
+    { space: z.string().optional(), mode: z.enum(['manual', 'managed', 'disabled']).optional() }, async ({ space, mode }) => {
+      try { return okay(await client.revisionInit(spaceOf(client, space), mode || 'manual')) } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_snapshot', 'Create a manual Git snapshot of the space Markdown. This is a write.',
+    {
+      space: z.string().optional(),
+      message: z.string().optional(),
+      operationId: z.string().optional(),
+      expectedHead: z.string().optional(),
+    }, async ({ space, message, operationId, expectedHead }) => {
+      try {
+        return okay(await client.revisionSnapshot(spaceOf(client, space), {
+          'operation-id': operationId || randomUUID(),
+          message,
+          'expected-head': expectedHead,
+        }))
+      } catch (error) { return fail(error) }
+    })
+
+  server.tool('qs_revision_receipt', 'Read the idempotent result of a revision snapshot operation.',
+    { space: z.string().optional(), operationId: z.string() }, async ({ space, operationId }) => {
+      try { return okay(await client.revisionReceipt(spaceOf(client, space), operationId)) } catch (error) { return fail(error) }
     })
 }
 

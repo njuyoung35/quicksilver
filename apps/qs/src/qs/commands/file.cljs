@@ -2,6 +2,7 @@
   "File mutations. These commands own filesystem semantics only; the explorer,
   palette and forms are consumers that supply explicit arguments."
   (:require [clojure.string :as str]
+            [qs.host.revision.service :as revision-service]
             [qs.spaces :as spaces]))
 
 (defn- arg-or-client [ctx args key]
@@ -100,6 +101,7 @@
         (if-not (:ok created)
           (fail (:error created))
           (let [path (:path created)
+                _ (revision-service/record-write! space path)
                 tree (fresh-tree cfg space)
                 page (find-page cfg space path)]
             (tree-effects cfg space
@@ -141,6 +143,8 @@
         (if-not (:ok renamed)
           (fail (:error renamed))
           (let [new-path (:path renamed)
+                _ (do (revision-service/record-write! space path)
+                      (revision-service/record-write! space new-path))
                 current (current-path ctx)
                 affected (and current (under? current path))]
             (if affected
@@ -172,7 +176,8 @@
       (let [trashed (spaces/trash! cfg space path)]
         (if-not (:ok trashed)
           (fail (:error trashed))
-          (let [affected (and current (under? current path))
+          (let [_ (revision-service/record-write! space path)
+                affected (and current (under? current path))
                 next-path (when affected (fallback-page cfg space path))
                 page (when next-path (find-page cfg space next-path))]
             (tree-effects cfg space
@@ -199,6 +204,8 @@
         (if-not (:ok moved)
           (fail (:error moved))
           (let [new-path (:path moved)
+                _ (do (revision-service/record-write! space path)
+                      (revision-service/record-write! space new-path))
                 affected (= current path)
                 page (when affected (find-page cfg space new-path))]
             (tree-effects cfg space

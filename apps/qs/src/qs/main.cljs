@@ -3,6 +3,9 @@
   (:require [qs.api :as api]
             [qs.config :as config]
             [qs.fs :as fs]
+            [qs.host.file-observation :as file-observation]
+            [qs.host.revision.api :as revision-api]
+            [qs.host.revision.service :as revision-service]
             [qs.http :as http]
             [qs.runtime.application :as application]
             [qs.spaces :as spaces]
@@ -37,7 +40,10 @@
         (application/compose!
          (fn [app]
            (ensure-root! cfg)
-           (let [routes (conj (api/routes cfg) (health-route cfg))]
+           (revision-service/start! cfg)
+           (let [routes (into (conj (api/routes cfg) (health-route cfg))
+                              (concat (file-observation/routes cfg)
+                                      (revision-api/routes cfg)))]
              (if browser-routes
                (into routes (browser-routes (assoc cfg :application app)))
                routes))))
@@ -45,6 +51,7 @@
     (js/Promise.
      (fn [resolve reject]
        (let [failed (fn [error]
+                      (revision-service/stop!)
                       (application/stop! app)
                       (reject error))]
          (.once server "error" failed)
@@ -56,5 +63,6 @@
                                   :root (:root cfg)
                                   :inspect (fn [] (clj->js (application/inspect app)))
                                   :stop (fn []
+                                          (revision-service/stop!)
                                           (application/stop! app)
                                           (http/stop! server))}))))))))
