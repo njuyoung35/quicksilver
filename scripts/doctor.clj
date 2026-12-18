@@ -11,7 +11,9 @@
    ["clj-kondo" "--version"]
    ["clojure-lsp" "--version"]
    ["node" "--version"]
-   ["clojure" "-M:poly" "check"]])
+   ["actionlint" "-version"]
+   ["clojure" "-M:poly" "check"]
+   ["actionlint" ".github/workflows/ci.yml"]])
 
 (defn check-command [[program & args :as command]]
   (let [label (str/join " " command)]
