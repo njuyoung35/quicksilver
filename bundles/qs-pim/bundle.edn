@@ -1,5 +1,0 @@
-{:qs/bundles 1
- :bundles {"qs-pim" {:requires ["qs-base"] :providers ["pim-files"]
-                      :kind :pack
-                      :categories [:pim]
-                      :tags [:personal :tenant]}}}

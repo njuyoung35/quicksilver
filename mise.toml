@@ -1,0 +1,7 @@
+[tools]
+java = "temurin-21"
+clojure = "latest"
+babashka = "latest"
+clj-kondo = "latest"
+clojure-lsp = "latest"
+node = "22"

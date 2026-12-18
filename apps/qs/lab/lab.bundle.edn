@@ -1,8 +1,0 @@
-{:qs/bundle 1
- :id "lab"
- :kind :experimental-ui
- :categories [:surface :experimental]
- :tags [:lab :web]
- :entry "apps/qs/lab/public/index.html"
- :isolation "not served by apps/qs"
- :test "test:browser:built"}

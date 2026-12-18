@@ -1,5 +1,0 @@
-{:qs/bundles 1
- :bundles {"qs-base" {:providers ["node-http"]
-                       :kind :base
-                       :categories [:base]
-                       :tags [:substrate :server]}}}

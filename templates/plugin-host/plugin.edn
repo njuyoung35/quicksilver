@@ -1,5 +1,0 @@
-{:qs/plugin 1
- :id "{{name}}"
- :title "{{Name}}"
- :version "0.1.0"
- :views ["views/example.edn"]}

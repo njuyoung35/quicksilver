@@ -1,8 +1,0 @@
-{:version 1
- :default "monospace"
- :spaces [{:name "docs"
-           :path "docs"
-           :kind "docs"}
-          {:name "monospace"
-           :path "/var/lib/qs/spaces/monospace"
-           :kind "space"}]}

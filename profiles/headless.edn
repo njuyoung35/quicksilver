@@ -1,4 +1,0 @@
-{:qs/profile 1
- :id "headless"
- :title "Quicksilver Headless"
- :bundles ["qs-pim"]}

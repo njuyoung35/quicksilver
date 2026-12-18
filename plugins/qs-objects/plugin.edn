@@ -1,9 +1,0 @@
-{:qs/plugin 1
- :id "qs-objects"
- :title "Objects"
- :version "0.1.0"
- :api 1
- :categories [:objects]
- :tags [:domain :pim]
- :features
- {:objects {:default true :title "Objects inbox and index" :source "features/objects.cljc"}}}
