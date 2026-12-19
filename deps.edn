@@ -1,7 +1,9 @@
 {:paths []
- :deps {org.clojure/clojure {:mvn/version "1.12.3"}}
+ :deps {org.clojure/clojure {:mvn/version "1.12.3"}
+        metosin/malli {:mvn/version "0.20.0"}}
  :aliases
- {:dev {:extra-paths ["development/src"]}
-  :test {:extra-paths []}
+ {:dev {:extra-paths ["development/src"]
+        :extra-deps {quicksilver/log {:local/root "components/log"}}}
+  :test {:extra-paths ["components/log/test"]}
   :poly {:extra-deps {polylith/clj-poly {:mvn/version "0.3.33"}}
          :main-opts ["-m" "polylith.clj.core.poly-cli.core"]}}}

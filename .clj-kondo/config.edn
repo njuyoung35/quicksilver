@@ -6,4 +6,6 @@
   :consistent-alias {:level :error
                      :aliases {clojure.string str
                                clojure.set set
-                               clojure.edn edn}}}}
+                               clojure.edn edn
+                               malli.core m
+                               malli.error me}}}}

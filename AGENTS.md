@@ -9,8 +9,13 @@
 
 - 로컬·전역 `git config`의 `user.name`과 `user.email`은 변경하지 않습니다. 에이전트 커밋에는 모델명을 넣지 않고 `--author="DeepSeek Harness <deepseek-harness@noreply.deepseek.com>"`를 사용합니다.
 - 커밋 메시지는 Conventional Commits 형식인 `<type>(<scope>): <요약> [TX-xxx]`를 따릅니다.
-- SemVer는 본격적인 코어 또는 앱 코드를 작성하기 시작할 때까지 보류합니다.
-- 현재 작업 중인 `docs/tx/*.md` 파일은 `범위(Scope)`에 별도 기재가 없어도 모든 TX의 커밋에 기본으로 포함합니다. 그 외 파일은 명시된 TX 범위만 포함합니다.
-- 커밋 직전 에이전트가 해당 TX의 `결과(Outcome)`를 직접 채웁니다. 상태를 `[완료]`, `[보류]`, `[실패]` 중 하나로 표시하고 검증 결과를 1~2줄로 요약합니다. 커밋 해시는 적지 않습니다.
-- 작업 변경분과 결과를 갱신한 TX 문서를 항상 하나의 커밋으로 묶습니다.
+- 초기 개발 버전은 SemVer `0.0.x`를 사용하며, `TX-008`에서 `0.0.1`로 시작합니다. Git 태그는 사람이 생성하고 관리합니다.
+- 작업 변경분과 함께 해당 TX 문서와 관련 변경 이력·ADR을 하나의 커밋으로 묶습니다.
 - 명시적 지시 없이 `git push`를 실행하지 않습니다.
+
+## 유지 문서 (Living Artifacts)
+
+- 현재 작업 중인 `docs/tx/*.md` 파일은 모든 TX의 기본 범위에 포함합니다. 코드나 규약을 변경하는 TX에는 [변경 이력](CHANGELOG.md)과 관련 `docs/adr/*.md`도 `범위(Scope)`에 별도 기재가 없어도 기본으로 포함합니다. 그 외 파일은 명시된 TX 범위만 포함합니다.
+- 변경 이력은 [Keep a Changelog 1.1.0](https://keepachangelog.com/ko/1.1.0/)을 따릅니다. 미출시 변경은 `Unreleased`에 기록하고, 버전이 확정되면 버전과 날짜를 붙입니다. 해당하는 변경만 `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`로 분류합니다.
+- 설계 전환이나 주요 결정이 있으면 에이전트가 `docs/adr/ADR-NNNN-<slug>.md`를 생성하거나 갱신합니다. 기존 결정을 대체할 때는 내용을 덮어쓰지 않고 `Superseded by ADR-NNNN` 상태로 새 ADR에 연결합니다. 실사용 피드백을 받기 전에는 필요가 확인되지 않은 추상화를 피합니다.
+- [마일스톤](docs/milestones.md) 편성과 [신규 TX 등록](docs/tx/)은 사람이 맡습니다. 에이전트는 완료된 항목에 체크(`[x]`)를 표시하고 TX의 `결과(Outcome)`, 변경 이력, ADR을 자동으로 갱신합니다. 커밋 직전 `결과(Outcome)`를 `[완료]`, `[보류]`, `[실패]` 중 하나로 표시하고 검증 결과를 1~2줄로 요약합니다. 커밋 해시는 적지 않습니다.

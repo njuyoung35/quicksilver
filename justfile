@@ -5,9 +5,13 @@ default:
 doctor:
     mise x -- bb doctor
 
-# Run the same static checks as CI.
+# Run the same static checks and unit tests as CI.
 check:
     mise x -- bb check
+
+# Run Polylith unit tests alone.
+test:
+    mise x -- bb test
 
 # Run clj-kondo without the other checks.
 lint:

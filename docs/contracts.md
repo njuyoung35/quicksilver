@@ -25,39 +25,51 @@
 
 ## 2. 이중 시간축 (Bitemporal) 및 Log 계약
 
-과거 기록의 소급 입력, 기존 아카이브 마이그레이션, 오프라인 지연 동기화를 예외 처리가 아닌 **동일한 기본 연산**으로 수용하기 위해 모든 로그는 두 개의 1급 시간축을 가진다.
+과거 기록의 소급 입력, 기존 아카이브 마이그레이션, 오프라인 지연 동기화를 예외 처리가 아닌 **동일한 기본 연산**으로 수용하기 위해 모든 로그는 두 개의 1급 시간축을 가진다. `:log/*`는 불변 사건 원장이며, `:entry`와 `:checkpoint`만 기록한다. 수시로 편집하는 일일 상태(예: `:day/focus`)는 M1에서 가변 실체로 분리한다.
 
 ### 2.1 시간 속성 규약
-- **`:log/at` (Valid Time — 사건 발생 시각):** 사건이 현실에서 실제로 발생한 `Instant`. 실시간 기록 시 생략하면 서버가 현재 시각을 채우며, 소급 기록(`--at`)·오프라인 스풀·과거 마이그레이션 시에는 사건 당시 시각을 명시한다.
-- **`:log/sys-at` (System Time — 시스템 적재 시각):** 해당 레코드가 Quicksilver에 실제 입력·적재된 `Instant`. 항상 서버 적재 시점의 시각으로 기록되며, `.edn` 백업 복원(`import-edn!`) 시에만 기존 값을 보존한다.
-- **`:log/day` (`"YYYY-MM-DD"`):** 반드시 `:log/at`(사건 발생 시각)의 로컬 타임존 기준으로 산출한다. 2024년 5월 1일 사건을 2026년 12월 18일에 소급 입력하면 `:log/day`는 `"2024-05-01"`에 배치된다.
-- **UUIDv7 정렬 금지 규칙:** UUIDv7의 상위 48비트는 ID 생성 시각을 인코딩한다. 오프라인에서는 ID 생성 시각이 서버 적재 시각(`:log/sys-at`)과 다를 수 있다. 도메인 타임라인은 `:log/id` 사전순이 아니라 항상 `:log/at`을 1차 정렬 키로 사용한다.
+
+`:log/at`과 `:log/sys-at`은 모두 UTC 기준 절대 시점(`Instant`)으로 보존한다. 정규화 후에는 호스트 기본 `Date`(JVM의 `java.util.Date`, JS의 `Date`)로 표현하며, EDN에서는 `#inst`로 직렬화한다.
+
+- **`:log/at` (Valid Time — 사건 발생 시각):** 사건이 발생한 시각이다. 실시간 기록 시 생략하면 정규화에 사용한 현재 시각으로 채우고, 소급 기록(`--at`)·오프라인 스풀·과거 마이그레이션 시에는 사건 당시 시각을 명시한다.
+- **`:log/sys-at` (System Time — 시스템 적재 시각):** Quicksilver가 레코드를 입력·적재하는 시각이다. 일반 쓰기에서는 입력값 대신 서버의 현재 시각을 사용한다. EDN 백업 복원 시에는 기존 적재 시각을 명시적 복원 옵션으로만 보존할 수 있다.
+- **`:log/tz` (기록 시간대):** 기록자의 몸체가 있던 곳의 IANA 타임존 ID(예: `"Asia/Seoul"`, `"Europe/Berlin"`)다. 선택 입력이지만 정규화된 로그에는 1급 속성으로 보존한다. 입력의 `:log/tz` → 옵션의 `:zone-id` → `"Asia/Seoul"` 순으로 결정하고, 홈서버의 시간대를 사용하지 않는다.
+- **`:log/day` (`"YYYY-MM-DD"`):** 반드시 `:log/at`을 확정된 `:log/tz`로 해석한 날짜다. 현지 시각(`HH:mm`)도 같은 시간대로 산출한다. 예를 들어 `2026-12-19T21:00:00Z` 사건은 `"Asia/Seoul"`에서 `"2026-12-20"`, `"Europe/Berlin"`에서 `"2026-12-19"`에 속한다. 2024년 5월 1일 사건을 2026년 12월 19일에 소급 입력해도 사건 날짜는 `"2024-05-01"`이다.
+- **타임라인 정렬:** `:log/at` → `:log/sys-at` 순으로 오름차순 정렬하고, 두 시각이 모두 같을 때만 `(str (:log/id e))`를 비교한다. 오프라인 UUIDv7의 생성 시각은 서버 적재 시각과 다를 수 있으므로 ID 사전순으로 사건의 순서를 추론하지 않는다.
 
 ### 2.2 Malli 도메인 스키마 (`components/log`)
 
-스키마에서 선택 속성으로 표기해도 일반 쓰기에서 `:log/sys-at`은 서버가 정하고 `:log/day`는 항상 `:log/at`을 기준으로 산출한다. `:log/sys-at`의 기존 값은 EDN 백업 복원에서만 보존한다.
-
 ```clojure
-(def LogKind [:enum :entry :focus :close])
+(def LogKind [:enum :entry :checkpoint])
 
 (def LogEntryInput
   [:map
    [:log/id     {:optional true} :uuid]                     ;; UUIDv7(실시간·오프라인) 또는 UUIDv5(마이그레이션)
    [:log/at     {:optional true} inst?]                     ;; 사건 발생 시각 (Valid Time, 미지정 시 now)
    [:log/sys-at {:optional true} inst?]                     ;; 서버 적재 시각 (System Time, 복원 시 보존)
+   [:log/tz     {:optional true} [:string {:min 1}]]        ;; 정규화 시 IANA 타임존 ID 검증
    [:log/day    {:optional true} [:re #"^\d{4}-\d{2}-\d{2}$"]]
    [:log/kind   {:optional true :default :entry} LogKind]
-   [:log/body   [:string {:min 1}]]
+   [:log/body   [:and :string [:fn (complement clojure.string/blank?)]]]
    [:log/tags   {:optional true} [:set :keyword]]
    [:log/props  {:optional true} [:map-of :keyword :any]]]) ;; 하이브리드 자유 확장 맵
 ```
 
+- `normalize-entry`는 `[input]` 또는 `[input {:now inst :zone-id string :preserve-sys-at? boolean}]`으로 호출한다. 입력을 검증하고, `:now`가 없으면 현재 시각을 사용한다. 일반 쓰기에서 서버는 적재 시각을 `:now`로 제공하고, 이 값이 `:log/sys-at`이 된다. 명시적 복원 옵션 `:preserve-sys-at? true`와 함께 입력에 기존 `:log/sys-at`이 있을 때만 그 값을 보존한다.
+- 본문은 빈 문자열이거나 공백만으로 이루어질 수 없다. 유효하지 않은 IANA 타임존이나 확정된 `:log/tz` 기준 사건 날짜와 다른 명시적 `:log/day`를 포함한 잘못된 입력은 `{:ok false :error ...}`로 응답하며, `[:error :code]`는 `:qs/invalid-input`이다.
+- 정상 결과는 `{:ok true :data ...}`다. 정규화된 `LogEntry`의 필수 속성은 `:log/id`, `:log/at`, `:log/sys-at`, `:log/tz`, `:log/day`, `:log/kind`, `:log/body`이며, `:log/tags`와 `:log/props`는 선택 속성이다.
+
 ### 2.3 멱등 식별자 및 과거 마이그레이션 규칙
 - **단일 타입 통일:** `:log/id`는 Datalevin 네이티브 `:db.type/uuid`(16바이트 고정) 및 EDN `#uuid` 리터럴로 통일한다.
 - **실시간·오프라인 기록:** RFC 9562 **UUIDv7**을 부여해 생성 시각 기반 키의 삽입 지역성을 활용한다. 오프라인 스풀을 재전송할 때는 처음 부여한 `:log/id`를 재사용한다.
-- **과거 아카이브 마이그레이션:** 고정 네임스페이스 UUID와 `(원본 출처 + 원본 키/내용 해시)`로 생성한 결정론적 **UUIDv5**를 `:log/id`로 부여한다. 이를 통해 `POST /cmd/log/batch` 반복 실행 시 중복 오염 없이 멱등 스킵(`:skipped`)을 보장하며, 사람이 읽을 수 있는 원본 출처와 키는 `:log/props`의 `:import/source`, `:import/key`(예: `"obsidian:2024-05-01:a1b2c3"`)에 함께 보존한다.
-- **날짜 단위 과거 기록:** 시·분 정보가 없는 옛 기록은 해당 날짜 로컬 `00:00:00`을 `:log/at`으로 채우고, 정밀도(`:valid/precision :day`)와 원본 출처(`:import/source :obsidian`)는 별도 정식 컬럼을 늘리지 않고 `:log/props`에 수용한다.
-- **평문 복구 포매팅:** 일일 마크다운 익스포트 시 `:log/at` 일자와 `:log/sys-at` 일자가 다른 소급 기록에는 `(recorded YYYY-MM-DD)` 형식의 얇은 주석을 덧붙여 시간 맥락을 보존한다.
+- **과거 아카이브 마이그레이션:** 고정 네임스페이스 `d7d802c6-08a9-4dac-ba4f-07f961bd5c88`에서 원본 출처와 원본 키(또는 내용 해시)를 길이로 구분해 결정론적 **UUIDv5**를 만든다. 이 값을 `:log/id`로 사용해 `POST /cmd/log/batch`의 재실행에서도 동일 기록을 건너뛸 수 있다(`:skipped`). 사람이 읽을 수 있는 원본 출처와 키는 `:log/props`의 `:import/source`, `:import/key`(예: `"obsidian:2024-05-01:a1b2c3"`)에 함께 보존한다.
+- **날짜 단위 과거 기록:** 시·분 정보가 없는 옛 기록은 해당 날짜를 `:log/tz` 기준 `00:00:00`으로 해석한 절대 시점으로 `:log/at`을 채운다. 정밀도(`:valid/precision :day`)와 원본 출처(`:import/source :obsidian`)는 별도 정식 컬럼을 늘리지 않고 `:log/props`에 수용한다.
+
+### 2.4 일일 포매터 계약
+
+- `day->view-model`은 타임라인 순서를 따르고 `:entries`와 `:checkpoints`로 나눈 순수 EDN 중간 표현(IR)을 만든다. 항목별 현지 시각(`HH:mm`, 날짜 단위 기록은 `:day`), `:log/tz`, 뷰 기준 시간대와 다른지 여부, 소급 메타데이터와 정렬된 태그를 보존한다. 소급 여부는 항목의 `:log/tz`에서 `:log/at`과 `:log/sys-at`의 날짜가 다른지로 판별한다.
+- `render-md`는 IR을 받아 일반 기록을 `- HH:mm 본문`, 날짜 단위 기록을 `- [day] 본문`으로 렌더링한다. 뷰와 시간대가 다른 항목은 현지 시각을 바꾸지 않고 `(<tz>)`를 부기한다. 소급 기록은 같은 `:log/tz`에서 산출한 적재 날짜를 `(recorded YYYY-MM-DD)`로 표시한다.
+- `format-day->md`는 두 함수를 합성한다. `components/log`는 위 도메인 규약만 구현하며 DB·HTTP·CLI 등 외부 어댑터는 포함하지 않는다.
 
 ---
 
@@ -65,7 +77,7 @@
 
 | 속성 | 판정 | 적용 위치 및 채택/보류 근거 |
 |---|---|---|
-| `:log/kind` 및 연산 종류 | **필수 (용도 한정)** | Log 종류는 `:entry`, `:focus`, `:close`로, 연산 계약은 `:query`, `:command`로 구분한다. VFS식 `:dir`/`:item` 구분은 쓰지 않는다. |
+| `:log/kind` 및 연산 종류 | **필수 (용도 한정)** | Log 종류는 `:entry`, `:checkpoint`로, 연산 계약은 `:query`, `:command`로 구분한다. VFS식 `:dir`/`:item` 구분은 쓰지 않는다. |
 | `:log/at` / `:log/sys-at` | **필수 (1급 시간축)** | Valid Time과 System Time을 구분한다. 소급 입력·오프라인 지연 동기화·과거 마이그레이션도 두 축을 유지하며, `:log/day`는 `:log/at`에서 산출한다. |
 | `:tx-id` / `:etag` | **조건부 권장** | 로그는 append-only + ID 멱등 구조이므로 초기 쓰기 충돌 검사가 불필요. 응답 메타 `:tx-id` 및 `GET /q/*`의 `ETag: "tx-{tx-id}"`만 노출하고, `If-Match` 강제 검증은 가변 리소스 도입 시 활성화 |
 | `:caps` | **보류 (M5 이관)** | 단일 고정 사용자 단계의 리소스별 동적 권한 교차 검증은 과잉 설계. M3에서는 `read` / `write` 2등급 토큰 미들웨어로 충분하며, 세밀한 OCap은 다중 에이전트 시점(M5)으로 이관 |

@@ -6,7 +6,7 @@
 
 | 단계 | 핵심 목표 | Polylith 대상 | 투입 도구 | 완료 기준 (Exit Criteria) | 상태 |
 |---|---|---|---|---|---|
-| **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 진행중 |
+| **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `bases/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 예정 |
 | **M2** | REST 협상 정제 및 Thin CLI (`qs`) | `bases/server`, `projects/cli` | Babashka (`bb`), `babashka/cli`, Muuntaja, `fzf`/`rg` | `qs log`/`today`/`search` 50ms 이내 응답, `fzf` 파이프 연동 및 실제 일상 기록 개시 | 예정 |
 | **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `projects/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
@@ -21,7 +21,7 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 
 ### M0 — 규약 문서화 및 이중 시간 Log 도메인 계약 고정
 - [x] **`TX-007`**: `docs/milestones.md`, `docs/contracts.md` 신설 및 `docs/architecture.md` 도구 채택·보류 매트릭스 반영
-- [ ] **`TX-008`**: `components/log` 순수 도메인 계약(`schema.cljc`, `id.cljc` UUIDv7/UUIDv5, `format.cljc`, `api.cljc`), 소급·마이그레이션 단위 테스트 및 `bb check` / `just check` 테스트 통합 (`smoke-kondo` 정리 포함)
+- [x] **`TX-008`**: `components/log` 순수 도메인 계약(`schema.cljc`, `id.cljc` UUIDv7/UUIDv5, `format.cljc`, `api.cljc`), 소급·마이그레이션 단위 테스트 및 `bb check` / `just check` 테스트 통합 (`smoke-kondo` 정리 포함)
 
 ### M1 — Datalevin Log SSoT 및 상주 서버 기동
 - [ ] **`TX-009`**: Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`), 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
