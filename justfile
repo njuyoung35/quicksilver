@@ -5,6 +5,9 @@ default:
 doctor:
     mise x -- bb doctor
 
+repl:
+    LC_ALL=C.UTF-8 mise x -- clj -A:dev
+
 # Run the same static checks and unit tests as CI.
 check:
     mise x -- bb check

@@ -4,6 +4,10 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+### Added
+
+- 개발 REPL을 `C.UTF-8` 로케일에서 실행하는 `just repl` 진입점을 추가했습니다.
+
 ## [0.0.1] - 2026-12-19
 
 ### Added
