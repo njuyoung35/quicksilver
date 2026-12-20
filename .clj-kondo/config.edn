@@ -1,4 +1,5 @@
-{:linters
+{:lint-as {datalevin.core/with-transaction clojure.core/let}
+ :linters
  {:unused-binding {:level :error}
   :unused-referred-var {:level :error}
   :unused-namespace {:level :error}
@@ -10,4 +11,5 @@
                                clojure.set set
                                clojure.edn edn
                                malli.core m
-                               malli.error me}}}}
+                               malli.error me
+                               datalevin.core d}}}}

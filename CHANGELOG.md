@@ -4,6 +4,19 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-20
+
+### Added
+
+- JVM 전용 `components/store` 컴포넌트: 단일 Datalevin DB에 불변 `:log/*` 사건 원장과 가변 `:day/*` 실체를 공존 저장합니다. `get-day-view`, `query-logs`(이중 시간축·태그·전문 검색·속성 필터·제한), `inspect-props`를 제공합니다.
+- 같은 `:log/id`의 재적재와 배치 내부 중복을 트랜잭션 안에서 감지하는 진짜 멱등 스킵, `set-day-focus!` 제자리 갱신·철회, `:day/focus` 포함 일일 마크다운과 손실 없는 `.edn` 백업·복원을 구현했습니다.
+- `components/store`의 JVM 단위·통합 테스트와 [ADR-0003](docs/adr/ADR-0003-store-brick-and-datalevin-schema.md)을 추가했습니다.
+
+### Changed
+
+- 루트 `deps.edn`에 Datalevin 1.2.13을 고정하고, JDK 21+의 LMDB mmap을 위해 `:dev`·`:test`·`:poly` alias에 `java.nio`·`sun.nio.ch` module open 옵션을 추가했습니다.
+- M1을 진행중으로 갱신하고 `TX-011`을 완료 처리했습니다.
+
 ## [0.0.2] - 2026-12-20
 
 ### Added

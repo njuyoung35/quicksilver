@@ -7,7 +7,7 @@
 | 단계 | 핵심 목표 | Polylith 대상 | 투입 도구 | 완료 기준 (Exit Criteria) | 상태 |
 |---|---|---|---|---|---|
 | **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
-| **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `bases/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 예정 |
+| **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 진행중 |
 | **M2** | REST 협상 정제 및 Thin CLI (`qs`) | `bases/server`, `projects/cli` | Babashka (`bb`), `babashka/cli`, Muuntaja, `fzf`/`rg` | `qs log`/`today`/`search` 50ms 이내 응답, `fzf` 파이프 연동 및 실제 일상 기록 개시 | 예정 |
 | **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `projects/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
 
@@ -29,7 +29,7 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 - [x] **`TX-010`**: M1 진입 전 Fail-fast 품질 게이트(`bb check` / `just check`), JVM 테스트 전용 Malli 계측, `matcher-combinators` 구조 비교 및 `test.check` 속성 테스트 도입 ([ADR-0002](adr/ADR-0002-code-quality-guardrails.md))
 
 ### M1 — Datalevin Log SSoT 및 상주 서버 기동
-- [ ] **`TX-011`**: Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`), 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
+- [x] **`TX-011`**: `components/store` Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`)와 가변 `:day/*` 실체, 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
 - [ ] **`TX-012`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
 - [ ] **`TX-013`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
 

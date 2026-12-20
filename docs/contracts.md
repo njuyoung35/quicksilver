@@ -122,3 +122,35 @@
    - CLI·REST·MCP를 하나의 데이터 정의에서 자동 투영하는 중앙 계약 레지스트리는 **연산 수가 10개를 초과하거나 M5에서 MCP 서버를 연결하는 시점**에 도입한다. 그 전까지는 본 문서와 `components/log` Malli 스키마를 정본으로 유지한다.
 3. **인프라 보류:**
    - NixOS 선언적 배포 모듈과 `sops-nix`는 M1–M3 안정화까지 보류한다. 이후 영구 배포·시크릿 자동화가 필요해지면 별도 TX로 검토한다.
+
+---
+
+## 6. 저장소 계약 (`components/store`)
+
+### 6.1 가변 일일 실체 (`:day/*`)
+`components/log`의 불변 사건 원장과 별도로, 그날의 상태처럼 계속 편집하는 값은 Datalevin의 `:day/*` 실체에 보존한다. 가변 갱신은 `:log/*` 타임라인에 기록하지 않는다.
+
+| 속성 | 타입 | 규약 |
+|---|---|---|
+| `:day/key` | `:db.type/string`, `:db.unique/identity` | `"YYYY-MM-DD"` 일자 유일 키 |
+| `:day/focus` | `:db.type/string` | 그날의 집중 항목. 비어 있지 않은 문자열만 유지하며 `nil` 또는 공백은 철회 |
+| `:day/updated-at` | `:db.type/instant` | 마지막 가변 갱신 시각 |
+| `:day/tz` | `:db.type/string` | 기록자의 IANA 타임존 ID. 생략 시 기존 값, 없으면 `"Asia/Seoul"` |
+
+- `set-day-focus!`는 `:day/key` 기준 제자리 upsert다. `:day/focus`가 `nil`이거나 공백 문자열이면 기존 `:day/focus`만 retract한다.
+- `get-day-view`는 `{:day :zone-id :focus :day-entity :entries :checkpoints :retroactive-recorded}`를 반환한다. `:day-entity`는 위 네 속성의 맵(없으면 `nil`)이고, `:entries`/`:checkpoints`는 `:log/day`가 `day`인 로그를 `:log/at` 오름차순으로 나눈 것이다. `:retroactive-recorded`는 `include-retroactive?`가 참일 때 뷰 `:zone-id` 기준 `:log/sys-at`의 날짜가 `day`이면서 `:log/day`는 다른 로그다.
+
+### 6.2 멱등 쓰기와 복원 결과
+
+스토어의 쓰기 응답은 공통 봉투를 쓴다.
+
+- `append-log!`/`append-logs!` 성공: `{:ok true :data {:inserted N :skipped M :entries [...]} :meta {:tx-id <tx>}}`. `:entries`는 이번 호출에서 실제로 새로 넣은 정규화 로그만 담는다. 이미 있는 `:log/id`와 같은 배치의 중복 ID는 덮어쓰지 않고 `:skipped`로 센다.
+- 검증 실패: `{:ok false :error {:code :qs/invalid-input :message <문자열> :details {...}}}`. 배치의 `:details`에는 첫 번째 실패 위치 `:index`와 `:entry-error`가 들어간다.
+- `set-day-focus!` 성공: `{:ok true :data {:day/key ... :day/updated-at ... :day/tz ... :day/focus ...} :meta {:tx-id <tx>}}`. 철회 시 `:day/focus`는 생략된다.
+- `import-edn!` 성공: `{:ok true :data {:logs {:inserted N :skipped M} :days {:restored K}} :meta {:tx-id <tx>}}`.
+
+`.edn` 백업 포맷은 `{:version 1 :exported-at <inst> :logs [...] :days [...]}`이다. `:logs`는 정규화된 로그 전체, `:days`는 `:day/*` 실체 전체다. 복원은 `:log/sys-at`을 보존해야 하며, 기존 `:log/id`는 다시 쓰지 않는다.
+
+### 6.3 Datalevin 스키마 요약
+
+`:log/id`는 `:db.type/uuid` + `:db.unique/identity`, `:log/at`·`:log/sys-at`·`:day/updated-at`은 `:db.type/instant`, `:log/body`는 `:db.fulltext true`, `:log/tags`는 `:db.type/keyword` + `:db.cardinality/many`, `:log/props`는 스키마 없는 맵(`{}`)이다. `:day/focus`·`:day/tz`·`:day/key`는 `:db.type/string`이다.
