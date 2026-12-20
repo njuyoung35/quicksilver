@@ -9,6 +9,7 @@ mise.local.toml
 .mise.local.toml
 
 # Generated files
+data/
 target/
 node_modules/
 .DS_Store

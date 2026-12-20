@@ -8,6 +8,10 @@ doctor:
 repl:
     LC_ALL=C.UTF-8 mise x -- clj -A:dev
 
+# Run the development HTTP server.
+server:
+    LC_ALL=C.UTF-8 mise x -- clojure -M:dev -m quicksilver.server.main
+
 # Run the same quality gates and tests as CI.
 check:
     mise x -- bb check

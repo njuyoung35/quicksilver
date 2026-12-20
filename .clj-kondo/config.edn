@@ -12,4 +12,11 @@
                                clojure.edn edn
                                malli.core m
                                malli.error me
-                               datalevin.core d}}}}
+                               datalevin.core d
+                               integrant.core ig
+                               reitit.ring ring
+                               reitit.ring.middleware.parameters parameters
+                               muuntaja.core muuntaja
+                               muuntaja.middleware middleware
+                               muuntaja.format.json json-format
+                               org.httpkit.server http}}}}

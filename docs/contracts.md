@@ -108,7 +108,7 @@
 | `:qs/invalid-input` | `400` | `2` | Malli 스키마 검증 실패, 잘못된 날짜·파라미터 |
 | `:qs/unauthorized` | `401` / `403` | `3` | 토큰 누락 또는 권한 등급 부족 (`read`/`write`) |
 | `:qs/not-found` | `404` | `2` | 존재하지 않는 리소스 또는 경로 |
-| `:qs/internal` | `500` | `1` | 서버 내부 예외 또는 저장소 오류 |
+| `:qs/internal-error` | `500` | `1` | 서버 내부 예외 또는 저장소 오류 (스택트레이스 비노출) |
 | *(네트워크 도달 불가)* | - | `4` | CLI에서 서버 연결 실패 시 (오프라인 스풀 트리거) |
 
 ---
@@ -154,3 +154,32 @@
 ### 6.3 Datalevin 스키마 요약
 
 `:log/id`는 `:db.type/uuid` + `:db.unique/identity`, `:log/at`·`:log/sys-at`·`:day/updated-at`은 `:db.type/instant`, `:log/body`는 `:db.fulltext true`, `:log/tags`는 `:db.type/keyword` + `:db.cardinality/many`, `:log/props`는 스키마 없는 맵(`{}`)이다. `:day/focus`·`:day/tz`·`:day/key`는 `:db.type/string`이다.
+
+---
+
+## 7. HTTP 관문 계약 (`bases/server`)
+
+### 7.1 공통 사항
+
+- **콘텐츠 협상:** 기본 미디어 타입은 `application/edn`이다. `application/json`과 `application/transit+json`을 병행 지원한다. `Accept`가 없거나 일치하는 타입이 없으면 EDN을 사용한다. 요청 본문의 해석은 `Content-Type`을 따른다.
+- **타입 표현:** EDN은 키워드·집합·UUID(`#uuid`)·시점(`#inst`)을 그대로 보존한다. JSON은 키워드 키/값을 문자열로(네임스페이스 포함, 예: `"log/body"`), UUID를 문자열로, 집합을 배열로, `java.util.Date`/`java.time.Instant`를 UTC ISO-8601 문자열(밀리초 포함, 예: `2026-12-19T01:15:00.000Z`)로 표현한다. JSON 요청의 ISO-8601 시점 문자열, UUID 문자열, 키워드·태그 문자열은 서버가 도메인 타입으로 복원한다.
+- **응답 봉투:** 성공은 `{:ok true :data ... :meta {:tx-id <tx>}}`, 실패는 `{:ok false :error {:code <keyword> :message <문자열> :details <맵>}}`다. 저장소 쓰기 응답은 이 봉투를 그대로 사용한다.
+- **상태 코드:** 잘못된 요청 본문·쿼리·경로 파라미터 또는 도메인 검증 실패는 `400` + `:qs/invalid-input`, 미등록 경로·메서드는 `404` + `:qs/not-found`, 예기치 못한 내부 예외는 `500` + `:qs/internal-error`다. 내부 예외 응답에 스택트레이스를 노출하지 않는다. `POST /cmd/log`·`POST /cmd/logs`는 적어도 하나를 새로 적재하면 `201`, 모두 멱등 스킵이면 `200`이며 `POST /cmd/day-focus`는 `200`이다.
+
+### 7.2 엔드포인트
+
+| 메서드 | 경로 | 요청 | 성공 | 설명 |
+|---|---|---|---|---|
+| `GET` | `/sys/health` | - | `200` | `:data`는 `{:status :ok}`. `:meta :tx-id`는 저장소의 최신 tx-id |
+| `GET` | `/sys/stats` | - | `200` | `:data`는 `{:logs N :days N}`, `:meta :tx-id` |
+| `GET` | `/q/today` | 쿼리 `tz`, `include-retroactive` | `200` | `tz` 기본 `"Asia/Seoul"`. 그 타임존의 오늘 날짜로 `get-day-view` 수행 |
+| `GET` | `/q/day/:day` | 경로 `day`(`YYYY-MM-DD`), 쿼리 `tz`, `include-retroactive` | `200` | `get-day-view` 결과를 `:data`에 담는다 |
+| `GET` | `/q/logs` | 쿼리 `axis`, `from`, `to`, `tags`, `text`, `limit` | `200` | `query-logs` 결과 배열을 `:data`에 담는다 |
+| `GET` | `/q/props` | - | `200` | `inspect-props` 결과를 `:data`에 담는다 |
+| `POST` | `/cmd/log` | 로그 엔트리 하나 | `200`/`201` | `append-log!` 응답 봉투 |
+| `POST` | `/cmd/logs` | 로그 엔트리 배열 | `200`/`201` | `append-logs!` 응답 봉투 |
+| `POST` | `/cmd/day-focus` | `{:day/key ... :day/focus ... :day/tz ...}` | `200` | `set-day-focus!` 응답 봉투. `:day/focus` 철회 가능 |
+
+- `/q/today`와 `/q/day/:day`에서 `tz`는 IANA 타임존 ID이며 생략 시 `"Asia/Seoul"`이다. `include-retroactive`는 `true`/`false` 문자열이며 기본 `false`다.
+- `/q/logs`의 `axis`는 `valid`(기본, `:log/at` 기준) 또는 `recorded`(`:log/sys-at` 기준)다. `from`·`to`는 ISO-8601 시점 문자열이며 양 끝을 포함한다. `tags`는 쉼표로 구분한 키워드 목록이고 지정한 태그를 모두 포함하는 로그만 반환한다. `text`는 `:log/body` 전문 검색어, `limit`은 정렬 후 최대 건수(양의 정수)다.
+- `POST /cmd/log`·`POST /cmd/logs`·`POST /cmd/day-focus`의 본문은 EDN/JSON 객체(또는 로그 배열)다. 본문 검증 실패 시 `400` 오류 봉투를 반환한다.

@@ -31,7 +31,7 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 ### M1 — Datalevin Log SSoT 및 상주 서버 기동
 - [x] **`TX-011`**: `components/store` Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`)와 가변 `:day/*` 실체, 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
 - [x] **`TX-012`**: `components/store` Malli 공개 계약 강화(`:any`·깡통 `:map` 제거, `store.schema` 직접 참조) 및 `AGENTS.md` 스키마 밀도 규율 명시
-- [ ] **`TX-013`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
+- [x] **`TX-013`**: `bases/server` Integrant 3키 조립(`:qs.server/store`, `:qs.server/handler`, `:qs.server/http`), Reitit + Muuntaja EDN/JSON/Transit HTTP 관문(`/sys/*`, `/q/*`, `/cmd/*`) 및 JDK 루프백 통합 테스트
 - [ ] **`TX-014`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
 
 ### M2 — REST 직렬화 정제 및 Thin CLI (`qs`)

@@ -4,9 +4,18 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-20
+
+### Added
+
+- `bases/server` HTTP 관문: Integrant 3키 생명주기(`:qs.server/store`, `:qs.server/handler`, `:qs.server/http`), Reitit 라우팅, Muuntaja 콘텐츠 협상(EDN 기본, JSON·Transit+JSON)과 `/sys/*`·`/q/*`·`/cmd/*` 엔드포인트를 구현했습니다.
+- `quicksilver.server.main`과 `just server` 개발 실행 진입점을 추가하고, 종료 신호 시 저장소 커넥션을 닫는 shutdown hook을 연결했습니다.
+- JDK 21 내장 `java.net.http.HttpClient` 기반 루프백 통합 테스트와 [ADR-0004](docs/adr/ADR-0004-server-base-and-http-gateway.md)를 추가했습니다.
+
 ### Changed
 
 - `components/store` 공개 API의 Malli 계약을 `schema.clj`의 구체 스키마로 조였습니다. 반환값·옵션의 `:any`와 깡통 `:map`·`[:vector :map]`을 제거하고 인자 타입·결과 봉투를 계측으로 검증하며, `AGENTS.md`에 공개 API 스키마 밀도 규율을 명시했습니다.
+- HTTP 내부 오류 코드를 `:qs/internal-error`로 명시하고 `/sys/*`·`/q/*`·`/cmd/*` 엔드포인트·파라미터·상태 코드 계약을 `docs/contracts.md`에 동기화했습니다.
 
 ## [0.0.3] - 2026-12-20
 

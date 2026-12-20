@@ -1,0 +1,9 @@
+{:paths ["src"]
+ :deps {metosin/malli {:mvn/version "0.20.0"}
+        integrant/integrant {:mvn/version "1.0.1"}
+        metosin/reitit-ring {:mvn/version "0.11.0"}
+        metosin/reitit-middleware {:mvn/version "0.11.0"}
+        metosin/reitit-malli {:mvn/version "0.11.0"}
+        metosin/muuntaja {:mvn/version "0.6.12"}
+        http-kit/http-kit {:mvn/version "2.9.0"}}
+ :aliases {:test {:extra-paths ["test"]}}}
