@@ -24,7 +24,7 @@ Type=simple
 WorkingDirectory=/opt/quicksilver
 Environment=QS_DB_PATH=%h/.local/share/quicksilver/db
 Environment=QS_HOST=127.0.0.1
-Environment=QS_PORT=8080
+Environment=QS_PORT=18081
 ExecStart=/opt/quicksilver/scripts/qs-server.sh
 Restart=on-failure
 RestartSec=3

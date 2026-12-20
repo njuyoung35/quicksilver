@@ -20,6 +20,8 @@
 
 `projects/server`는 `components/log`, `components/store`, `bases/server`만 조립하는 프로덕션 배포 단위다. nREPL·`integrant.repl`·Portal·`test.check`·`matcher-combinators`는 이 프로젝트에 포함하지 않는다. 개발 도구와 테스트는 `development` 프로젝트 문맥에서만 실행한다.
 
+개발 진입점은 `just dev`다. 앱 HTTP 관문은 기본 `18081`이며, 개발 전용 nREPL `8001`·헤드리스 Portal `8002`와 분리한다. 두 개발 포트는 SSH 터널 전용이고 Tailscale 등 외부 노출 경로에 포함하지 않는다.
+
 ## 공간·데이터 경계
 
 세부 데이터 및 HTTP 규약은 [핵심 계약](contracts.md)을 따른다.
@@ -49,7 +51,7 @@
 | M0 (`TX-010`) | `matcher-combinators`, `test.check` | 중첩 EDN IR·응답 봉투를 구조적으로 비교하고, 정렬·EDN 왕복·이관 ID·현지 날짜 형식의 불변식을 검증한다. |
 | M1 (완료, `TX-011`) | Datalevin | 이중 시간 Log의 단일 정본 저장소, 가변 `:day/*` 실체, 멱등 배치 적재와 EDN 무손실 복원. |
 | M1 (완료, `TX-013`·`TX-014`) | Integrant, Reitit, Muuntaja | `bases/server`의 3키 조립과 HTTP 라우팅·EDN/JSON/Transit 협상. 상주 실행은 `scripts/qs-server.sh`와 일반 `systemd --user` 유닛(`projects/server`)으로 검증했다. |
-| M1 (완료, `TX-014`) | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 `store/navigable` 탐색 계약으로 드릴다운한다. Portal은 명시 호출 시에만 연다. |
+| M1 (완료, `TX-014`·`TX-015`) | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 `store/navigable` 탐색 계약으로 드릴다운한다. `just dev`는 단일 JVM에서 HTTP(`18081`)·nREPL(`8001`)·헤드리스 Portal(`8002`)을 함께 띄우며 Portal은 명시 호출 시에만 연다. |
 | M2 | Babashka, `babashka/cli`, `fzf`/`rg`, Muuntaja | `projects/cli`의 얇은 `qs` CLI와 파이프 연동. `transit+json`을 포함한 HTTP 응답 협상은 Muuntaja에 위임한다. |
 | M3 | Tailscale, 환경변수/로컬 시크릿, Aero(선택) | 기기 간 연결과 `read`/`write` 토큰 주입. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |

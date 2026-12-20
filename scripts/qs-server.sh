@@ -3,7 +3,7 @@ set -euo pipefail
 
 QS_DB_PATH="${QS_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/quicksilver/db}"
 QS_HOST="${QS_HOST:-127.0.0.1}"
-QS_PORT="${QS_PORT:-8080}"
+QS_PORT="${QS_PORT:-18081}"
 
 # Keep relative DB paths stable across the directory change below.
 case "$QS_DB_PATH" in

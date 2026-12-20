@@ -4,7 +4,9 @@
 
 (m/=> -main [:=> [:cat [:seqable :string]] :nil])
 (defn -main [& _args]
-  (let [config (system/build-config)
+  (let [overrides (cond-> {}
+                    (nil? (System/getenv "QS_PORT")) (assoc :port 18081))
+        config (system/build-config overrides)
         started (system/start! config)
         stopped (atom false)]
     (Runtime/.addShutdownHook (Runtime/getRuntime)

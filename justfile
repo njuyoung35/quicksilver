@@ -10,7 +10,17 @@ repl:
 
 # Start an nREPL server for the development workbench.
 nrepl:
-    LC_ALL=C.UTF-8 mise x -- clojure -M:dev:nrepl -m nrepl.cmdline --bind 127.0.0.1 --port "${QS_NREPL_PORT:-7888}"
+    LC_ALL=C.UTF-8 mise x -- clojure -M:dev:nrepl -m nrepl.cmdline --bind "${QS_NREPL_HOST:-127.0.0.1}" --port "${QS_NREPL_PORT:-8001}"
+
+# Run HTTP, nREPL, and headless Portal in one JVM for headless development.
+dev:
+    QS_HOST="${QS_HOST:-0.0.0.0}" \
+    QS_PORT="${QS_PORT:-18081}" \
+    QS_NREPL_HOST="${QS_NREPL_HOST:-0.0.0.0}" \
+    QS_NREPL_PORT="${QS_NREPL_PORT:-8001}" \
+    QS_PORTAL_HOST="${QS_PORTAL_HOST:-0.0.0.0}" \
+    QS_PORTAL_PORT="${QS_PORTAL_PORT:-8002}" \
+    LC_ALL=C.UTF-8 mise x -- clojure -X:dev:nrepl dev/start-dev-stack!
 
 # Run the local HTTP server via the production entrypoint.
 server:
@@ -55,7 +65,7 @@ diff *args:
         git diff {{args}}; \
     fi
 
-qs_url := "http://" + env("QS_HOST", "127.0.0.1") + ":" + env("QS_PORT", "8080")
+qs_url := "http://" + env("QS_HOST", "127.0.0.1") + ":" + env("QS_PORT", "18081")
 qs_fmt := env("QS_FMT", "edn")
 
 # 실행 중인 로컬 서버 테스트 (body 없으면 GET, 있으면 POST / 기본: EDN)

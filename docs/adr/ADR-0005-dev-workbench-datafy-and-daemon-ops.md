@@ -1,7 +1,7 @@
 # ADR-0005 | 2026-12-20 | 개발 워크벤치, datafy 탐색과 프로덕션 서버 배포 단위
 
 - **상태:** `Active`
-- **관련 TX:** [TX-014](../tx/2026-12.md)
+- **관련 TX:** [TX-014](../tx/2026-12.md), [TX-015](../tx/2026-12.md)
 - **관련 결정:** [ADR-0002](ADR-0002-code-quality-guardrails.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md)
 
 ## 맥락
@@ -35,11 +35,20 @@ Splint의 `naming/single-segment-namespace` 규칙은 표준 REPL 네임스페�
 
 ### 4. 상주 실행 자산은 스크립트와 일반 `systemd --user`에 둔다
 
-`scripts/qs-server.sh`는 `QS_DB_PATH`(`${XDG_DATA_HOME:-$HOME/.local/share}/quicksilver/db`), `QS_HOST`(`127.0.0.1`), `QS_PORT`(`8080`)의 기본값을 설정하고 DB 부모 디렉터리를 만든 뒤, `LC_ALL=C.UTF-8`과 `exec`로 JVM을 대체 실행한다. 이로써 `SIGTERM`/`SIGINT`가 셸 래퍼에 삼켜지지 않고 JVM shutdown hook으로 전달되어 LMDB 커넥션을 닫는다.
+`scripts/qs-server.sh`는 `QS_DB_PATH`(`${XDG_DATA_HOME:-$HOME/.local/share}/quicksilver/db`), `QS_HOST`(`127.0.0.1`), `QS_PORT`(`18081`)의 기본값을 설정하고 DB 부모 디렉터리를 만든 뒤, `LC_ALL=C.UTF-8`과 `exec`로 JVM을 대체 실행한다. 이로써 `SIGTERM`/`SIGINT`가 셸 래퍼에 삼켜지지 않고 JVM shutdown hook으로 전달되어 LMDB 커넥션을 닫는다.
 
 `ops/systemd/quicksilver.service`는 `systemd --user`용 템플릿으로 `Type=simple`, `WorkingDirectory`, `Environment`, `ExecStart`, `Restart=on-failure`, `RestartSec=3`, `TimeoutStopSec=15`, `KillSignal=SIGTERM`을 포함한다. `just server`는 이 스크립트를 사용하고, `just nrepl`은 `:dev:nrepl` 클래스패스로 nREPL을 기동한다. NixOS 선언적 모듈과 `sops-nix`, Aero, 인증 토큰은 이번 단계에서 여전히 보류한다.
+
+### 5. 앱 HTTP 관문과 개발 전용 포트의 신뢰 경계를 분리한다
+
+앱의 단일 HTTP 관문은 기본 `18081`이다. 향후 웹 UI·MCP·캘린더 브리지도 이 HTTP 관문 뒤에 붙이며, 외부 노출과 인증의 경계는 이 포트 하나를 기준으로 설계한다. 반면 개발 전용 포트는 nREPL `8001`(`QS_NREPL_HOST`/`QS_NREPL_PORT`)과 헤드리스 Portal `8002`(`QS_PORTAL_HOST`/`QS_PORTAL_PORT`)다. nREPL은 HTTP가 아닌 Raw TCP bencode 프로토콜이고 무인증 코드 실행 통로이므로 앱 HTTP 관문과 물리적으로 분리한다. 두 개발 포트는 SSH `-L` 터널 전용이며 Tailscale 등 외부 접근 대역에 포함하지 않는다.
+
+`just nrepl`과 `portal-headless!`의 호스트 기본값은 `127.0.0.1`이며, `just dev`만 컨테이너 포트 포워딩을 위해 호스트 기본값을 `0.0.0.0`으로 사용한다. 헤드리스 컨테이너에서는 `just dev`가 `clojure -X:dev:nrepl dev/start-dev-stack!`로 HTTP(`18081`), nREPL(`8001`), Portal(`8002`)을 단일 JVM에서 함께 기동한다. `dev/start-dev-stack!`은 Integrant 서버(`go`) → nREPL 서버 시작과 `.nrepl-port` 기록 → Portal 시작 순서로 올리고, JVM shutdown hook에서 Portal 종료 → nREPL 종료 → `.nrepl-port` 삭제 → `halt` 순서로 정리한다. 접속 안내에는 `0.0.0.0`을 `127.0.0.1`로 치환한 `:local-url`을 출력한다.
+
+Portal을 별도 JVM으로 띄우면 원격 전송 시 `clojure.core.protocols/nav` 메타데이터가 유실되므로, 개발 시에는 같은 JVM 안에서 `store/navigable`의 실시간 Datalevin 드릴다운을 유지한다. Portal은 `:launcher false`로 기동해 브라우저 자동 실행을 막고, `add-tap`으로 `tap>`를 구독한다. 네임스페이스 로드만으로는 서버·브라우저·tap 구독 같은 부수효과를 만들지 않는다.
 
 ## 영향과 검증 범위
 
 - 임시 DB와 비점유 포트로 `scripts/qs-server.sh`를 기동해 `POST /cmd/log` 후 `SIGTERM`으로 종료하고, 같은 DB로 재기동해 `/sys/stats`와 `/q/day/:day`에서 데이터가 보존됨을 확인한다. `dev/go` → `dev/halt`는 임시 DB·포트 `0`에서 예외 없이 왕복한다.
+- 임시 DB와 비점유 임시 포트 3종으로 `just dev`를 기동해 HTTP `/sys/health` 200, `.nrepl-port`와 nREPL TCP 리슨, Portal URL HTTP 200을 확인한 뒤 `SIGTERM`으로 종료해 `.nrepl-port` 삭제와 세 포트 해제를 확인한다.
 - 장기 상주 운영에서의 컨테이너 이미지·NixOS 모듈·시크릿 주입은 후속 TX 범위다.

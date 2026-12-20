@@ -4,6 +4,16 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+### Added
+
+- 헤드리스 단일 JVM 개발 스택 `just dev`와 `dev/portal-headless!`, `dev/start-dev-stack!`을 추가했습니다. HTTP(`18081`)·nREPL(`8001`)·헤드리스 Portal(`8002`)을 한 JVM에서 기동하고, `SIGTERM`/`SIGINT` 시 Portal → nREPL → `.nrepl-port` → Integrant 순서로 정리합니다.
+- `just dev`는 컨테이너 포트 포워딩을 위해 개발 호스트 기본값을 `0.0.0.0`으로 두고, Portal 접속 안내에는 SSH 터널용 `127.0.0.1` 주소(`:local-url`)를 출력합니다.
+
+### Changed
+
+- Quicksilver HTTP 기본 포트를 `18081`로 통일하고, 개발 전용 포트를 nREPL `8001`·헤드리스 Portal `8002`로 정리했습니다. nREPL·Portal은 SSH 터널 전용이며 앱 HTTP 관문과 물리적으로 분리합니다.
+- `dev/go`도 `QS_HOST`(`127.0.0.1`)와 `QS_PORT`(`18081`) 기본값을 사용하도록 정합했습니다.
+
 ## [0.0.5] - 2026-12-20
 
 ### Added
