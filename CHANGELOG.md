@@ -4,6 +4,10 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+### Changed
+
+- `components/store` 공개 API의 Malli 계약을 `schema.clj`의 구체 스키마로 조였습니다. 반환값·옵션의 `:any`와 깡통 `:map`·`[:vector :map]`을 제거하고 인자 타입·결과 봉투를 계측으로 검증하며, `AGENTS.md`에 공개 API 스키마 밀도 규율을 명시했습니다.
+
 ## [0.0.3] - 2026-12-20
 
 ### Added

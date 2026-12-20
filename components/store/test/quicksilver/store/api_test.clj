@@ -337,3 +337,20 @@
         (is (match? {:ok false :error {:code :qs/invalid-input}}
                     (store/import-edn! conn invalid-dump))
             "invalid dump is rejected without writing")))))
+
+(deftest api-contracts-reject-invalid-arguments
+  (testing "invalid connection values"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"malli\.core/invalid-input"
+                          (store/stats nil)))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"malli\.core/invalid-input"
+                          (store/query-logs {}))))
+  (with-db
+    (fn [conn _]
+      (testing "invalid query-logs options"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"malli\.core/invalid-input"
+                              (store/query-logs conn {:axis :invalid-axis})))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"malli\.core/invalid-input"
+                              (store/query-logs conn {:limit "two"}))))
+      (testing "invalid day"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"malli\.core/invalid-input"
+                              (store/get-day-view conn "2026/12/19")))))))

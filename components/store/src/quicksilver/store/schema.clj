@@ -1,7 +1,10 @@
 (ns quicksilver.store.schema
-  (:require [malli.core :as m]
+  (:require [datalevin.core :as d]
+            [malli.core :as m]
             [malli.error :as me]
-            [quicksilver.log.api :as log]))
+            [quicksilver.log.api :as log])
+  (:import [java.io File]
+           [java.nio.file Path]))
 
 (def datalevin-schema
   {:log/id {:db/valueType :db.type/uuid
@@ -24,6 +27,48 @@
 
 (def day-key [:re #"^\d{4}-\d{2}-\d{2}$"])
 
+(def path-like
+  [:or
+   :string
+   [:fn {:error/message "expected a string, java.io.File, or java.nio.file.Path"}
+    (fn [value]
+      (or (instance? File value)
+          (instance? Path value)))]])
+
+(def conn
+  [:fn {:error/message "expected a Datalevin connection"} d/conn?])
+
+(defn- conn-or-db? [value]
+  (or (d/conn? value)
+      (d/db? value)))
+
+(def conn-or-db
+  [:fn {:error/message "expected a Datalevin connection or database"} conn-or-db?])
+
+(def write-options
+  [:map
+   [:now {:optional true} inst?]
+   [:zone-id {:optional true} [:string {:min 1}]]])
+
+(def day-view-options
+  [:map
+   [:zone-id {:optional true} [:string {:min 1}]]
+   [:include-retroactive? {:optional true} :boolean]])
+
+(def query-logs-options
+  [:map
+   [:axis {:optional true} [:enum :valid :recorded]]
+   [:from {:optional true} inst?]
+   [:to {:optional true} inst?]
+   [:tags {:optional true} [:set :keyword]]
+   [:text {:optional true} [:string {:min 1}]]
+   [:prop-filter {:optional true} [:or [:map-of :keyword :any] fn?]]
+   [:limit {:optional true} [:int {:min 1}]]])
+
+(def export-day-options
+  [:map
+   [:zone-id {:optional true} [:string {:min 1}]]])
+
 (def day-input
   [:map
    [:day/key day-key]
@@ -34,31 +79,101 @@
 (def day-entity
   [:map
    [:day/key day-key]
-   [:day/focus {:optional true} [:maybe :string]]
+   [:day/focus {:optional true} :string]
    [:day/updated-at inst?]
    [:day/tz [:string {:min 1}]]])
 
-(def log-query-options
+(def stored-log-entry log/log-entry)
+
+(def error-envelope
   [:map
-   [:axis {:optional true} [:maybe [:enum :valid :recorded]]]
-   [:from {:optional true} [:maybe inst?]]
-   [:to {:optional true} [:maybe inst?]]
-   [:tags {:optional true} [:maybe [:set :keyword]]]
-   [:text {:optional true} [:maybe [:string {:min 1}]]]
-   [:prop-filter {:optional true} [:maybe [:or [:map-of :keyword :any] fn?]]]
-   [:limit {:optional true} [:maybe [:int {:min 1}]]]])
+   [:ok [:= false]]
+   [:error [:map
+            [:code [:enum :qs/invalid-input :qs/unauthorized :qs/not-found :qs/internal]]
+            [:message :string]
+            [:details :map]]]])
+
+(def stats
+  [:map
+   [:logs nat-int?]
+   [:days nat-int?]
+   [:tx-id :int]])
+
+(def append-result
+  [:or
+   [:map
+    [:ok [:= true]]
+    [:data [:map
+            [:inserted nat-int?]
+            [:skipped nat-int?]
+            [:entries [:vector stored-log-entry]]]]
+    [:meta [:map [:tx-id :int]]]]
+   error-envelope])
+
+(def set-day-focus-result
+  [:or
+   [:map
+    [:ok [:= true]]
+    [:data day-entity]
+    [:meta [:map [:tx-id :int]]]]
+   error-envelope])
+
+(def day-view
+  [:map
+   [:day day-key]
+   [:zone-id [:string {:min 1}]]
+   [:focus [:maybe :string]]
+   [:day-entity [:maybe day-entity]]
+   [:entries [:vector stored-log-entry]]
+   [:checkpoints [:vector stored-log-entry]]
+   [:retroactive-recorded [:vector stored-log-entry]]])
+
+(def prop-summary
+  [:map-of :keyword
+   [:map
+    [:count pos-int?]
+    [:types [:map-of :keyword pos-int?]]]])
+
+(def export-day-result
+  [:map
+   [:ok [:= true]]
+   [:data [:map
+           [:path :string]
+           [:day day-key]]]
+   [:meta [:map [:tx-id :int]]]])
+
+(def export-edn-result
+  [:map
+   [:ok [:= true]]
+   [:data [:map
+           [:path :string]
+           [:logs nat-int?]
+           [:days nat-int?]]]
+   [:meta [:map [:tx-id :int]]]])
+
+(def import-edn-result
+  [:or
+   [:map
+    [:ok [:= true]]
+    [:data [:map
+            [:logs [:map
+                    [:inserted nat-int?]
+                    [:skipped nat-int?]]]
+            [:days [:map [:restored nat-int?]]]]]
+    [:meta [:map [:tx-id :int]]]]
+   error-envelope])
 
 (def log-dump
   [:map
    [:version [:= 1]]
    [:exported-at inst?]
-   [:logs [:vector log/log-entry]]
+   [:logs [:vector stored-log-entry]]
    [:days [:vector day-entity]]])
 
 (def ^:private day-input-validator (m/validator day-input))
 (def ^:private day-input-explainer (m/explainer day-input))
-(def ^:private query-options-validator (m/validator log-query-options))
-(def ^:private query-options-explainer (m/explainer log-query-options))
+(def ^:private query-options-validator (m/validator query-logs-options))
+(def ^:private query-options-explainer (m/explainer query-logs-options))
 (def ^:private log-dump-validator (m/validator log-dump))
 (def ^:private log-dump-explainer (m/explainer log-dump))
 

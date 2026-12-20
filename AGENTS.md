@@ -10,6 +10,7 @@
 - 포맷을 적용할 때는 `mise x -- just fmt`를 사용합니다. 이 명령은 `mise x -- bb fmt`에 위임하여 파일을 수정합니다. 수정 없이 포맷을 확인하려면 `mise x -- bb fmt-check`를 사용합니다.
 - 전체 검증은 `mise x -- just check`로 실행합니다. 이 명령은 CI와 같은 `mise x -- bb check`에 위임하며, `clj-kondo` → `actionlint` → `cljfmt check` → `splint` → `poly check` → `clj-depend` → `poly test`(JVM 테스트에서 Malli 계측) 순으로 첫 실패에서 중단합니다. 클린 환경의 `clj-kondo` 의존성 설정은 게이트가 자동으로 동기화하며, 필요 시 `mise x -- bb kondo-sync`를 별도로 실행할 수 있습니다.
 - 게이트를 통과시키려고 린트·계층·계측 규칙을 임의로 끄거나 무시·예외 설정을 추가하지 않습니다. 위반은 코드를 교정하여 해결하고, 규칙이나 계약을 바꾸려면 별도 TX로 승인받습니다. 결정 근거는 [ADR-0002](docs/adr/ADR-0002-code-quality-guardrails.md)를 따릅니다.
+- 공개 API(`quicksilver.<brick>.api`)의 `m/=>` 스키마는 `<brick>.schema`를 직접 참조하고, 반환값·옵션에 `:any`, 깡통 `:map`, `[:vector :map]`을 쓰지 않습니다. `{:ok false :error ...}` 오류 봉투를 반환해야 하는 원시 입력 payload 인자만 `:any`로 두고 주석으로 예외 사유를 명시합니다. 표준은 `components/log/src/quicksilver/log/api.cljc`입니다.
 
 ## 커밋과 버저닝
 

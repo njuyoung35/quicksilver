@@ -30,19 +30,20 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 
 ### M1 — Datalevin Log SSoT 및 상주 서버 기동
 - [x] **`TX-011`**: `components/store` Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`)와 가변 `:day/*` 실체, 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
-- [ ] **`TX-012`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
-- [ ] **`TX-013`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
+- [x] **`TX-012`**: `components/store` Malli 공개 계약 강화(`:any`·깡통 `:map` 제거, `store.schema` 직접 참조) 및 `AGENTS.md` 스키마 밀도 규율 명시
+- [ ] **`TX-013`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
+- [ ] **`TX-014`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
 
 ### M2 — REST 직렬화 정제 및 Thin CLI (`qs`)
-- [ ] **`TX-014`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착
-- [ ] **`TX-015`**: `projects/cli` Babashka 기반 `qs` CLI(`log --at`, `focus`, `close`, `today`, `search --axis`, `health`), stdout/stderr·오류 종료 코드(1/2/3/4) 엄격 분리 및 `fzf`/`rg` 파이프 연동 검증
+- [ ] **`TX-015`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착
+- [ ] **`TX-016`**: `projects/cli` Babashka 기반 `qs` CLI(`log --at`, `focus`, `close`, `today`, `search --axis`, `health`), stdout/stderr·오류 종료 코드(1/2/3/4) 엄격 분리 및 `fzf`/`rg` 파이프 연동 검증
 
 ### M3 — 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격
-- [ ] **`TX-016`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)
-- [ ] **`TX-017`**: `POST /cmd/log/batch` 공용 멱등 배치 엔드포인트 + 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`). `qs sync` 재시도 시 오프라인에서 부여한 UUIDv7을 재사용
-- [ ] **`TX-018`**: `qs import` 과거 기록 마이그레이션 파이프라인(결정론적 UUIDv5 및 `:log/props`에 `:import/key` 보존), 동일 샘플 2회 적재 멱등 검증(`:inserted 0 :skipped N`)
-- [ ] **`TX-019`**: 모바일 경량 캡처 진입점(초경량 PWA + IndexedDB 스풀 또는 안드로이드 HTTP 단축어)을 `/cmd/log/batch`에 연결
-- [ ] **`TX-020`**: 축적 데이터 대상 `inspect-props` 진단 및 상위 키 1~3개 1급 속성 승격·일회성 백필
+- [ ] **`TX-017`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)
+- [ ] **`TX-018`**: `POST /cmd/log/batch` 공용 멱등 배치 엔드포인트 + 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`). `qs sync` 재시도 시 오프라인에서 부여한 UUIDv7을 재사용
+- [ ] **`TX-019`**: `qs import` 과거 기록 마이그레이션 파이프라인(결정론적 UUIDv5 및 `:log/props`에 `:import/key` 보존), 동일 샘플 2회 적재 멱등 검증(`:inserted 0 :skipped N`)
+- [ ] **`TX-020`**: 모바일 경량 캡처 진입점(초경량 PWA + IndexedDB 스풀 또는 안드로이드 HTTP 단축어)을 `/cmd/log/batch`에 연결
+- [ ] **`TX-021`**: 축적 데이터 대상 `inspect-props` 진단 및 상위 키 1~3개 1급 속성 승격·일회성 백필
 
 ---
 
