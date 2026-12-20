@@ -1,0 +1,1 @@
+- LMDB(Lightning Memory-Mapped Database): OpenLDAP 프로젝트에서 만든 C 언어 기반의 경량 임베디드 Key-Value 저장 엔진
