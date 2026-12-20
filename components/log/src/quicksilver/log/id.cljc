@@ -36,12 +36,12 @@
   ;; Use only the first 16 bytes, including when the input is a 20-byte digest.
   #?(:clj (let [buffer (ByteBuffer/wrap ^bytes octets)]
             (UUID. (.getLong buffer) (.getLong buffer)))
-     :cljs (uuid (apply str
-                        (for [index (range 16)
-                              :let [octet (aget octets index)]]
-                          (str (when (#{4 6 8 10} index) "-")
-                               (.charAt hex-digits (bit-shift-right octet 4))
-                               (.charAt hex-digits (bit-and octet 0x0f))))))))
+     :cljs (uuid (str/join
+                  (for [index (range 16)
+                        :let [octet (aget octets index)]]
+                    (str (when (#{4 6 8 10} index) "-")
+                         (.charAt hex-digits (bit-shift-right octet 4))
+                         (.charAt hex-digits (bit-and octet 0x0f))))))))
 
 (defn uuid-v7
   "Generate a UUIDv7 using the current or supplied Unix timestamp in milliseconds.

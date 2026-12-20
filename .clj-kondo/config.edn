@@ -3,6 +3,8 @@
   :unused-referred-var {:level :error}
   :unused-namespace {:level :error}
   :shadowed-var {:level :error}
+  :inline-def {:level :error}
+  :discouraged-var {malli.core/validate {:message "Use precompiled malli.core/validator instead of malli.core/validate"}}
   :consistent-alias {:level :error
                      :aliases {clojure.string str
                                clojure.set set

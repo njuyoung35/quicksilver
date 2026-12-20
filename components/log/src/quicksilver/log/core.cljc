@@ -35,8 +35,8 @@
    (defn- local-parts [instant zone-id]
      (let [formatter (js/Intl.DateTimeFormat.
                       "en-GB" #js {:timeZone zone-id :calendar "iso8601" :numberingSystem "latn"
-                                    :year "numeric" :month "2-digit" :day "2-digit"
-                                    :hour "2-digit" :minute "2-digit" :hourCycle "h23"})
+                                   :year "numeric" :month "2-digit" :day "2-digit"
+                                   :hour "2-digit" :minute "2-digit" :hourCycle "h23"})
            parts (.formatToParts formatter (->date instant))]
        (into {} (map (fn [part] [(.-type part) (.-value part)])) (array-seq parts)))))
 

@@ -7,13 +7,31 @@
 - 향후 웹 타깃은 배포 프로젝트에서 런타임 진입점과 필요한 컴포넌트를 번들로 조립합니다.
 - GitHub Actions는 현재 검증 게이트 뒤에 웹 번들 빌드와 정적 호스팅 배포를 추가하는 방향으로 확장합니다. 빌드와 배포는 아직 실행하지 않습니다.
 
+## 4계층 구조와 호스트 경계
+
+| 계층 | Polylith 대상 | 호스트와 책임 | 상태 |
+|---|---|---|---|
+| 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
+| 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 스키마, 저장·조회, EDN 백업·복원을 맡는다. | M1 예정 (`TX-011`) |
+| 3. 서버 | `bases/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. 요청을 받아 공개 브릭 API에 위임한다. | M1 예정 (`TX-012`) |
+| 4. 클라이언트 | `projects/cli` 및 후속 클라이언트 | Babashka CLI, 모바일·웹 등 각 호스트에서 HTTP 계약을 사용한다. 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2–M5 예정 |
+
+세 서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용한다. `log`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
+
 ## 공간·데이터 경계
 
 세부 데이터 및 HTTP 규약은 [핵심 계약](contracts.md)을 따른다.
 
 - 시스템 공간은 `/q/*`(순수 조회, `GET`), `/cmd/*`(상태 전이, `POST`), `/sys/*`(관측·진단, `GET`)로 나눈다. 사용자 공간은 `DEFAULT_USER = "user"`로 고정한 `/home/user/*`에 격리하고 M5에서 활성화한다.
-- `:log/at`은 사건 발생 시각(Valid Time), `:log/sys-at`은 시스템 적재 시각(System Time)이다. `:log/day`는 `:log/at`의 로컬 일자(`YYYY-MM-DD`)다.
 - `:log/id`는 `:db.type/uuid` 단일 타입이다. 실시간·오프라인 기록은 UUIDv7, 과거 마이그레이션은 결정론적 UUIDv5를 사용하고 `:log/props`에 `:import/key`를 보존한다.
+
+### 길 2와 몸체 기준 3층 시간 모델
+
+[ADR-0001](adr/ADR-0001-epistemology-and-mutability.md)의 길 2를 따른다. 일어난 일은 추가 전용인 불변 사건 원장 `:log/*`에 `:entry` 또는 `:checkpoint`로 남긴다. `:day/focus`처럼 계속 편집하는 상태는 M1의 가변 실체로 분리하며, 독립적인 식별과 관리가 필요한 대상만 실체로 승격한다.
+
+1. **UTC 절대 시점:** `:log/at`은 사건 발생 시각(Valid Time), `:log/sys-at`은 적재 시각(System Time)이다. 둘 다 UTC 절대 시점으로 보존한다. 일반 쓰기의 적재 시각은 서버가 정하고, 기존 적재 시각은 명시적 복원에서만 보존한다.
+2. **기록자의 시간대:** 당시 기록자의 몸체가 있던 곳의 IANA 시간대를 정규화된 `:log/tz`에 보존한다. 입력의 `:log/tz` → 옵션의 `:zone-id` → `"Asia/Seoul"` 순으로 결정한다.
+3. **현지 날짜와 표시:** 확정된 `:log/tz`로 `:log/at`을 해석해 `:log/day`(`YYYY-MM-DD`)와 현지 시각(`HH:mm`)을 산출한다. 홈서버의 시간대나 적재 시각이 바뀌어도 사건의 현지 날짜와 시각은 바뀌지 않는다.
 
 ## 도구 채택 매트릭스
 
@@ -23,6 +41,10 @@
 |---|---|---|
 | 기판(적용됨) | `mise`, Polylith, Babashka, `clj-kondo`, `actionlint`, `just` | 선언적 도구 환경과 `bb doctor`·`bb check` 검증 게이트. `just`는 사람용 위임 진입점이며 게이트 로직을 복제하지 않는다. |
 | M0 | Malli | `components/log`의 순수 도메인 계약과 입력 검증. 저장소나 HTTP 처리는 포함하지 않는다. |
+| M0 (`TX-010`) | `cljfmt`, `splint` | 포맷 적용과 읽기 전용 검증을 분리하고, `splint`로 비관용적 Clojure 표현을 검사한다. |
+| M0 (`TX-010`) | `clj-depend` | `poly check`에 더해 `log`·`store`·`server` 네임스페이스의 단방향 의존성을 검증한다. |
+| M0 (`TX-010`) | Malli instrument | 공개 `m/=>` 함수 계약의 인자·반환값을 JVM 테스트에서만 계측한다. 프로덕션에는 계측을 활성화하지 않는다. |
+| M0 (`TX-010`) | `matcher-combinators`, `test.check` | 중첩 EDN IR·응답 봉투를 구조적으로 비교하고, 정렬·EDN 왕복·이관 ID·현지 날짜 형식의 불변식을 검증한다. |
 | M1 | Datalevin | 이중 시간 Log의 단일 정본 저장소와 EDN 무손실 복원. |
 | M1 | Integrant, Reitit, Muuntaja | `bases/server`의 조립과 HTTP 라우팅·직렬화. 상주 실행은 컨테이너, 리눅스 실행 스크립트 또는 일반 `systemd` 유닛으로 검증한다. |
 | M1 | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 탐색한다. |
@@ -30,10 +52,15 @@
 | M3 | Tailscale, 환경변수/로컬 시크릿, Aero(선택) | 기기 간 연결과 `read`/`write` 토큰 주입. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |
 
-## 조기 도입 방지 및 보류
+## 조기 도입 방지: 보류 및 기각
 
-| 항목 | 보류 조건·재검토 시점 |
+| 항목 | 판정과 근거·재검토 조건 |
 |---|---|
+| XTDB | 기각. 이중 시간은 로그 계약으로 표현하고 정본 저장소는 Datalevin으로 단일화한다. 별도 저장 엔진을 적층해 쓰기·복구 경로를 이원화하지 않는다. |
+| Node/CLJS 테스트 러너 | 보류. 현재 `.cljc`의 JS 분기는 `clj-kondo` 정적 린트 범위다. JS 호스트의 런타임 동작을 검증해야 할 때 별도 TX로 도입을 검토한다. |
+| DataScript | 보류. 클라이언트에 로컬 구조화 조회가 필요해질 때 검토한다. 현 단계에서 Datalevin과 별도의 정본 저장소를 두지 않는다. |
+| Kaocha | 보류. Polylith와 `clojure.test`로 현재 테스트를 실행할 수 있다. 필터링·감시·리포팅 등 기존 러너로 해결하기 어려운 요구가 생기면 검토한다. |
+| Cloverage | 보류. 커버리지 보고나 임계치가 실제로 필요해질 때 검토한다. 현재 게이트에서는 계약과 불변식의 동작을 직접 검증한다. |
 | NixOS 선언적 배포 모듈과 `sops-nix` | M1–M3 안정화까지 보류한다. 이후 영구 배포·시크릿 자동화가 필요해지면 별도 TX로 검토한다. |
 | Radicale, `vdirsyncer`, DAVx5 | M4 캘린더 브리지 단계에 `/cal/*`를 활성화할 때 검토한다. |
 | tldraw, `nextjournal/beholder`, `latacora/mcp-sdk`(대안 `plumcp`), 세밀한 OCap | M5 사용자 공간·시각 워크벤치 및 `/mcp` 연동 단계에서 검토한다. M3에서는 두 등급 토큰만 사용한다. |

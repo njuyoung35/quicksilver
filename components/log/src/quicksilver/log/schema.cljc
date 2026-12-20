@@ -3,7 +3,7 @@
             [malli.core :as m]
             [malli.error :as me]))
 
-(def LogKind [:enum :entry :checkpoint])
+(def log-kind [:enum :entry :checkpoint])
 
 (defn valid-instant? [value]
   (and (inst? value)
@@ -12,44 +12,44 @@
                  (catch ArithmeticException _ false))
           :cljs (js/Number.isFinite (inst-ms value)))))
 
-(def ^:private Timestamp
+(def timestamp
   [:fn {:error/message "must be a valid instant"} valid-instant?])
 
-(def ^:private Day [:re #"^\d{4}-\d{2}-\d{2}$"])
-(def ^:private ZoneIdentifier [:string {:min 1}])
-(def ^:private Body
+(def day [:re #"^\d{4}-\d{2}-\d{2}$"])
+(def ^:private zone-identifier [:string {:min 1}])
+(def ^:private body-schema
   [:and :string
    [:fn {:error/message "must not be blank"}
     (fn [body] (and (string? body) (not (str/blank? body))))]])
-(def ^:private Tags [:set :keyword])
-(def ^:private Props [:map-of :keyword :any])
+(def ^:private tags [:set :keyword])
+(def ^:private props [:map-of :keyword :any])
 
-(def LogEntryInput
+(def log-entry-input
   [:map
    [:log/id {:optional true} :uuid]
-   [:log/at {:optional true} Timestamp]
-   [:log/sys-at {:optional true} Timestamp]
-   [:log/tz {:optional true} ZoneIdentifier]
-   [:log/day {:optional true} Day]
-   [:log/kind {:optional true :default :entry} LogKind]
-   [:log/body Body]
-   [:log/tags {:optional true} Tags]
-   [:log/props {:optional true} Props]])
+   [:log/at {:optional true} timestamp]
+   [:log/sys-at {:optional true} timestamp]
+   [:log/tz {:optional true} zone-identifier]
+   [:log/day {:optional true} day]
+   [:log/kind {:optional true :default :entry} log-kind]
+   [:log/body body-schema]
+   [:log/tags {:optional true} tags]
+   [:log/props {:optional true} props]])
 
-(def LogEntry
+(def log-entry
   [:map
    [:log/id :uuid]
-   [:log/at Timestamp]
-   [:log/sys-at Timestamp]
-   [:log/tz ZoneIdentifier]
-   [:log/day Day]
-   [:log/kind LogKind]
-   [:log/body Body]
-   [:log/tags {:optional true} Tags]
-   [:log/props {:optional true} Props]])
+   [:log/at timestamp]
+   [:log/sys-at timestamp]
+   [:log/tz zone-identifier]
+   [:log/day day]
+   [:log/kind log-kind]
+   [:log/body body-schema]
+   [:log/tags {:optional true} tags]
+   [:log/props {:optional true} props]])
 
-(def ^:private input-validator (m/validator LogEntryInput))
-(def ^:private input-explainer (m/explainer LogEntryInput))
+(def ^:private input-validator (m/validator log-entry-input))
+(def ^:private input-explainer (m/explainer log-entry-input))
 
 (defn validate-input [input]
   (input-validator input))

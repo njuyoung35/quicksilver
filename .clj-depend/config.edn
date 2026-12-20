@@ -1,0 +1,7 @@
+{:source-paths #{"components" "bases"}
+ :layers {:log    {:defined-by "^quicksilver\\.log\\..*"
+                   :accesses-layers #{}}
+          :store  {:defined-by "^quicksilver\\.store\\..*"
+                   :accesses-layers #{:log}}
+          :server {:defined-by "^quicksilver\\.server\\..*"
+                   :accesses-layers #{:log :store}}}}

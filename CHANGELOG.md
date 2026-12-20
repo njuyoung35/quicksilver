@@ -4,9 +4,20 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-20
+
 ### Added
 
 - 개발 REPL을 `C.UTF-8` 로케일에서 실행하는 `just repl` 진입점을 추가했습니다.
+- `just fmt`와 `bb fmt-check`로 자동 포맷과 검증을 분리하고, `splint` 관용구 검사와 `clj-depend` 계층 검사를 추가했습니다.
+- 로그 공개 API의 Malli 함수 계약을 JVM 테스트에서만 계측합니다. `matcher-combinators`로 IR과 응답 봉투의 구조를 비교하고, `test.check`로 타임라인 정렬·EDN 왕복·이관 ID 및 날짜 형식 불변식을 검증합니다.
+- 도구 선정과 테스트 전용 계측 경계를 [ADR-0002](docs/adr/ADR-0002-code-quality-guardrails.md)에 기록했습니다.
+
+### Changed
+
+- `bb check`와 이에 위임하는 `just check`를 Fail-fast 품질 게이트로 통합하고, 클린 환경의 `clj-kondo` 의존성 설정을 자동 동기화합니다.
+- Malli 입력 검증·설명은 사전 컴파일된 validator·explainer를 사용하며, `clj-kondo`는 인라인 `def`와 직접 `malli.core/validate` 호출을 검사합니다. 공개 스키마 Var 이름은 `log-kind`, `log-entry-input`, `log-entry`로 정리했으며 데이터 형식은 그대로입니다.
+- M0 끝에 품질 가드레일 작업(`TX-010`)을 추가하고, M1–M3의 예정 트랜잭션 번호를 `TX-011`~`TX-020`으로 조정했습니다.
 
 ## [0.0.1] - 2026-12-19
 

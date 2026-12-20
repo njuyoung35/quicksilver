@@ -20,25 +20,29 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 ## 2. 마일스톤별 트랜잭션 매핑
 
 ### M0 — 규약 문서화 및 이중 시간 Log 도메인 계약 고정
+
+총괄표의 M0 완료는 기존 도메인 계약의 완료 기준을 뜻한다. M1 진입 전에 추가한 품질 게이트의 검증 상태는 `TX-010`에서 별도로 추적한다.
+
 - [x] **`TX-007`**: `docs/milestones.md`, `docs/contracts.md` 신설 및 `docs/architecture.md` 도구 채택·보류 매트릭스 반영
 - [x] **`TX-008`**: `components/log` 순수 도메인 계약(`schema.cljc`, `id.cljc` UUIDv7/UUIDv5, `format.cljc`, `api.cljc`), 소급·마이그레이션 단위 테스트 및 `bb check` / `just check` 테스트 통합 (`smoke-kondo` 정리 포함)
 - [x] **`TX-009`**: `justfile`에 UTF-8 개발 REPL 진입점 `just repl` 추가
+- [x] **`TX-010`**: M1 진입 전 Fail-fast 품질 게이트(`bb check` / `just check`), JVM 테스트 전용 Malli 계측, `matcher-combinators` 구조 비교 및 `test.check` 속성 테스트 도입 ([ADR-0002](adr/ADR-0002-code-quality-guardrails.md))
 
 ### M1 — Datalevin Log SSoT 및 상주 서버 기동
-- [ ] **`TX-010`**: Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`), 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
-- [ ] **`TX-011`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
-- [ ] **`TX-012`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
+- [ ] **`TX-011`**: Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`), 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
+- [ ] **`TX-012`**: `bases/server` Integrant 조립 루트(`:qs.sys/db`, `:qs.sys/handler`, `:qs.sys/http`, `:qs.sys/nrepl`), Reitit + Muuntaja + Malli 엔드포인트 4종, `integrant.repl` + Portal / `clojure.datafy/nav` 개발 alias
+- [ ] **`TX-013`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
 
 ### M2 — REST 직렬화 정제 및 Thin CLI (`qs`)
-- [ ] **`TX-013`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착
-- [ ] **`TX-014`**: `projects/cli` Babashka 기반 `qs` CLI(`log --at`, `focus`, `close`, `today`, `search --axis`, `health`), stdout/stderr·오류 종료 코드(1/2/3/4) 엄격 분리 및 `fzf`/`rg` 파이프 연동 검증
+- [ ] **`TX-014`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착
+- [ ] **`TX-015`**: `projects/cli` Babashka 기반 `qs` CLI(`log --at`, `focus`, `close`, `today`, `search --axis`, `health`), stdout/stderr·오류 종료 코드(1/2/3/4) 엄격 분리 및 `fzf`/`rg` 파이프 연동 검증
 
 ### M3 — 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격
-- [ ] **`TX-015`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)
-- [ ] **`TX-016`**: `POST /cmd/log/batch` 공용 멱등 배치 엔드포인트 + 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`). `qs sync` 재시도 시 오프라인에서 부여한 UUIDv7을 재사용
-- [ ] **`TX-017`**: `qs import` 과거 기록 마이그레이션 파이프라인(결정론적 UUIDv5 및 `:log/props`에 `:import/key` 보존), 동일 샘플 2회 적재 멱등 검증(`:inserted 0 :skipped N`)
-- [ ] **`TX-018`**: 모바일 경량 캡처 진입점(초경량 PWA + IndexedDB 스풀 또는 안드로이드 HTTP 단축어)을 `/cmd/log/batch`에 연결
-- [ ] **`TX-019`**: 축적 데이터 대상 `inspect-props` 진단 및 상위 키 1~3개 1급 속성 승격·일회성 백필
+- [ ] **`TX-016`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)
+- [ ] **`TX-017`**: `POST /cmd/log/batch` 공용 멱등 배치 엔드포인트 + 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`). `qs sync` 재시도 시 오프라인에서 부여한 UUIDv7을 재사용
+- [ ] **`TX-018`**: `qs import` 과거 기록 마이그레이션 파이프라인(결정론적 UUIDv5 및 `:log/props`에 `:import/key` 보존), 동일 샘플 2회 적재 멱등 검증(`:inserted 0 :skipped N`)
+- [ ] **`TX-019`**: 모바일 경량 캡처 진입점(초경량 PWA + IndexedDB 스풀 또는 안드로이드 HTTP 단축어)을 `/cmd/log/batch`에 연결
+- [ ] **`TX-020`**: 축적 데이터 대상 `inspect-props` 진단 및 상위 키 1~3개 1급 속성 승격·일회성 백필
 
 ---
 

@@ -1,18 +1,36 @@
 {:tasks
- {:init (defn run-gate! [command]
-          (apply println "$" command)
-          (flush)
-          (when-not (zero? (:exit (apply shell {:continue true} command)))
-            (System/exit 1)))
-  doctor {:doc "Check tool versions, resolved executables, and Polylith boundaries"
+ {:requires ([clojure.string :as str])
+  :init (defn run-gate!
+          ([command] (run-gate! command (str/join " " command)))
+          ([command description]
+           (println (str "$ " description))
+           (flush)
+           (when-not (zero? (:exit (apply shell {:continue true} command)))
+             (System/exit 1))))
+  doctor {:doc "Check the toolchain and Polylith boundaries"
           :task (load-file "scripts/doctor.clj")}
+  kondo-sync {:doc "Import clj-kondo configs from the development/test classpath"
+              :task (let [classpath (str/trim (:out (shell {:out :string} "clojure" "-A:dev:test" "-Spath")))]
+                      (run-gate! ["clj-kondo" "--copy-configs" "--dependencies" "--skip-lint" "--lint" classpath]
+                                 "clj-kondo --copy-configs --dependencies --skip-lint --lint <dev/test classpath>"))}
+  kondo {:doc "Lint Clojure and ClojureScript sources"
+         :depends [kondo-sync]
+         :task (run-gate! ["clj-kondo" "--lint" "scripts" "components" "bases"])}
+  actionlint {:doc "Check the CI workflow"
+              :task (run-gate! ["actionlint" ".github/workflows/ci.yml"])}
+  fmt {:doc "Format Polylith sources and tests"
+       :task (run-gate! ["clojure" "-M:fmt" "fix" "components" "bases"])}
+  fmt-check {:doc "Check formatting without rewriting files"
+             :task (run-gate! ["clojure" "-M:fmt" "check" "components" "bases"])}
+  splint {:doc "Check idiomatic Clojure style"
+          :task (run-gate! ["clojure" "-M:splint" "components" "bases"])}
+  poly-check {:doc "Check Polylith boundaries"
+              :task (run-gate! ["clojure" "-M:poly" "check"])}
+  depend {:doc "Check the direction of namespace dependencies"
+          :task (run-gate! ["clojure" "-M:clj-depend"])}
   ;; Polylith's :all skips development unless :dev is explicit.
-  test {:doc "Run all Polylith unit tests"
+  test {:doc "Run all Polylith tests, including the development project"
         :task (run-gate! ["clojure" "-M:poly" "test" ":all" ":dev"])}
-  check {:doc "Run static checks and Polylith unit tests"
-         :task (do
-                 (doseq [command [["clj-kondo" "--lint" "scripts" "components" "bases"]
-                                  ["clojure" "-M:poly" "check"]
-                                  ["actionlint" ".github/workflows/ci.yml"]]]
-                   (run-gate! command))
-                 (run 'test))}}}
+  check {:doc "Run quality gates and tests in fail-fast order"
+         :task (doseq [task '[kondo actionlint fmt-check splint poly-check depend test]]
+                 (run task))}}}
