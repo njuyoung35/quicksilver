@@ -4,6 +4,21 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-20
+
+### Added
+
+- `components/store`의 무의존 `datafy`/`nav` 탐색 계층(`store.nav`, 공개 `store/navigable`)을 추가했습니다. 통계·로그·일일 뷰·속성 요약에서 로그·태그·날짜·속성 기준으로 드릴다운하며 원본 동치성·EDN·Malli 계약을 유지합니다.
+- `development/src/dev.clj`에 `integrant.repl` 기반 `go`·`halt`·`reset`·`reset-all`·`system-status`와 명시 호출형 Portal·`datafy` 탐색 헬퍼를 추가했습니다. 루트 `:dev`·`:nrepl` alias에만 `nrepl`·`integrant.repl`·Portal을 고정하고 `just nrepl` 진입점을 추가했습니다.
+- 프로덕션 배포 프로젝트 `projects/server`(로그·저장소·서버 로컬 루트만 사용), 상주 실행 스크립트 `scripts/qs-server.sh`, 일반 `systemd --user` 유닛 템플릿 `ops/systemd/quicksilver.service`와 [ADR-0005](docs/adr/ADR-0005-dev-workbench-datafy-and-daemon-ops.md)를 추가했습니다.
+- 임시 DB와 비점유 포트로 `scripts/qs-server.sh` 기동 → `POST /cmd/log` → `SIGTERM` → 동일 DB 재기동 영속성 확인까지 실제 프로세스 스모크 검증을 수행했습니다. `dev/go`·`dev/halt` 왕복도 임시 DB·포트 `0`에서 확인했습니다.
+
+### Changed
+
+- `bases/server`의 `system/integrant-config`를 `m/=>` 계약이 있는 공개 함수로 승격해 `system/build-config` 결과를 `integrant.repl`이 요구하는 Integrant 그래프로 연결했습니다.
+- `bb.edn`이 `development/src`를 `clj-kondo`·`cljfmt` 검사에 포함하고, 테스트는 테스트 의존성을 포함하지 않는 `projects/server`를 건너뛰어 `development` 프로젝트 문맥에서 실행하도록 정리했습니다. Splint는 `dev` 네임스페이스의 단일 세그먼트 명명 규칙 충돌을 피하기 위해 기존 `components`·`bases` 범위를 유지합니다.
+- M1 전체 상태를 완료로 전환하고 `TX-014`를 완료 처리했습니다.
+
 ## [0.0.4] - 2026-12-20
 
 ### Added

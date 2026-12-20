@@ -1,0 +1,35 @@
+# Quicksilver user service template.
+#
+# Install:
+#   mkdir -p ~/.config/systemd/user
+#   cp ops/systemd/quicksilver.service ~/.config/systemd/user/quicksilver.service
+#   # Replace /opt/quicksilver below with the absolute checkout path.
+#   # Ensure the `clojure` CLI is available on the service PATH.
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now quicksilver.service
+#   systemctl --user status quicksilver.service
+#   journalctl --user -u quicksilver.service -f
+#
+# Uninstall:
+#   systemctl --user disable --now quicksilver.service
+#   rm ~/.config/systemd/user/quicksilver.service
+#   systemctl --user daemon-reload
+
+[Unit]
+Description=Quicksilver local-first HTTP server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/quicksilver
+Environment=QS_DB_PATH=%h/.local/share/quicksilver/db
+Environment=QS_HOST=127.0.0.1
+Environment=QS_PORT=8080
+ExecStart=/opt/quicksilver/scripts/qs-server.sh
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=default.target

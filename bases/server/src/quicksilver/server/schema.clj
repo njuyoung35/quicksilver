@@ -1,5 +1,6 @@
 (ns quicksilver.server.schema
-  (:require [malli.core :as m]
+  (:require [integrant.core :as ig]
+            [malli.core :as m]
             [malli.error :as me]
             [quicksilver.log.api :as log])
   (:import [java.time LocalDate]
@@ -57,6 +58,20 @@
    [:db-path {:optional true} [:string {:min 1}]]
    [:host {:optional true} [:string {:min 1}]]
    [:port {:optional true} [:int {:min 0 :max 65535}]]])
+
+(def integrant-ref
+  [:fn {:error/message "expected an Integrant reference"} ig/ref?])
+
+(def integrant-config
+  [:map
+   [:qs.server/store [:map
+                      [:db-path [:string {:min 1}]]]]
+   [:qs.server/handler [:map
+                        [:conn integrant-ref]]]
+   [:qs.server/http [:map
+                     [:handler integrant-ref]
+                     [:host [:string {:min 1}]]
+                     [:port [:int {:min 0 :max 65535}]]]]])
 
 (def error-envelope
   [:map

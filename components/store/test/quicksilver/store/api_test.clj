@@ -1,5 +1,6 @@
 (ns quicksilver.store.api-test
-  (:require [clojure.edn :as edn]
+  (:require [clojure.datafy :as datafy]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [malli.core :as m]
@@ -26,6 +27,8 @@
 (def ^:private uuid-3 #uuid "0193b6f0-0000-7000-8000-000000000003")
 (def ^:private uuid-4 #uuid "0193b6f0-0000-7000-8000-000000000004")
 (def ^:private uuid-5 #uuid "0193b6f0-0000-7000-8000-000000000005")
+
+(def ^:private nav-key 'clojure.core.protocols/nav)
 
 (defn- temp-dir []
   (Files/createTempDirectory "quicksilver-store-test" (into-array FileAttribute [])))
@@ -241,6 +244,99 @@
         (is (match? {:project {:count 3 :types {:string 3}}
                      :priority {:count 4 :types {:integer 4}}}
                     (store/inspect-props conn)))))))
+
+(deftest datafy-nav-supports-domain-drilldowns
+  (with-db
+    (fn [conn _]
+      (let [a {:log/id uuid-1
+               :log/at #inst "2026-12-19T01:15:00Z"
+               :log/tz "Asia/Seoul"
+               :log/body "서울 아침 기록"
+               :log/tags #{:journal :work}
+               :log/props {:project "qs" :priority 1}}
+            b {:log/id uuid-2
+               :log/at #inst "2026-12-19T05:00:00Z"
+               :log/tz "Asia/Seoul"
+               :log/body "서울 점심 기록"
+               :log/tags #{:work}
+               :log/props {:project "other"}}
+            c {:log/id uuid-3
+               :log/at #inst "2026-12-20T01:00:00Z"
+               :log/tz "Asia/Seoul"
+               :log/body "다음 날 기록"
+               :log/tags #{:journal}
+               :log/props {:project "qs" :priority 2}}
+            d {:log/id uuid-4
+               :log/at #inst "2026-12-19T07:00:00Z"
+               :log/tz "Asia/Seoul"
+               :log/kind :checkpoint
+               :log/body "점심 체크포인트"
+               :log/tags #{:work}}
+            e {:log/id uuid-5
+               :log/at #inst "2024-05-01T07:05:00Z"
+               :log/tz "Asia/Seoul"
+               :log/body "소급 기록"
+               :log/tags #{:import}
+               :log/props {:project "qs"}}]
+        (append-ok! conn a #inst "2026-12-20T01:00:00Z")
+        (append-ok! conn b #inst "2026-12-20T01:01:00Z")
+        (append-ok! conn c #inst "2026-12-20T01:02:00Z")
+        (append-ok! conn d #inst "2026-12-20T01:03:00Z")
+        (append-ok! conn e #inst "2026-12-19T12:00:00Z")
+        (testing "navigable preserves equality, EDN and metadata"
+          (let [stats (store/stats conn)
+                wrapped (store/navigable conn stats)
+                view (store/get-day-view conn "2026-12-19" {:include-retroactive? true})
+                wrapped-view (store/navigable conn view)]
+            (is (= stats wrapped))
+            (is (= stats (edn/read-string (pr-str wrapped))))
+            (is (= view wrapped-view))
+            (is (= view (edn/read-string (pr-str wrapped-view))))
+            (is (fn? (get (meta wrapped) nav-key)))
+            (is (fn? (get (meta wrapped-view) nav-key)))))
+        (testing "stats :logs drills into navigable log entries"
+          (let [wrapped (store/navigable conn (store/stats conn))
+                logs (datafy/nav wrapped :logs (:logs wrapped))]
+            (is (= [uuid-5 uuid-1 uuid-2 uuid-4 uuid-3] (ids logs)))
+            (is (every? entry-valid? logs))
+            (is (every? #(fn? (get (meta %) nav-key)) logs))))
+        (testing "stored log entry navigates to its day and tags"
+          (let [wrapped (store/navigable conn (store/stats conn))
+                entry (first (filter #(= uuid-1 (:log/id %))
+                                     (datafy/nav wrapped :logs (:logs wrapped))))
+                day-view (datafy/nav entry :log/day (:log/day entry))
+                tags (datafy/nav entry :log/tags (:log/tags entry))]
+            (is (match? {:day "2026-12-19"
+                         :entries [{:log/id uuid-1} {:log/id uuid-2}]
+                         :checkpoints [{:log/id uuid-4}]
+                         :retroactive-recorded []}
+                        day-view))
+            (is (every? #(fn? (get (meta %) nav-key))
+                        (concat (:entries day-view) (:checkpoints day-view))))
+            (is (= [uuid-1 uuid-3] (ids (:journal tags))))
+            (is (= [uuid-1 uuid-2 uuid-4] (ids (:work tags))))
+            (is (every? #(fn? (get (meta %) nav-key)) (:journal tags)))))
+        (testing "day view keeps entries, checkpoints and retroactive logs navigable"
+          (let [wrapped (store/navigable conn
+                                         (store/get-day-view conn "2026-12-19"
+                                                             {:include-retroactive? true}))
+                entries (datafy/nav wrapped :entries (:entries wrapped))
+                retroactive (datafy/nav wrapped :retroactive-recorded
+                                        (:retroactive-recorded wrapped))]
+            (is (= [uuid-1 uuid-2] (ids entries)))
+            (is (= [uuid-5] (ids retroactive)))
+            (is (every? #(fn? (get (meta %) nav-key))
+                        (concat entries (:checkpoints wrapped) retroactive)))))
+        (testing "prop summary keys navigate to logs carrying the property"
+          (let [wrapped (store/navigable conn (store/inspect-props conn))
+                project-logs (datafy/nav wrapped :project (:project wrapped))
+                priority-logs (datafy/nav wrapped :priority (:priority wrapped))]
+            (is (= [uuid-5 uuid-1 uuid-2 uuid-3] (ids project-logs)))
+            (is (= [uuid-1 uuid-3] (ids priority-logs)))
+            (is (every? #(fn? (get (meta %) nav-key)) project-logs))))
+        (testing "unrelated keys pass through"
+          (let [wrapped (store/navigable conn (store/stats conn))]
+            (is (= (:days wrapped) (datafy/nav wrapped :days (:days wrapped))))))))))
 
 (deftest backup-and-restore-round-trips-losslessly-and-idempotently
   (with-db

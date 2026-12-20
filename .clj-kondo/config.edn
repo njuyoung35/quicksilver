@@ -13,10 +13,14 @@
                                malli.core m
                                malli.error me
                                datalevin.core d
+                               clojure.datafy datafy
                                integrant.core ig
+                               integrant.repl ig-repl
+                               integrant.repl.state state
                                reitit.ring ring
                                reitit.ring.middleware.parameters parameters
                                muuntaja.core muuntaja
                                muuntaja.middleware middleware
                                muuntaja.format.json json-format
+                               portal.api portal
                                org.httpkit.server http}}}}

@@ -7,7 +7,7 @@
 | 단계 | 핵심 목표 | Polylith 대상 | 투입 도구 | 완료 기준 (Exit Criteria) | 상태 |
 |---|---|---|---|---|---|
 | **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
-| **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 진행중 |
+| **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
 | **M2** | REST 협상 정제 및 Thin CLI (`qs`) | `bases/server`, `projects/cli` | Babashka (`bb`), `babashka/cli`, Muuntaja, `fzf`/`rg` | `qs log`/`today`/`search` 50ms 이내 응답, `fzf` 파이프 연동 및 실제 일상 기록 개시 | 예정 |
 | **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `projects/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
 
@@ -32,7 +32,7 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 - [x] **`TX-011`**: `components/store` Datalevin Log 스키마(`:log/at` Valid Time, `:log/sys-at` System Time, `:log/day`는 `:log/at` 기준, `:log/id`는 `:db.type/uuid`)와 가변 `:day/*` 실체, 핵심 쿼리 3종(`get-day-view`, `query-logs`, `inspect-props`), 평문/EDN 익스포트 및 빈 DB `import-edn!` 무손실 복원 실증
 - [x] **`TX-012`**: `components/store` Malli 공개 계약 강화(`:any`·깡통 `:map` 제거, `store.schema` 직접 참조) 및 `AGENTS.md` 스키마 밀도 규율 명시
 - [x] **`TX-013`**: `bases/server` Integrant 3키 조립(`:qs.server/store`, `:qs.server/handler`, `:qs.server/http`), Reitit + Muuntaja EDN/JSON/Transit HTTP 관문(`/sys/*`, `/q/*`, `/cmd/*`) 및 JDK 루프백 통합 테스트
-- [ ] **`TX-014`**: 상주 서버 실행·재기동 구성(컨테이너/리눅스 실행 스크립트 또는 일반 `systemd` 유닛), 운영 `just` 레시피, `integrant.repl/(reset)` 무충돌 및 `curl` 실시간·소급 왕복 검증
+- [x] **`TX-014`**: 개발 워크벤치(nREPL·`integrant.repl`·Portal·`clojure.datafy/nav`)와 무의존 `store/navigable`, 프로덕션 `projects/server`·`scripts/qs-server.sh`·일반 `systemd --user` 유닛, 상주 프로세스 `SIGTERM`·재기동 영속성 스모크 검증
 
 ### M2 — REST 직렬화 정제 및 Thin CLI (`qs`)
 - [ ] **`TX-015`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착

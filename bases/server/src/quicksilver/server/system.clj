@@ -41,7 +41,10 @@
        (invalid-config! "Invalid server config"
                         {:validation (schema/explain-server-config config)})))))
 
-(defn- integrant-config [{:keys [db-path host port]}]
+(m/=> integrant-config [:=> [:cat schema/server-config] schema/integrant-config])
+(defn integrant-config
+  "Build the Integrant system configuration from server configuration."
+  [{:keys [db-path host port]}]
   {:qs.server/store {:db-path db-path}
    :qs.server/handler {:conn (ig/ref :qs.server/store)}
    :qs.server/http {:handler (ig/ref :qs.server/handler)

@@ -8,9 +8,13 @@ doctor:
 repl:
     LC_ALL=C.UTF-8 mise x -- clj -A:dev
 
-# Run the development HTTP server.
+# Start an nREPL server for the development workbench.
+nrepl:
+    LC_ALL=C.UTF-8 mise x -- clojure -M:dev:nrepl -m nrepl.cmdline --bind 127.0.0.1 --port "${QS_NREPL_PORT:-7888}"
+
+# Run the local HTTP server via the production entrypoint.
 server:
-    LC_ALL=C.UTF-8 mise x -- clojure -M:dev -m quicksilver.server.main
+    mise x -- bash scripts/qs-server.sh
 
 # Run the same quality gates and tests as CI.
 check:

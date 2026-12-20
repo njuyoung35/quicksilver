@@ -13,10 +13,12 @@
 |---|---|---|---|
 | 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
 | 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
-| 3. 서버 | `bases/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. 요청을 받아 공개 브릭 API에 위임한다. | M1 완료 (`TX-013`) |
+| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. 요청을 받아 공개 브릭 API에 위임하며, 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`) |
 | 4. 클라이언트 | `projects/cli` 및 후속 클라이언트 | Babashka CLI, 모바일·웹 등 각 호스트에서 HTTP 계약을 사용한다. 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2–M5 예정 |
 
 세 서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용한다. `log`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
+
+`projects/server`는 `components/log`, `components/store`, `bases/server`만 조립하는 프로덕션 배포 단위다. nREPL·`integrant.repl`·Portal·`test.check`·`matcher-combinators`는 이 프로젝트에 포함하지 않는다. 개발 도구와 테스트는 `development` 프로젝트 문맥에서만 실행한다.
 
 ## 공간·데이터 경계
 
@@ -46,8 +48,8 @@
 | M0 (`TX-010`) | Malli instrument | 공개 `m/=>` 함수 계약의 인자·반환값을 JVM 테스트에서만 계측한다. 프로덕션에는 계측을 활성화하지 않는다. |
 | M0 (`TX-010`) | `matcher-combinators`, `test.check` | 중첩 EDN IR·응답 봉투를 구조적으로 비교하고, 정렬·EDN 왕복·이관 ID·현지 날짜 형식의 불변식을 검증한다. |
 | M1 (완료, `TX-011`) | Datalevin | 이중 시간 Log의 단일 정본 저장소, 가변 `:day/*` 실체, 멱등 배치 적재와 EDN 무손실 복원. |
-| M1 (완료, `TX-013`) | Integrant, Reitit, Muuntaja | `bases/server`의 3키 조립과 HTTP 라우팅·EDN/JSON/Transit 협상. 상주 실행은 컨테이너, 리눅스 실행 스크립트 또는 일반 `systemd` 유닛으로 검증한다. |
-| M1 | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 탐색한다. |
+| M1 (완료, `TX-013`·`TX-014`) | Integrant, Reitit, Muuntaja | `bases/server`의 3키 조립과 HTTP 라우팅·EDN/JSON/Transit 협상. 상주 실행은 `scripts/qs-server.sh`와 일반 `systemd --user` 유닛(`projects/server`)으로 검증했다. |
+| M1 (완료, `TX-014`) | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 `store/navigable` 탐색 계약으로 드릴다운한다. Portal은 명시 호출 시에만 연다. |
 | M2 | Babashka, `babashka/cli`, `fzf`/`rg`, Muuntaja | `projects/cli`의 얇은 `qs` CLI와 파이프 연동. `transit+json`을 포함한 HTTP 응답 협상은 Muuntaja에 위임한다. |
 | M3 | Tailscale, 환경변수/로컬 시크릿, Aero(선택) | 기기 간 연결과 `read`/`write` 토큰 주입. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |

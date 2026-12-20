@@ -2,6 +2,7 @@
   (:require [malli.core :as m]
             [quicksilver.store.db :as db]
             [quicksilver.store.export :as export]
+            [quicksilver.store.nav :as nav]
             [quicksilver.store.schema :as schema]))
 
 (m/=> open-conn [:=> [:cat schema/path-like] schema/conn])
@@ -62,6 +63,15 @@
 (m/=> inspect-props [:=> [:cat schema/conn-or-db] schema/prop-summary])
 (defn inspect-props [conn-or-db]
   (db/inspect-props conn-or-db))
+
+(m/=> navigable
+      [:=> [:cat schema/conn-or-db
+            [:or schema/stats schema/stored-log-entry schema/day-view schema/prop-summary]]
+       [:or schema/stats schema/stored-log-entry schema/day-view schema/prop-summary]])
+(defn navigable
+  "Return a domain result with clojure.core.protocols/nav drilldown metadata."
+  [conn-or-db value]
+  (nav/navigable conn-or-db value))
 
 (m/=> export-day->md!
       [:function

@@ -15,22 +15,23 @@
                                  "clj-kondo --copy-configs --dependencies --skip-lint --lint <dev/test classpath>"))}
   kondo {:doc "Lint Clojure and ClojureScript sources"
          :depends [kondo-sync]
-         :task (run-gate! ["clj-kondo" "--lint" "scripts" "components" "bases"])}
+         :task (run-gate! ["clj-kondo" "--lint" "scripts" "components" "bases" "development/src"])}
   actionlint {:doc "Check the CI workflow"
               :task (run-gate! ["actionlint" ".github/workflows/ci.yml"])}
   fmt {:doc "Format Polylith sources and tests"
-       :task (run-gate! ["clojure" "-M:fmt" "fix" "components" "bases"])}
+       :task (run-gate! ["clojure" "-M:fmt" "fix" "components" "bases" "development/src"])}
   fmt-check {:doc "Check formatting without rewriting files"
-             :task (run-gate! ["clojure" "-M:fmt" "check" "components" "bases"])}
+             :task (run-gate! ["clojure" "-M:fmt" "check" "components" "bases" "development/src"])}
   splint {:doc "Check idiomatic Clojure style"
           :task (run-gate! ["clojure" "-M:splint" "components" "bases"])}
   poly-check {:doc "Check Polylith boundaries"
               :task (run-gate! ["clojure" "-M:poly" "check"])}
   depend {:doc "Check the direction of namespace dependencies"
           :task (run-gate! ["clojure" "-M:clj-depend"])}
-  ;; Polylith's :all skips development unless :dev is explicit.
-  test {:doc "Run all Polylith tests, including the development project"
-        :task (run-gate! ["clojure" "-M:poly" "test" ":all" ":dev"])}
+  ;; The production server project deliberately omits test dependencies, so
+  ;; run all brick tests from the development project.
+  test {:doc "Run all Polylith tests from the development project"
+        :task (run-gate! ["clojure" "-M:poly" "test" "project:development"])}
   check {:doc "Run quality gates and tests in fail-fast order"
          :task (doseq [task '[kondo actionlint fmt-check splint poly-check depend test]]
                  (run task))}}}

@@ -13,10 +13,13 @@
         :extra-deps {quicksilver/log {:local/root "components/log"}
                      quicksilver/store {:local/root "components/store"}
                      quicksilver/server {:local/root "bases/server"}
+                     integrant/repl {:mvn/version "0.5.1"}
+                     djblue/portal {:mvn/version "0.69.2"}
                      nubank/matcher-combinators {:mvn/version "3.11.1"}
                      org.clojure/test.check {:mvn/version "1.1.3"}}
         :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
                    "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
+  :nrepl {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}}}
   :test {:extra-paths ["components/log/test" "components/store/test" "bases/server/test"]
          :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
                     "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
