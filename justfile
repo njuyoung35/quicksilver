@@ -36,3 +36,13 @@ poly-check:
 status:
     mise x -- git status -sb
     mise x -- git log -5 --oneline
+
+# 사람 작업 커밋 메시지용 변경 출력 (staged 우선, 없으면 working tree diff)
+diff *args:
+    @git status --short
+    @echo "---"
+    @if ! git diff --cached --quiet; then \
+        git diff --cached {{args}}; \
+    else \
+        git diff {{args}}; \
+    fi
