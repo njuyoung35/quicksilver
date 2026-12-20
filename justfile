@@ -50,3 +50,23 @@ diff *args:
     else \
         git diff {{args}}; \
     fi
+
+qs_url := "http://" + env("QS_HOST", "127.0.0.1") + ":" + env("QS_PORT", "8080")
+qs_fmt := env("QS_FMT", "edn")
+
+# 실행 중인 로컬 서버 테스트 (body 없으면 GET, 있으면 POST / 기본: EDN)
+[positional-arguments]
+curl path="/sys/health" body="":
+    @path="$1"; body="${2:-}"; \
+    if [ -n "$body" ]; then \
+        curl -sS -w "\n[HTTP %{http_code}]\n" \
+            -X POST \
+            -H "Accept: application/{{qs_fmt}}" \
+            -H "Content-Type: application/{{qs_fmt}}" \
+            --data-raw "$body" \
+            "{{qs_url}}$path"; \
+    else \
+        curl -sS -w "\n[HTTP %{http_code}]\n" \
+            -H "Accept: application/{{qs_fmt}}" \
+            "{{qs_url}}$path"; \
+    fi
