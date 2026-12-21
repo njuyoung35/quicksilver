@@ -10,6 +10,8 @@
                      :aliases {clojure.string str
                                clojure.set set
                                clojure.edn edn
+                               babashka.cli cli
+                               babashka.http-client http
                                malli.core m
                                malli.error me
                                datalevin.core d

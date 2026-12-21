@@ -4,16 +4,16 @@
 
 ## 1. 총괄 로드맵
 
-| 단계 | 핵심 목표 | Polylith 대상 | 투입 도구 | 완료 기준 (Exit Criteria) | 상태 |
+| 단계 | 핵심 목표 | 구조 대상 | 투입 도구 | 완료 기준 (Exit Criteria) | 상태 |
 |---|---|---|---|---|---|
 | **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
-| **M2** | REST 협상 정제 및 Thin CLI (`qs`) | `bases/server`, `projects/cli` | Babashka (`bb`), `babashka/cli`, Muuntaja, `fzf`/`rg` | `qs log`/`today`/`search` 50ms 이내 응답, `fzf` 파이프 연동 및 실제 일상 기록 개시 | 예정 |
-| **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `projects/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
+| **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `clients/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 진행중 |
+| **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `clients/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
 
 M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공간은 `DEFAULT_USER = "user"`로 고정한 `/home/user/*`에 격리하고 M5에서 활성화한다.
 
-> **운영 전환점 (M2 → M3):** M2 완료 직후 최소 2주간 신규 추상화를 멈추고 `qs log`, `qs focus`, `qs close`로 실제 일상 데이터를 축적한 뒤 M3의 속성 승격을 판단한다.
+> **운영 전환점 (M2 → M3):** M2 완료 직후 최소 2주간 신규 추상화를 멈추고 `qs add`, `qs focus`, `qs today`로 실제 일상 데이터를 축적한 뒤 M3의 속성 승격을 판단한다.
 
 ---
 
@@ -35,9 +35,9 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 - [x] **`TX-014`**: 개발 워크벤치(nREPL·`integrant.repl`·Portal·`clojure.datafy/nav`)와 무의존 `store/navigable`, 프로덕션 `projects/server`·`scripts/qs-server.sh`·일반 `systemd --user` 유닛, 상주 프로세스 `SIGTERM`·재기동 영속성 스모크 검증
 - [x] **`TX-015`**: 헤드리스 단일 JVM 통합 개발 스택(`just dev`)과 포트 체계(`18081` HTTP / `8001` nREPL / `8002` 헤드리스 Portal) 표준화
 
-### M2 — REST 직렬화 정제 및 Thin CLI (`qs`)
-- [ ] **`TX-016`**: `Accept` 콘텐츠 협상(`edn`, `json`, `transit+json`, `text/plain` / `?format=text`) 및 `GET /q/*` `ETag: "tx-{tx-id}"` 헤더 부착
-- [ ] **`TX-017`**: `projects/cli` Babashka 기반 `qs` CLI(`log --at`, `focus`, `close`, `today`, `search --axis`, `health`), stdout/stderr·오류 종료 코드(1/2/3/4) 엄격 분리 및 `fzf`/`rg` 파이프 연동 검증
+### M2 — 4계층 Babashka CLI (`qs`) 및 파이프 연동
+- [x] **`TX-016`**: 4계층 Babashka 코어 CLI(`clients/cli`, `qs`)와 `scripts/qs`·`just qs`, `pretty`/`edn`/`tsv` 출력, `bb test-cli` 품질 게이트 통합, 루프백 E2E 검증
+- [ ] **`TX-017`**: `fzf`/`rg` 파이프 연동, 로컬 설정 파일(`~/.config/quicksilver/config.edn`), 실사용 부트스트래핑
 
 ### M3 — 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격
 - [ ] **`TX-018`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)

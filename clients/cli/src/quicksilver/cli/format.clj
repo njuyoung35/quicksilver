@@ -1,0 +1,241 @@
+(ns quicksilver.cli.format
+  "Pure output formatters for the Quicksilver CLI."
+  (:require [clojure.string :as str])
+  (:import [java.time Instant ZoneId ZonedDateTime]
+           [java.time.format DateTimeFormatter]
+           [java.util Date Locale]))
+
+(def ^:private clock-formatter
+  (DateTimeFormatter/ofPattern "HH:mm" Locale/ROOT))
+
+(defn- keyword-name [value]
+  (if (keyword? value)
+    (subs (str value) 1)
+    (str value)))
+
+(defn- ->instant [value]
+  (cond
+    (instance? Instant value) value
+    (instance? Date value) (Instant/ofEpochMilli (inst-ms value))
+    (string? value) (Instant/parse value)
+    :else (throw (ex-info "Unsupported instant value" {:value value}))))
+
+(defn- local-zone [tz]
+  (if (str/blank? tz)
+    (ZoneId/systemDefault)
+    (ZoneId/of (str tz))))
+
+(defn- zoned-time [instant tz]
+  (Instant/.atZone (->instant instant) (local-zone tz)))
+
+(defn- local-day [instant tz]
+  (str (ZonedDateTime/.toLocalDate (zoned-time instant tz))))
+
+(defn- local-clock [instant tz]
+  (DateTimeFormatter/.format clock-formatter (zoned-time instant tz)))
+
+(defn- epoch-ms [instant]
+  (when instant
+    (Instant/.toEpochMilli (->instant instant))))
+
+(defn- timeline-key [entry]
+  [(or (epoch-ms (:log/at entry)) 0)
+   (or (epoch-ms (:log/sys-at entry)) 0)
+   (str (:log/id entry))])
+
+(defn- sort-by-timeline [entries]
+  (sort-by timeline-key entries))
+
+(defn- sorted-tags [tags]
+  (sort-by keyword-name tags))
+
+(defn- pretty-tags [tags]
+  (when (seq tags)
+    (str " "
+         (str/join " " (map #(str "#" (keyword-name %)) (sorted-tags tags))))))
+
+(defn- retroactive-day [{:log/keys [at sys-at tz]}]
+  (when (and at sys-at tz)
+    (let [recorded (local-day sys-at tz)]
+      (when (not= (local-day at tz) recorded)
+        recorded))))
+
+(defn- log-line
+  [{:log/keys [at body kind tags tz] :as entry}
+   {:keys [view-zone include-day?]}]
+  (let [clock (local-clock at tz)
+        display-time (if include-day? (str (local-day at tz) " " clock) clock)
+        different-zone? (and view-zone (not= tz view-zone))
+        kind-marker (when (= :checkpoint kind) "[checkpoint] ")
+        recorded-day (retroactive-day entry)]
+    (str "["
+         display-time
+         "] "
+         (when kind-marker kind-marker)
+         body
+         (pretty-tags tags)
+         (when different-zone? (str " (" tz ")"))
+         (when recorded-day (str " (recorded " recorded-day ")")))))
+
+(defn- section [title entries options]
+  (when (seq entries)
+    (str title ":\n"
+         (str/join "\n" (map #(str "  " (log-line % options)) entries)))))
+
+(defn- day-view? [data]
+  (and (map? data)
+       (contains? data :entries)
+       (contains? data :checkpoints)))
+
+(defn- append-data? [data]
+  (and (map? data)
+       (contains? data :inserted)
+       (contains? data :skipped)))
+
+(defn- health-data? [data]
+  (and (map? data) (contains? data :status)))
+
+(defn- stats-data? [data]
+  (and (map? data)
+       (contains? data :logs)
+       (contains? data :days)))
+
+(defn- log-entry? [data]
+  (and (map? data)
+       (contains? data :log/body)
+       (contains? data :log/kind)))
+
+(defn- log-list? [data]
+  (and (vector? data) (every? log-entry? data)))
+
+(defn- day-focus? [data]
+  (and (map? data) (contains? data :day/key)))
+
+(defn- props-data? [data]
+  (and (map? data)
+       (every? (fn [[k v]]
+                 (and (keyword? k)
+                      (map? v)
+                      (contains? v :count)
+                      (contains? v :types)))
+               data)))
+
+(defn- pretty-day-view [{:keys [day zone-id focus entries checkpoints retroactive-recorded]}]
+  (let [view-zone (or zone-id (str (ZoneId/systemDefault)))
+        options {:view-zone view-zone}]
+    (str/join "\n"
+              (remove nil?
+                      [(str "Day: " day (when zone-id (str " (" zone-id ")")))
+                       (str "Focus: " (if (str/blank? focus) "-" focus))
+                       (section "Entries" entries options)
+                       (section "Checkpoints"
+                                checkpoints
+                                (assoc options :view-zone view-zone))
+                       (section "Retroactive recorded"
+                                retroactive-recorded
+                                (assoc options :include-day? true))]))))
+
+(defn- pretty-logs [entries]
+  (if (seq entries)
+    (str/join "\n" (map #(log-line % {:include-day? true}) entries))
+    "no logs"))
+
+(defn- pretty-append [{:keys [inserted skipped entries]}]
+  (let [summary (str "inserted " (or inserted 0) ", skipped " (or skipped 0))
+        detail (map (fn [entry]
+                      (str "  " (log-line entry {:include-day? true})
+                           "\n  id: " (:log/id entry)))
+                    entries)]
+    (str/join "\n" (concat [summary] detail))))
+
+(defn- pretty-health [{:keys [status]}]
+  (str "health: " (if (nil? status) "unknown" (keyword-name status))))
+
+(defn- pretty-stats [{:keys [logs days]}]
+  (str "logs: " (or logs 0) ", days: " (or days 0)))
+
+(defn- pretty-props [data]
+  (if (empty? data)
+    "props: none"
+    (str/join "\n"
+              (map (fn [[prop-key prop-value]]
+                     (let [types (when (seq (:types prop-value))
+                                   (str " types={"
+                                        (str/join ", "
+                                                  (map (fn [[type-key amount]]
+                                                         (str (keyword-name type-key) "=" amount))
+                                                       (sort-by (comp keyword-name key) (:types prop-value))))
+                                        "}"))]
+                       (str (keyword-name prop-key)
+                            " count=" (:count prop-value)
+                            types)))
+                   (sort-by (comp keyword-name key) data)))))
+
+(defn- pretty-focus [data]
+  (let [day (get data :day/key)
+        focus (get data :day/focus)
+        tz (get data :day/tz)
+        suffix (str " (day " day (when tz (str ", tz " tz)) ")")]
+    (if (or (not (contains? data :day/focus)) (str/blank? focus))
+      (str "focus cleared" suffix)
+      (str "focus: " focus suffix))))
+
+(defn format-pretty
+  "Render data as human-friendly text."
+  [data]
+  (cond
+    (day-view? data) (pretty-day-view data)
+    (append-data? data) (pretty-append data)
+    (health-data? data) (pretty-health data)
+    (stats-data? data) (pretty-stats data)
+    (props-data? data) (pretty-props data)
+    (day-focus? data) (pretty-focus data)
+    (log-list? data) (pretty-logs data)
+    (log-entry? data) (log-line data {:include-day? true})
+    :else (pr-str data)))
+
+(defn format-edn
+  "Render data as EDN for scripts."
+  [data]
+  (pr-str data))
+
+(defn- single-line [body]
+  (str/replace (str body) #"\r\n|\r|\n|\t" " "))
+
+(defn- tsv-tags [tags]
+  (str/join "," (map keyword-name (sorted-tags tags))))
+
+(defn- tsv-row [{:log/keys [day at kind tags body id tz]}]
+  (str/join "\t"
+            [(or day (local-day at tz))
+             (local-clock at tz)
+             (keyword-name kind)
+             (tsv-tags tags)
+             (single-line body)
+             (str id)]))
+
+(defn- tsv-entries [entries]
+  (str/join "\n" (map tsv-row entries)))
+
+(defn format-tsv
+  "Render log records as tab-separated rows.
+
+  Returns nil when the response is not log-shaped."
+  [data]
+  (cond
+    (day-view? data)
+    (tsv-entries (sort-by-timeline
+                  (concat (:entries data)
+                          (:checkpoints data)
+                          (:retroactive-recorded data))))
+
+    (append-data? data)
+    (tsv-entries (:entries data))
+
+    (log-list? data)
+    (tsv-entries data)
+
+    (log-entry? data)
+    (tsv-row data)
+
+    :else nil))

@@ -1,0 +1,9 @@
+{:paths ["src"]
+ :tasks
+ {test {:doc "Run the Babashka CLI unit tests"
+        :extra-paths ["test"]
+        :task (do (require 'clojure.test)
+                  (require 'quicksilver.cli.main-test)
+                  (let [{:keys [fail error]} (clojure.test/run-tests 'quicksilver.cli.main-test)]
+                    (when (pos? (+ fail error))
+                      (System/exit 1))))}}}

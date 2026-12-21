@@ -4,13 +4,19 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-21
+
 ### Added
 
+- `clients/cli`에 무의존 Babashka 코어 CLI `qs`를 추가했습니다. `health`, `stats`, `add`, `checkpoint`, `focus`, `today`, `day`, `logs`, `props` 서브커맨드와 `--url`/`--tz`/`--format` 공통 옵션, 반복·쉼표 태그, `--at` 시간 정규화, `--id` 멱등 재전송, `--props` EDN 입력, `-`/파이프 `stdin` 본문 입력을 제공합니다.
+- `scripts/qs` 실행 래퍼와 `just qs` 레시피, `pretty`·`edn`·`tsv` 출력 계약을 추가했습니다. `tsv`는 로그 레코드 1건을 1줄로 고정하고 개행·탭을 공백으로 치환합니다.
+- [ADR-0006](docs/adr/ADR-0006-babashka-cli-client-layer.md)에 4계층 Babashka 클라이언트 분리, 내장 라이브러리 무의존 전략, CLI 출력 계약을 기록했습니다.
 - 헤드리스 단일 JVM 개발 스택 `just dev`와 `dev/portal-headless!`, `dev/start-dev-stack!`을 추가했습니다. HTTP(`18081`)·nREPL(`8001`)·헤드리스 Portal(`8002`)을 한 JVM에서 기동하고, `SIGTERM`/`SIGINT` 시 Portal → nREPL → `.nrepl-port` → Integrant 순서로 정리합니다.
 - `just dev`는 컨테이너 포트 포워딩을 위해 개발 호스트 기본값을 `0.0.0.0`으로 두고, Portal 접속 안내에는 SSH 터널용 `127.0.0.1` 주소(`:local-url`)를 출력합니다.
 
 ### Changed
 
+- 루트 `bb.edn` 품질 게이트가 `clients/cli`의 `clj-kondo`·`cljfmt`·`splint`와 `bb test-cli`를 함께 실행하도록 확장했습니다. CLI 테스트는 `bb --config clients/cli/bb.edn test`로 실행합니다.
 - Quicksilver HTTP 기본 포트를 `18081`로 통일하고, 개발 전용 포트를 nREPL `8001`·헤드리스 Portal `8002`로 정리했습니다. nREPL·Portal은 SSH 터널 전용이며 앱 HTTP 관문과 물리적으로 분리합니다.
 - `dev/go`도 `QS_HOST`(`127.0.0.1`)와 `QS_PORT`(`18081`) 기본값을 사용하도록 정합했습니다.
 

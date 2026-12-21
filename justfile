@@ -26,6 +26,10 @@ dev:
 server:
     mise x -- bash scripts/qs-server.sh
 
+# Run the Babashka command-line client.
+qs *args:
+    ./scripts/qs {{args}}
+
 # Run the same quality gates and tests as CI.
 check:
     mise x -- bb check
