@@ -14,7 +14,7 @@
 | 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
 | 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
 | 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. 요청을 받아 공개 브릭 API에 위임하며, 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`) |
-| 4. 클라이언트 | `clients/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 진행 중 (`TX-016` CLI 코어 완료) |
+| 4. 클라이언트 | `clients/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`) |
 
 세 서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용한다. `log`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
 
@@ -22,7 +22,7 @@
 
 개발 진입점은 `just dev`다. 앱 HTTP 관문은 기본 `18081`이며, 개발 전용 nREPL `8001`·헤드리스 Portal `8002`와 분리한다. 두 개발 포트는 SSH 터널 전용이고 Tailscale 등 외부 노출 경로에 포함하지 않는다.
 
-`clients/cli`는 JVM Polylith 프로젝트와 별도의 Babashka 실행 단위다. `quicksilver.cli.http`·`format`·`main` 세 모듈이 HTTP/EDN 요청, 출력 포맷, 서브커맨드 디스패치를 맡고 `scripts/qs`와 `just qs`가 진입점이 된다. 서버나 저장소 네임스페이스를 직접 참조하지 않으며, `pretty`·`edn`·`tsv` 출력 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md)을 따른다.
+`clients/cli`는 JVM Polylith 프로젝트와 별도의 Babashka 실행 단위다. `quicksilver.cli.http`·`config`·`pipe`·`format`·`main` 모듈이 HTTP/EDN 요청, XDG 설정, `rg`/`fzf` 파이프, 출력 포맷, 서브커맨드 디스패치를 맡고 `scripts/qs`와 `just qs`가 진입점이 된다. 서버나 저장소 네임스페이스를 직접 참조하지 않으며, 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md)을 따른다.
 
 ## 공간·데이터 경계
 
@@ -55,7 +55,7 @@
 | M1 (완료, `TX-013`·`TX-014`) | Integrant, Reitit, Muuntaja | `bases/server`의 3키 조립과 HTTP 라우팅·EDN/JSON/Transit 협상. 상주 실행은 `scripts/qs-server.sh`와 일반 `systemd --user` 유닛(`projects/server`)으로 검증했다. |
 | M1 (완료, `TX-014`·`TX-015`) | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 `store/navigable` 탐색 계약으로 드릴다운한다. `just dev`는 단일 JVM에서 HTTP(`18081`)·nREPL(`8001`)·헤드리스 Portal(`8002`)을 함께 띄우며 Portal은 명시 호출 시에만 연다. |
 | M2 (완료, `TX-016`) | Babashka, `babashka.cli`, `babashka.http-client` | `clients/cli`의 무의존 `qs` CLI. HTTP/EDN 계약만 사용하며 `pretty`/`edn`/`tsv` 출력과 종료 코드 0/1/2를 제공한다. |
-| M2 (예정, `TX-017`) | `fzf`/`rg`, 로컬 설정 파일 | `tsv`를 파이프 입력으로 쓰는 인터랙티브 탐색, 사용자 설정 파일, 실사용 부트스트래핑. |
+| M2 (완료, `TX-017`) | `rg`, `fzf`, `babashka.process`, `babashka.fs`, XDG 사용자 설정, 심볼릭 링크 | `qs grep`·`qs browse`가 TSV 스트림과 ID 재복원으로 동작하고, `config.edn` 우선순위·`config init` 600 권한, `just install-cli`를 제공한다. |
 | M3 | Tailscale, 환경변수/로컬 시크릿, Aero(선택) | 기기 간 연결과 `read`/`write` 토큰 주입. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |
 

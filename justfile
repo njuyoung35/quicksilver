@@ -30,6 +30,18 @@ server:
 qs *args:
     ./scripts/qs {{args}}
 
+# Install the qs CLI as a symlink in ${XDG_BIN_HOME:-~/.local/bin}.
+install-cli:
+    @target="${XDG_BIN_HOME:-$HOME/.local/bin}/qs"; \
+    if [ -e "$target" ] && [ ! -L "$target" ]; then \
+        echo "Refusing to overwrite existing non-symlink: $target" >&2; \
+        exit 1; \
+    fi; \
+    mkdir -p "$(dirname "$target")"; \
+    ln -sfn "{{justfile_directory()}}/scripts/qs" "$target"; \
+    echo "Installed qs -> $target"; \
+    echo "Ensure $(dirname "$target") is on your PATH."
+
 # Run the same quality gates and tests as CI.
 check:
     mise x -- bb check

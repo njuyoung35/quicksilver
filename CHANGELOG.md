@@ -4,6 +4,20 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-21
+
+### Added
+
+- XDG 사용자 설정 계층(`QS_CONFIG`/`XDG_CONFIG_HOME`, `config.edn`)과 `qs config`·`qs config show`·`qs config init [--force]`를 추가했습니다. 설정은 CLI 플래그 > 환경변수 > 파일 > 기본값 순으로 병합되고 각 값의 출처를 출력하며, `config init`은 `600` 권한과 기존 파일 보호를 제공합니다.
+- `qs grep`(`rg` 기반 정규식·부분일치 필터)과 `qs browse`(`fzf` 기반 인터랙티브 탐색)를 추가했습니다. TSV 스트림의 6번째 열 ID로 원본 로그를 재복원하고, `rg` 0건과 `fzf` 취소(exit 130)를 정상 종료 코드 `0`으로 정규화합니다.
+- `just install-cli`와 심볼릭 링크 해소가 보강된 `scripts/qs`를 추가했습니다. 저장소 밖 `/tmp`에서도 전역 `qs` 링크가 `clients/cli`를 찾아 실행합니다.
+
+### Changed
+
+- `QS_FORMAT` 환경변수와 `config.edn`의 `:limit` 기본 조회 상한을 CLI가 사용하도록 확장했습니다. `logs`·`grep`·`browse`는 설정값을 적용하고 CLI `--limit`이 이를 덮어씁니다.
+- `clients/cli` 테스트가 설정 우선순위·파일 권한·`rg`/`fzf` 파이프·종료 코드를 검증하도록 확장됐고, M2 전체 상태를 `완료`로 전환했습니다.
+- [ADR-0006](docs/adr/ADR-0006-babashka-cli-client-layer.md)에 설정 우선순위·`rg`/`fzf` TSV 파이프·전역 설치 결정을 보강했습니다.
+
 ## [0.0.6] - 2026-12-21
 
 ### Added

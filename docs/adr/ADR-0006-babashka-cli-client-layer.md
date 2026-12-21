@@ -1,7 +1,7 @@
 # ADR-0006 | 2026-12-21 | 4계층 Babashka CLI 클라이언트 계층과 출력 계약
 
 - **상태:** `Active`
-- **관련 TX:** [TX-016](../tx/2026-12.md)
+- **관련 TX:** [TX-016](../tx/2026-12.md), [TX-017](../tx/2026-12.md)
 - **관련 결정:** [ADR-0002](ADR-0002-code-quality-guardrails.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0005](ADR-0005-dev-workbench-datafy-and-daemon-ops.md)
 
 ## 맥락
@@ -14,11 +14,11 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 `clients/cli`는 `components/*`, `bases/server`, `projects/server`와 클래스패스를 공유하지 않는 Babashka 실행 단위다. 서버·저장소 네임스페이스를 참조하지 않고 오직 HTTP(`application/edn`) 계약만 소비한다. 빌드·배포 단위가 아니라 4계층 호스트 클라이언트이므로 Polylith `bases/`·`projects/`에 넣지 않는다.
 
-`clients/cli/bb.edn`은 `:paths ["src"]`와 테스트 태스크만 두고 외부 `:deps`를 추가하지 않는다. 사용 라이브러리는 Babashka 내장 `babashka.cli`, `babashka.http-client`, `clojure.edn`, `java.time.*`뿐이다. `scripts/qs`는 스크립트 위치로 저장소 루트를 구한 뒤 `exec bb --config <root>/clients/cli/bb.edn -m quicksilver.cli.main "$@"`로 실행한다. `just qs`는 이 래퍼를 그대로 위임한다.
+`clients/cli/bb.edn`은 `:paths ["src"]`와 테스트 태스크만 두고 외부 `:deps`를 추가하지 않는다. 사용 라이브러리는 Babashka 내장 `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `clojure.edn`, `java.time.*`뿐이다. `scripts/qs`는 스크립트 위치로 저장소 루트를 구한 뒤 `exec bb --config <root>/clients/cli/bb.edn -m quicksilver.cli.main "$@"`로 실행한다. `just qs`는 이 래퍼를 그대로 위임한다.
 
 ### 2. HTTP/EDN 계약과 정규화 결과 맵을 고정한다
 
-기본 URL은 `QS_URL` 또는 `http://127.0.0.1:18081`이며, 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. `bases/server/src/quicksilver/server/routes.clj`의 9개 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/stats`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다.
+유효 URL은 설정 우선순위(섹션 4)에 따라 결정되며(내장 기본값 `http://127.0.0.1:18081`), 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. `bases/server/src/quicksilver/server/routes.clj`의 9개 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/stats`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다.
 
 `quicksilver.cli.http/request`는 `babashka.http-client` 호출 결과를 다음으로 정규화한다.
 
@@ -28,11 +28,11 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 호출자는 `:data`만 출력하고, 오류는 스택트레이스 없이 원인과 서버 기동 안내를 `stderr`에 표시한다. 종료 코드는 TX-016에 따라 성공 `0`, 서버/연결 오류 `1`, CLI 인자·문법 오류 `2`다. 인증 토큰과 오프라인 스풀용 확장 종료 코드는 후속 TX에서 다룬다.
 
-`qs add`는 `--tz`(기본 `QS_TZ` 또는 시스템 기본 타임존)로 `HH:MM`, `YYYY-MM-DDTHH:MM`, ISO-8601, 날짜만(`YYYY-MM-DD`) 입력을 해석하고, `:log/tz`와 필요 시 `:log/at`(날짜는 `#inst`)을 EDN 요청 본문에 포함한다. 태그는 반복 `-t`/`--tag`와 쉼표 구분을 모두 키워드 집합으로 정규화한다. `--props`는 키워드 키를 가진 EDN 맵만 허용한다. 본문은 위치 인자, `-`, 또는 위치 인자가 없을 때의 파이프 `stdin`으로 받는다.
+`qs add`는 유효 타임존(`--tz` > `QS_TZ` > 설정 파일 > 시스템 기본값)으로 `HH:MM`, `YYYY-MM-DDTHH:MM`, ISO-8601, 날짜만(`YYYY-MM-DD`) 입력을 해석하고, `:log/tz`와 필요 시 `:log/at`(날짜는 `#inst`)을 EDN 요청 본문에 포함한다. 태그는 반복 `-t`/`--tag`와 쉼표 구분을 모두 키워드 집합으로 정규화한다. `--props`는 키워드 키를 가진 EDN 맵만 허용한다. 본문은 위치 인자, `-`, 또는 위치 인자가 없을 때의 파이프 `stdin`으로 받는다.
 
 ### 3. `pretty`·`edn`·`tsv` 출력 계약을 고정한다
 
-`--format` 기본값은 `pretty`다. 출력 함수는 `clients/cli/src/quicksilver/cli/format.clj`의 순수 함수로 두고, 서버 `:data`만 받는다.
+`--format`은 설정 우선순위에 따른 유효 포맷을 사용하며 내장 기본값은 `pretty`다. 출력 함수는 `clients/cli/src/quicksilver/cli/format.clj`의 순수 함수로 두고, 서버 `:data`만 받는다.
 
 - **`pretty`:** 하루 뷰는 `Day`·`Focus`와 `Entries`/`Checkpoints` 타임라인을 `[HH:MM] body #tags` 형식으로 표시한다. 다른 타임존 항목은 `(tz)`를, 사건 날짜와 적재 날짜가 다른 항목은 `(recorded YYYY-MM-DD)`를 붙인다. `:retroactive-recorded`는 별도 `Retroactive recorded` 섹션으로 구분한다. `add`/`checkpoint`는 `inserted N, skipped M`과 새 항목의 `id`를 보여주고, `health`·`stats`·`props`·`focus`는 요약을 출력한다.
 - **`edn`:** 서버 응답 `:data`를 `pr-str`로 그대로 출력한다. 후속 스크립트가 봉투를 재조립하지 않고 데이터만 소비하게 한다.
@@ -40,8 +40,28 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 `today`/`day`는 기본적으로 `include-retroactive=true`를 요청해 소급 적재 항목을 보여주고, `--no-retroactive`로 `false`를 요청한다. 이 CLI 기본값은 서버의 `include-retroactive` 기본값(`false`)과 별개이며, HTTP 계약의 허용 파라미터를 그대로 사용한다.
 
+### 4. XDG 설정 우선순위와 파일 위생
+
+설정 파일 경로는 `QS_CONFIG`, `${XDG_CONFIG_HOME:-$HOME/.config}/quicksilver/config.edn` 순으로 결정한다. 허용 키는 `:url`, `:tz`, `:format`, `:limit`뿐이며, 알 수 없는 키·잘못된 타입·손상된 EDN·잘못된 IANA 타임존은 친절한 오류와 함께 종료 코드 `2`로 처리한다. `:url`은 비어 있지 않은 문자열, `:format`은 `:pretty`/`:edn`/`:tsv` 또는 동등 문자열, `:limit`은 양의 정수다.
+
+우선순위는 **CLI 플래그 > 환경변수(`QS_URL`, `QS_TZ`, `QS_FORMAT`) > `config.edn` > 내장 기본값(`http://127.0.0.1:18081`, 시스템 기본 타임존, `pretty`, 제한 없음)**이다. 각 항목은 값과 출처(`flag`/`env`/`file`/`default`)를 함께 추적해 `qs config`/`qs config show`가 출력한다. `:limit`은 `logs`·`grep`·`browse`의 기본 조회 상한이며 해당 명령의 `--limit` 플래그가 파일 값을 덮어쓴다.
+
+`qs config init`은 주석이 달린 유효한 EDN 템플릿을 쓰고, M3 토큰 보관을 고려해 생성 전후 모두 파일 권한을 `600`으로 적용한다. 파일이 이미 있으면 `--force` 없이는 덮어쓰지 않고 종료 코드 `2`를 반환한다.
+
+### 5. rg/fzf는 TSV 스트림과 ID 재복원으로 통합한다
+
+외부 프로세스 실행은 `babashka.process/process`의 입력·출력·오류를 파이프로 캡처하는 주입 가능한 러너로 분리하고, 테스트와 `just check`에서는 절대 TTY를 상속하지 않는다. `qs grep`은 `/q/logs` 응답을 TX-016의 TSV로 직렬화해 `rg --no-line-number --no-heading --color=never` 표준 입력으로 전달한다. `-i`/`--ignore-case`와 `-F`/`--fixed-strings`는 각각 `rg` 옵션으로 전달한다. `rg` exit 0이면 6번째 컬럼 ID로 원본 `StoredLogEntry`를 복원해 `--format`으로 출력하고, exit 1은 정상적인 빈 결과(종료 `0`)로 처리한다. `rg`가 PATH에 없으면 설치 안내 후 종료 코드 `1`로 끝낸다.
+
+`qs browse`는 같은 TSV를 `fzf --delimiter=<TAB> --with-nth=1..5`에 전달하고 `-m`/`--multi`, `--query <str>`를 지원한다. 선택된 줄의 ID로 원본 엔트리를 복원해 `--format`으로 출력한다. 사용자 취소(`fzf` exit 130)나 빈 선택은 출력 없이 종료 코드 `0`으로 끝내고, `fzf`가 PATH에 없으면 설치 안내 후 `1`로 끝낸다. 로그가 없으면 TSV가 비어 있으므로 fzf를 기동하지 않는다.
+
+검색·선택 결과는 순서를 보존한 엔트리 벡터로 복원하고 기존 `pretty`/`edn`/`tsv` 포맷터에 넘겨 단건·다건 모두 같은 규칙으로 렌더링한다.
+
+### 6. 전역 설치는 심볼릭 링크로 수행한다
+
+`scripts/qs`는 `readlink -f`로 호출 경로를 실제 저장소 스크립트 경로로 해소해, `~/.local/bin/qs -> <repo>/scripts/qs` 같은 심볼릭 링크나 저장소 밖 디렉터리(`/tmp`)에서 실행해도 `clients/cli/bb.edn`을 정확히 찾는다. `just install-cli`는 `${XDG_BIN_HOME:-$HOME/.local/bin}`에 디렉터리를 만들고 `scripts/qs` 심볼릭 링크를 설치한다. 대상이 이미 일반 파일이면 덮어쓰지 않고 중단하며, 설치 후 PATH 안내를 출력한다.
+
 ## 결과
 
 - 클라이언트는 JVM·Malli·서버 내부 네임스페이스에 대한 의존 없이 Babashka에서 실행된다. 기동 비용을 늘리지 않으며, 서버 계약 변경은 `docs/contracts.md`와 `routes.clj`를 기준으로 클라이언트에도 반영해야 한다.
-- `tsv`의 필드 순서와 1건 1줄 규약은 TX-017의 `fzf`/`rg`/`awk` 파이프 입력으로 재사용한다. 인터랙티브 래퍼와 사용자 설정 파일은 이 결정에 포함하지 않는다.
+- `tsv`의 필드 순서와 1건 1줄 규약은 `qs grep`·`qs browse`와 TX-017의 `fzf`/`rg`/`awk` 파이프 입력의 기반이 된다.
 - 루트 `bb.edn`의 품질 게이트가 `clients/cli/src`·`clients/cli/test`의 `clj-kondo`·`cljfmt`·`splint`와 `bb test-cli`를 함께 실행한다.

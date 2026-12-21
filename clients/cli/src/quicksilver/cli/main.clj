@@ -3,8 +3,10 @@
   (:require [babashka.cli :as cli]
             [clojure.edn :as edn]
             [clojure.string :as str]
+            [quicksilver.cli.config :as config]
             [quicksilver.cli.format :as fmt]
-            [quicksilver.cli.http :as http])
+            [quicksilver.cli.http :as http]
+            [quicksilver.cli.pipe :as pipe])
   (:import [java.time Instant LocalDate LocalDateTime LocalTime OffsetDateTime ZoneId ZonedDateTime]
            [java.time.format DateTimeParseException]
            [java.util Date UUID]))
@@ -14,8 +16,12 @@
   http/request)
 
 (def ^:dynamic *env*
-  "Environment map used for QS_URL and QS_TZ. Bound in tests."
+  "Environment map used for configuration and credentials. Bound in tests."
   (System/getenv))
+
+(def ^:dynamic *process-runner*
+  "External process runner for grep/browse. Bound in tests."
+  pipe/run-command)
 
 (defn- usage-error
   ([message]
@@ -27,30 +33,6 @@
   (if (seq dispatch)
     (str "qs " (str/join " " dispatch))
     "qs"))
-
-(defn- env-value [environment-name]
-  (not-empty (get *env* environment-name)))
-
-(defn- base-url [opts]
-  (str/replace (or (:url opts)
-                   (env-value "QS_URL")
-                   "http://127.0.0.1:18081")
-               #"/+$" ""))
-
-(defn- output-format [opts]
-  (let [value (or (:format opts) :pretty)]
-    (if (keyword? value) value (keyword value))))
-
-(defn- resolve-zone [opts dispatch]
-  (let [zone-name (or (:tz opts)
-                      (env-value "QS_TZ")
-                      (str (ZoneId/systemDefault)))]
-    (try
-      (ZoneId/of zone-name)
-      (catch Exception exception
-        (usage-error (str "Invalid time zone: " zone-name
-                          " (" (or (ex-message exception) "invalid") ")")
-                     dispatch)))))
 
 (defn parse-tags
   "Parse repeated and/or comma-separated tag option values into keywords."
@@ -229,12 +211,64 @@
       (next words) (usage-error "Expected exactly one day argument" dispatch)
       :else (parse-day day dispatch))))
 
+(defn- grep-pattern [args dispatch]
+  (let [pattern (str/join " "
+                          (remove nil?
+                                  (concat (when-let [pattern (:pattern (:opts args))]
+                                            [pattern])
+                                          (:args args))))]
+    (when (str/blank? pattern)
+      (usage-error "Pattern is required" dispatch))
+    pattern))
+
 (defn- compact-query [query]
   (into {} (remove (fn [[_ value]] (nil? value)) query)))
 
-(defn- request! [opts method path query body]
+(defn- resolve-settings [args]
+  (let [opts (:opts args)
+        dispatch (:dispatch args)
+        flags (cond-> (select-keys opts [:url :tz :format])
+                (contains? opts :limit)
+                (assoc :limit (parse-limit (:limit opts) dispatch)))]
+    (config/resolve-settings *env* flags)))
+
+(defn- setting-value [settings setting]
+  (get-in settings [:settings setting :value]))
+
+(defn- base-url [settings]
+  (str/replace (str (setting-value settings :url)) #"/+$" ""))
+
+(defn- resolve-zone [settings]
+  (try
+    (ZoneId/of (str (setting-value settings :tz)))
+    (catch Exception exception
+      (usage-error (str "Invalid time zone: " (setting-value settings :tz)
+                        " (" (or (ex-message exception) "invalid") ")")))))
+
+(defn- output-format [settings]
+  (setting-value settings :format))
+
+(defn- logs-query [args settings]
+  (let [opts (:opts args)
+        dispatch (:dispatch args)
+        zone (resolve-zone settings)
+        axis (parse-axis (:axis opts) dispatch)
+        from (when (:from opts)
+               (str (parse-at (:from opts) zone)))
+        to (when (:to opts)
+             (str (parse-at (:to opts) zone)))
+        tags (parse-tags (:tag opts))
+        limit (setting-value settings :limit)]
+    (compact-query {"axis" (some-> axis name)
+                    "from" from
+                    "to" to
+                    "tags" (tags-query tags)
+                    "text" (:text opts)
+                    "limit" (some-> limit str)})))
+
+(defn- request! [settings method path query body]
   (*request-fn* (cond-> {:method method
-                         :url (base-url opts)
+                         :url (base-url settings)
                          :path path}
                   (seq query) (assoc :query query)
                   (some? body) (assoc :body body))))
@@ -247,12 +281,12 @@
     (string? error) error
     :else (pr-str error)))
 
-(defn- print-server-error [opts result]
+(defn- print-server-error [settings result]
   (binding [*out* *err*]
     (if (= :connection (:kind result))
       (do
         (println (str "Error: could not reach the Quicksilver server at "
-                      (base-url opts)
+                      (base-url settings)
                       ": "
                       (error-detail (:error result))))
         (println "Start the server with: just server"))
@@ -263,8 +297,8 @@
         (println "If the server is not running, start it with: just server"))))
   1)
 
-(defn- print-output [args opts data]
-  (let [format-key (output-format opts)
+(defn- print-output [args settings data]
+  (let [format-key (output-format settings)
         text (case format-key
                :pretty (fmt/format-pretty data)
                :edn (fmt/format-edn data)
@@ -282,30 +316,69 @@
       (println text))
     0))
 
-(defn- handle-result [args opts result]
+(defn- handle-result [args settings result]
   (if (:ok result)
-    (print-output args opts (:data result))
-    (print-server-error opts result)))
+    (print-output args settings (:data result))
+    (print-server-error settings result)))
+
+(defn- missing-tool [tool purpose]
+  (binding [*out* *err*]
+    (println (str "Error: " tool " is required for " purpose "."))
+    (println (str "Install " (case tool
+                               "rg" "ripgrep (rg)"
+                               "fzf" "fzf"
+                               tool)
+                  " and ensure it is on PATH.")))
+  1)
+
+(defn- tool-error [tool outcome]
+  (binding [*out* *err*]
+    (println (str "Error: " tool " failed with exit code " (:exit outcome) "."))
+    (when-let [error-text (not-empty (str/trim (str (or (:error outcome) ""))))]
+      (println error-text)))
+  1)
+
+(defn- config-value-text [setting value]
+  (case setting
+    :format (if (keyword? value) (name value) (str value))
+    :limit (if (nil? value) "none" (str value))
+    :url (str value)
+    :tz (str value)))
+
+(defn- config-summary [resolved]
+  (let [settings-map (:settings resolved)
+        file-line (str "Config file: " (:path resolved)
+                       " (" (if (:exists? resolved) "exists" "missing") ")")
+        setting-lines (map (fn [setting]
+                             (let [item (get settings-map setting)
+                                   item-value (:value item)
+                                   item-source (:source item)]
+                               (str (name setting) ": "
+                                    (config-value-text setting item-value)
+                                    " [" (name item-source) "]")))
+                           config/setting-keys)]
+    (str/join "\n" (cons file-line setting-lines))))
 
 (defn- health-command [args]
-  (let [opts (:opts args)
-        result (request! opts :get "/sys/health" nil nil)]
-    (handle-result args opts result)))
+  (let [settings (resolve-settings args)
+        result (request! settings :get "/sys/health" nil nil)]
+    (handle-result args settings result)))
 
 (defn- stats-command [args]
-  (let [opts (:opts args)
-        result (request! opts :get "/sys/stats" nil nil)]
-    (handle-result args opts result)))
+  (let [settings (resolve-settings args)
+        result (request! settings :get "/sys/stats" nil nil)]
+    (handle-result args settings result)))
 
 (defn- props-command [args]
-  (let [opts (:opts args)
-        result (request! opts :get "/q/props" nil nil)]
-    (handle-result args opts result)))
+  (let [settings (resolve-settings args)
+        result (request! settings :get "/q/props" nil nil)]
+    (handle-result args settings result)))
 
 (defn- add-command [args]
-  (let [opts (:opts args)
+  (let [settings (resolve-settings args)
+        opts (:opts args)
         dispatch (:dispatch args)
-        zone (resolve-zone opts dispatch)
+        zone (resolve-zone settings)
         tz (str zone)
         body (body-from-args args dispatch)
         tags (parse-tags (:tag opts))
@@ -324,16 +397,17 @@
                 at (assoc :log/at (Date/from at))
                 id (assoc :log/id id)
                 props (assoc :log/props props))
-        result (request! opts :post "/cmd/log" nil entry)]
-    (handle-result args opts result)))
+        result (request! settings :post "/cmd/log" nil entry)]
+    (handle-result args settings result)))
 
 (defn- checkpoint-command [args]
   (add-command args))
 
 (defn- focus-command [args]
-  (let [opts (:opts args)
+  (let [settings (resolve-settings args)
+        opts (:opts args)
         dispatch (:dispatch args)
-        zone (resolve-zone opts dispatch)
+        zone (resolve-zone settings)
         clear? (:clear opts)
         text (focus-text args dispatch)
         day (if-let [day (:day opts)]
@@ -343,47 +417,97 @@
                        :day/tz (str zone)}
                 clear? (assoc :day/focus nil)
                 (not clear?) (assoc :day/focus text))
-        result (request! opts :post "/cmd/day-focus" nil input)]
-    (handle-result args opts result)))
+        result (request! settings :post "/cmd/day-focus" nil input)]
+    (handle-result args settings result)))
 
 (defn- today-command [args]
-  (let [opts (:opts args)
-        zone (resolve-zone opts (:dispatch args))
+  (let [settings (resolve-settings args)
+        zone (resolve-zone settings)
         query {"tz" (str zone)
-               "include-retroactive" (if (:no-retroactive opts) "false" "true")}
-        result (request! opts :get "/q/today" query nil)]
-    (handle-result args opts result)))
+               "include-retroactive" (if (:no-retroactive (:opts args)) "false" "true")}
+        result (request! settings :get "/q/today" query nil)]
+    (handle-result args settings result)))
 
 (defn- day-command [args]
-  (let [opts (:opts args)
+  (let [settings (resolve-settings args)
         dispatch (:dispatch args)
-        zone (resolve-zone opts dispatch)
+        zone (resolve-zone settings)
         day (day-from-args args dispatch)
         query {"tz" (str zone)
-               "include-retroactive" (if (:no-retroactive opts) "false" "true")}
-        result (request! opts :get (str "/q/day/" day) query nil)]
-    (handle-result args opts result)))
+               "include-retroactive" (if (:no-retroactive (:opts args)) "false" "true")}
+        result (request! settings :get (str "/q/day/" day) query nil)]
+    (handle-result args settings result)))
+
+(defn- fetch-logs [args settings]
+  (request! settings :get "/q/logs" (logs-query args settings) nil))
 
 (defn- logs-command [args]
-  (let [opts (:opts args)
+  (let [settings (resolve-settings args)]
+    (handle-result args settings (fetch-logs args settings))))
+
+(defn- config-show-command [args]
+  (let [resolved (resolve-settings args)
+        format-key (output-format resolved)]
+    (case format-key
+      :edn (do (println (fmt/format-edn resolved)) 0)
+      :pretty (do (println (config-summary resolved)) 0)
+      (usage-error "Config output supports only pretty and edn formats"
+                   (:dispatch args)))))
+
+(defn- config-init-command [args]
+  (let [force? (boolean (get-in args [:opts :force]))
+        outcome (config/init-config! *env* force?)]
+    (if (:ok outcome)
+      (do
+        (println (str (if (:updated? outcome) "Updated config file: " "Created config file: ")
+                      (:path outcome)
+                      " (mode 600)"))
+        0)
+      (do
+        (binding [*out* *err*]
+          (println (str "Config file already exists: " (:path outcome)))
+          (println "Use \"qs config init --force\" to overwrite it."))
+        2))))
+
+(defn- grep-command [args]
+  (let [settings (resolve-settings args)
         dispatch (:dispatch args)
-        zone (when (or (:from opts) (:to opts))
-               (resolve-zone opts dispatch))
-        axis (parse-axis (:axis opts) dispatch)
-        from (when (:from opts)
-               (str (parse-at (:from opts) zone)))
-        to (when (:to opts)
-             (str (parse-at (:to opts) zone)))
-        tags (parse-tags (:tag opts))
-        limit (parse-limit (:limit opts) dispatch)
-        query (compact-query {"axis" (some-> axis name)
-                              "from" from
-                              "to" to
-                              "tags" (tags-query tags)
-                              "text" (:text opts)
-                              "limit" (some-> limit str)})
-        result (request! opts :get "/q/logs" query nil)]
-    (handle-result args opts result)))
+        opts (:opts args)
+        pattern (grep-pattern args dispatch)
+        result (fetch-logs args settings)]
+    (if (:ok result)
+      (let [entries (or (:data result) [])
+            tsv (or (fmt/format-tsv entries) "")
+            outcome (pipe/grep-entries {:entries entries
+                                        :tsv tsv
+                                        :pattern pattern
+                                        :ignore-case (:ignore-case opts)
+                                        :fixed-strings (:fixed-strings opts)
+                                        :runner *process-runner*})]
+        (case (:status outcome)
+          :missing (missing-tool "rg" "`qs grep`")
+          :error (tool-error "rg" outcome)
+          (print-output args settings (:entries outcome))))
+      (handle-result args settings result))))
+
+(defn- browse-command [args]
+  (let [settings (resolve-settings args)
+        opts (:opts args)
+        result (fetch-logs args settings)]
+    (if (:ok result)
+      (let [entries (or (:data result) [])
+            tsv (or (fmt/format-tsv entries) "")
+            outcome (pipe/browse-entries {:entries entries
+                                          :tsv tsv
+                                          :multi (:multi opts)
+                                          :query (:query opts)
+                                          :runner *process-runner*})]
+        (case (:status outcome)
+          :missing (missing-tool "fzf" "`qs browse`")
+          :error (tool-error "fzf" outcome)
+          :cancelled 0
+          (print-output args settings (:entries outcome))))
+      (handle-result args settings result))))
 
 (defn- dispatch-error [data]
   (binding [*out* *err*]
@@ -394,16 +518,16 @@
   {:url {:coerce :string
          :desc "Base URL of the Quicksilver server"
          :ref "<url>"
-         :default-desc "QS_URL or http://127.0.0.1:18081"}
+         :default-desc "QS_URL, config.edn, or http://127.0.0.1:18081"}
    :tz {:coerce :string
         :desc "IANA time zone for local time interpretation"
         :ref "<zone>"
-        :default-desc "QS_TZ or system default"}
+        :default-desc "QS_TZ, config.edn, or system default"}
    :format {:coerce :keyword
             :enum [:pretty :edn :tsv]
             :desc "Output format"
             :ref "<format>"
-            :default-desc "pretty"}})
+            :default-desc "QS_FORMAT, config.edn, or pretty"}})
 
 (def ^:private add-options
   {:body {:positional true
@@ -445,7 +569,7 @@
   {:no-retroactive {:coerce :boolean
                     :desc "Exclude retroactively recorded logs"}})
 
-(def ^:private logs-options
+(def ^:private log-query-options
   {:axis {:coerce :string
           :desc "Time axis"
           :ref "<valid|recorded>"}
@@ -459,12 +583,37 @@
          :coerce []
          :desc "Filter by tag (repeatable; comma-separated values allowed)"
          :ref "<tag>"}
-   :text {:coerce :string
-          :desc "Full-text search in log bodies"
-          :ref "<text>"}
    :limit {:coerce :string
            :desc "Maximum number of logs"
            :ref "<n>"}})
+
+(def ^:private logs-options
+  (assoc log-query-options
+         :text {:coerce :string
+                :desc "Full-text search in log bodies"
+                :ref "<text>"}))
+
+(def ^:private grep-options
+  (merge log-query-options
+         {:pattern {:positional true
+                    :coerce :string
+                    :desc "Regular expression or fixed string to match"
+                    :ref "<pattern>"}
+          :ignore-case {:alias :i
+                        :coerce :boolean
+                        :desc "Ignore case (rg -i)"}
+          :fixed-strings {:alias :F
+                          :coerce :boolean
+                          :desc "Treat pattern as a fixed string (rg -F)"}}))
+
+(def ^:private browse-options
+  (merge logs-options
+         {:multi {:alias :m
+                  :coerce :boolean
+                  :desc "Allow selecting multiple rows"}
+          :query {:coerce :string
+                  :desc "Initial fzf query"
+                  :ref "<query>"}}))
 
 (def ^:private command-table
   [{:cmds []
@@ -472,7 +621,9 @@
     :epilog ["Examples:"
              "  qs health"
              "  qs add \"first log\" -t qs,m2"
-             "  qs logs --text checkpoint --format tsv"]}
+             "  qs config init"
+             "  qs grep \"부분일치\""
+             "  qs browse --format edn"]}
    {:cmds ["health"]
     :doc "Check server health"
     :fn health-command
@@ -531,7 +682,38 @@
     :doc "Inspect property usage summary"
     :fn props-command
     :restrict true
-    :restrict-args true}])
+    :restrict-args true}
+   {:cmds ["config"]
+    :doc "Show effective configuration"
+    :fn config-show-command
+    :restrict true
+    :restrict-args true}
+   {:cmds ["config" "show"]
+    :doc "Show effective configuration"
+    :fn config-show-command
+    :restrict true
+    :restrict-args true}
+   {:cmds ["config" "init"]
+    :doc "Create a commented config.edn template"
+    :fn config-init-command
+    :restrict true
+    :restrict-args true
+    :spec {:force {:coerce :boolean
+                   :desc "Overwrite an existing config file"}}}
+   {:cmds ["grep"]
+    :doc "Filter logs with ripgrep"
+    :fn grep-command
+    :args->opts [:pattern]
+    :repeated-opts true
+    :restrict true
+    :spec grep-options}
+   {:cmds ["browse"]
+    :doc "Browse logs interactively with fzf"
+    :fn browse-command
+    :repeated-opts true
+    :restrict true
+    :restrict-args true
+    :spec browse-options}])
 
 (def ^:private dispatch-options
   {:prog "qs"
@@ -548,12 +730,21 @@
         0)
     (catch Exception exception
       (let [data (ex-data exception)]
-        (if (= ::usage-error (:type data))
+        (cond
+          (= ::usage-error (:type data))
           (do
             (binding [*out* *err*]
               (println (str "Error: " (ex-message exception)))
               (println (str "Run \"" (usage-command (:dispatch data)) " --help\" for usage.")))
             2)
+
+          (config/config-error? exception)
+          (do
+            (binding [*out* *err*]
+              (println (str "Error: " (ex-message exception))))
+            2)
+
+          :else
           (do
             (binding [*out* *err*]
               (println (str "Error: "

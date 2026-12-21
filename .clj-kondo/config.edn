@@ -11,7 +11,9 @@
                                clojure.set set
                                clojure.edn edn
                                babashka.cli cli
+                               babashka.fs fs
                                babashka.http-client http
+                               babashka.process process
                                malli.core m
                                malli.error me
                                datalevin.core d

@@ -1,5 +1,7 @@
 (ns quicksilver.cli.main-test
-  (:require [clojure.string :as str]
+  (:require [babashka.fs :as fs]
+            [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [quicksilver.cli.format :as fmt]
             [quicksilver.cli.http :as http]
@@ -56,10 +58,20 @@
           :entries [sample-entry]}
    :meta {:tx-id 1}})
 
+(defn- isolated-env [env]
+  (let [env (or env {})]
+    (if (some #(contains? env %) ["QS_CONFIG" "XDG_CONFIG_HOME" "HOME"])
+      env
+      (assoc env "QS_CONFIG"
+             (str (System/getProperty "java.io.tmpdir")
+                  "/qs-cli-no-config-"
+                  (java.util.UUID/randomUUID)
+                  ".edn")))))
+
 (defn- run-cli
   ([args]
    (run-cli args {}))
-  ([args {:keys [env stdin request]}]
+  ([args {:keys [env stdin request runner]}]
    (let [requests (atom [])
          request-fn (fn [request-map]
                       (swap! requests conj request-map)
@@ -69,10 +81,15 @@
                          :status 200
                          :data {:status :ok}
                          :meta {:tx-id 1}}))
+         process-runner (or runner
+                            (fn [argv _]
+                              (throw (ex-info "Unexpected external process"
+                                              {:argv argv}))))
          out (StringWriter.)
          err (StringWriter.)
          code (binding [main/*request-fn* request-fn
-                        main/*env* (or env {})
+                        main/*env* (isolated-env env)
+                        main/*process-runner* process-runner
                         *in* (StringReader. (or stdin ""))
                         *out* out
                         *err* err]
@@ -343,3 +360,172 @@
     (let [{:keys [code out]} (run-cli ["add" "--help"])]
       (is (zero? code))
       (is (str/includes? out "Usage: qs add")))))
+
+(deftest config-command-test
+  (fs/with-temp-dir [dir {}]
+    (testing "missing config file yields defaults"
+      (let [config-path (str dir "/missing.edn")
+            result (run-cli ["config"] {:env {"QS_CONFIG" config-path}})]
+        (is (zero? (:code result)))
+        (is (str/includes? (:out result)
+                           (str "Config file: " config-path " (missing)")))
+        (is (str/includes? (:out result)
+                           "url: http://127.0.0.1:18081 [default]"))
+        (is (str/includes? (:out result) "limit: none [default]"))))
+    (testing "config file settings and sources are shown"
+      (let [config-path (str dir "/config.edn")
+            _ (spit config-path
+                    "{:url \"http://file\" :tz \"Europe/Berlin\" :format \"edn\" :limit 7}")
+            result (run-cli ["config"] {:env {"QS_CONFIG" config-path}})
+            parsed (edn/read-string (:out result))]
+        (is (zero? (:code result)))
+        (is (= config-path (:path parsed)))
+        (is (true? (:exists? parsed)))
+        (is (= "http://file" (get-in parsed [:settings :url :value])))
+        (is (= :file (get-in parsed [:settings :url :source])))
+        (is (= 7 (get-in parsed [:settings :limit :value])))
+        (is (= :file (get-in parsed [:settings :limit :source])))))
+    (testing "flags override environment and file values"
+      (let [config-path (str dir "/override.edn")
+            _ (spit config-path
+                    "{:url \"http://file\" :tz \"Europe/Berlin\" :format \"tsv\"}")
+            result (run-cli ["config" "--format" "edn"
+                             "--url" "http://flag"
+                             "--tz" "Asia/Seoul"]
+                            {:env {"QS_CONFIG" config-path
+                                   "QS_URL" "http://env"
+                                   "QS_TZ" "Europe/Berlin"
+                                   "QS_FORMAT" "pretty"}})
+            parsed (edn/read-string (:out result))]
+        (is (zero? (:code result)))
+        (is (= "http://flag" (get-in parsed [:settings :url :value])))
+        (is (= :flag (get-in parsed [:settings :url :source])))
+        (is (= "Asia/Seoul" (get-in parsed [:settings :tz :value])))
+        (is (= :flag (get-in parsed [:settings :tz :source])))
+        (is (= :edn (get-in parsed [:settings :format :value])))
+        (is (= :flag (get-in parsed [:settings :format :source])))))
+    (testing "invalid config file exits 2 without an HTTP request"
+      (let [unknown-path (str dir "/unknown.edn")
+            malformed-path (str dir "/malformed.edn")]
+        (spit unknown-path "{:bogus 1}")
+        (spit malformed-path "{:url")
+        (let [unknown-result (run-cli ["health"]
+                                      {:env {"QS_CONFIG" unknown-path}})
+              malformed-result (run-cli ["health"]
+                                        {:env {"QS_CONFIG" malformed-path}})]
+          (is (= 2 (:code unknown-result)))
+          (is (str/includes? (:err unknown-result) "Unknown config key"))
+          (is (empty? (:requests unknown-result)))
+          (is (= 2 (:code malformed-result)))
+          (is (str/includes? (:err malformed-result) "config file"))
+          (is (empty? (:requests malformed-result))))))
+    (testing "config init writes mode 600 and protects existing files"
+      (let [config-path (str dir "/nested/config.edn")
+            env {"QS_CONFIG" config-path}
+            first-result (run-cli ["config" "init"] {:env env})
+            second-result (run-cli ["config" "init"] {:env env})
+            forced-result (run-cli ["config" "init" "--force"] {:env env})]
+        (is (zero? (:code first-result)))
+        (is (str/includes? (:out first-result) "mode 600"))
+        (is (fs/exists? config-path))
+        (is (= "rw-------"
+               (fs/posix->str (fs/posix-file-permissions config-path))))
+        (is (= 2 (:code second-result)))
+        (is (str/includes? (:err second-result) "already exists"))
+        (is (zero? (:code forced-result)))
+        (is (= "rw-------"
+               (fs/posix->str (fs/posix-file-permissions config-path))))))
+    (testing "config limit is the logs default and the flag wins"
+      (let [config-path (str dir "/limit.edn")
+            _ (spit config-path "{:limit 3}")
+            env {"QS_CONFIG" config-path}
+            with-file-limit (run-cli ["logs"]
+                                     {:env env
+                                      :request (constantly {:ok true :status 200 :data []})})
+            with-flag-limit (run-cli ["logs" "--limit" "5"]
+                                     {:env env
+                                      :request (constantly {:ok true :status 200 :data []})})]
+        (is (zero? (:code with-file-limit)))
+        (is (= "3" (get-in with-file-limit [:requests 0 :query "limit"])))
+        (is (zero? (:code with-flag-limit)))
+        (is (= "5" (get-in with-flag-limit [:requests 0 :query "limit"])))))))
+
+(deftest grep-and-browse-test
+  (let [logs-result {:ok true :status 200 :data [sample-entry sample-checkpoint]}
+        tsv (fmt/format-tsv [sample-entry sample-checkpoint])]
+    (testing "grep passes the TSV stream to rg and rehydrates matches"
+      (let [calls (atom [])
+            result (run-cli ["grep" "first" "--ignore-case" "--fixed-strings"
+                             "--format" "edn"]
+                            {:request (constantly logs-result)
+                             :runner (fn [argv stdin]
+                                       (reset! calls {:argv argv :stdin stdin})
+                                       {:exit 0
+                                        :out (fmt/format-tsv [sample-entry])
+                                        :err ""})})]
+        (is (zero? (:code result)))
+        (is (= [sample-entry] (edn/read-string (:out result))))
+        (is (= tsv (:stdin @calls)))
+        (is (some #{"--ignore-case"} (:argv @calls)))
+        (is (some #{"--fixed-strings"} (:argv @calls)))
+        (is (= "/q/logs" (:path (first (:requests result)))))))
+    (testing "grep no-match is a successful empty result"
+      (let [result (run-cli ["grep" "missing" "--format" "edn"]
+                            {:request (constantly logs-result)
+                             :runner (fn [_ _] {:exit 1 :out "" :err ""})})]
+        (is (zero? (:code result)))
+        (is (= [] (edn/read-string (:out result))))))
+    (testing "grep missing rg exits 1 with install guidance"
+      (let [result (run-cli ["grep" "first"]
+                            {:request (constantly logs-result)
+                             :runner (fn [_ _]
+                                       {:exit 127
+                                        :out ""
+                                        :err "not found"
+                                        :spawn-error? true})})]
+        (is (= 1 (:code result)))
+        (is (str/includes? (:err result) "rg"))
+        (is (str/includes? (:err result) "PATH"))))
+    (testing "browse rehydrates the fzf selection"
+      (let [calls (atom [])
+            result (run-cli ["browse" "--format" "edn"
+                             "--multi" "--query" "first" "--text" "first"]
+                            {:request (constantly logs-result)
+                             :runner (fn [argv stdin]
+                                       (reset! calls {:argv argv :stdin stdin})
+                                       {:exit 0
+                                        :out (fmt/format-tsv [sample-entry])
+                                        :err ""})})]
+        (is (zero? (:code result)))
+        (is (= [sample-entry] (edn/read-string (:out result))))
+        (is (= tsv (:stdin @calls)))
+        (is (some #{"--multi"} (:argv @calls)))
+        (is (some #{"--query"} (:argv @calls)))
+        (is (= "first" (get-in result [:requests 0 :query "text"])))))
+    (testing "browse cancel is a quiet exit 0"
+      (let [result (run-cli ["browse" "--format" "edn"]
+                            {:request (constantly logs-result)
+                             :runner (fn [_ _] {:exit 130 :out "" :err ""})})]
+        (is (zero? (:code result)))
+        (is (= "" (:out result)))))
+    (testing "browse missing fzf exits 1 with install guidance"
+      (let [result (run-cli ["browse"]
+                            {:request (constantly logs-result)
+                             :runner (fn [_ _]
+                                       {:exit 127
+                                        :out ""
+                                        :err "not found"
+                                        :spawn-error? true})})]
+        (is (= 1 (:code result)))
+        (is (str/includes? (:err result) "fzf"))
+        (is (str/includes? (:err result) "PATH"))))
+    (testing "browse with no logs does not invoke fzf"
+      (let [called (atom false)
+            result (run-cli ["browse" "--format" "edn"]
+                            {:request (constantly {:ok true :status 200 :data []})
+                             :runner (fn [_ _]
+                                       (reset! called true)
+                                       {:exit 0 :out "" :err ""})})]
+        (is (zero? (:code result)))
+        (is (false? @called))
+        (is (= [] (edn/read-string (:out result))))))))

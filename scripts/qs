@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+source_path="${BASH_SOURCE[0]}"
+resolved_path="$(readlink -f -- "$source_path" 2>/dev/null || true)"
+if [[ -z "$resolved_path" ]]; then
+  resolved_path="$source_path"
+fi
+root="$(cd -- "$(dirname -- "$resolved_path")/.." && pwd)"
 exec bb --config "$root/clients/cli/bb.edn" -m quicksilver.cli.main "$@"

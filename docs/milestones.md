@@ -8,7 +8,7 @@
 |---|---|---|---|---|---|
 | **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
-| **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `clients/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 진행중 |
+| **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `clients/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
 | **M3** | 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격 | `components/auth`, `bases/server`, `clients/cli`, 모바일 진입점 | Tailscale, 환경변수/로컬 시크릿, Aero(선택), Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 다중 머신 동일 `qs` 동작 + 오프라인·과거 배치 중복 없는 합류 + 1차 `:log/props` 승격 완료 | 예정 |
 
 M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공간은 `DEFAULT_USER = "user"`로 고정한 `/home/user/*`에 격리하고 M5에서 활성화한다.
@@ -37,7 +37,7 @@ M0–M3의 시스템 경계는 `/q/*`, `/cmd/*`, `/sys/*`이며, 사용자 공�
 
 ### M2 — 4계층 Babashka CLI (`qs`) 및 파이프 연동
 - [x] **`TX-016`**: 4계층 Babashka 코어 CLI(`clients/cli`, `qs`)와 `scripts/qs`·`just qs`, `pretty`/`edn`/`tsv` 출력, `bb test-cli` 품질 게이트 통합, 루프백 E2E 검증
-- [ ] **`TX-017`**: `fzf`/`rg` 파이프 연동, 로컬 설정 파일(`~/.config/quicksilver/config.edn`), 실사용 부트스트래핑
+- [x] **`TX-017`**: XDG 사용자 설정(`config.edn` 우선순위·출처, `config init` 600 권한·`--force` 보호), `rg` 기반 `qs grep`·`fzf` 기반 `qs browse`와 TSV ID 재복원, 심볼릭 링크 전역 `qs` 설치 및 루프백 E2E 검증
 
 ### M3 — 다중 기기 통신, 오프라인 스풀·과거 마이그레이션 및 1차 승격
 - [ ] **`TX-018`**: `components/auth` 2등급 토큰(`read` / `write`) 미들웨어, 로컬 시크릿 주입(환경변수 / `chmod 600` 파일), Tailscale 바인딩 및 설정 분기용 Aero(필요 시 선택 도입)
