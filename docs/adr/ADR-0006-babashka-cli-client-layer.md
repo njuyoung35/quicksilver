@@ -1,20 +1,20 @@
 # ADR-0006 | 2026-12-21 | 4계층 Babashka CLI 클라이언트 계층과 출력 계약
 
 - **상태:** `Active`
-- **관련 TX:** [TX-016](../tx/2026-12.md), [TX-017](../tx/2026-12.md), [TX-018](../tx/2026-12.md)
+- **관련 TX:** [TX-016](../tx/2026-12.md), [TX-017](../tx/2026-12.md), [TX-018](../tx/2026-12.md), [TX-019](../tx/2026-12.md#tx-019--2026-12-22--cli를-polylithbasescli--projectscli로-이관)
 - **관련 결정:** [ADR-0002](ADR-0002-code-quality-guardrails.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0005](ADR-0005-dev-workbench-datafy-and-daemon-ops.md), [ADR-0007](ADR-0007-bearer-token-auth-and-capabilities.md)
 
 ## 맥락
 
-M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터미널에서 즉시 호출할 얇은 클라이언트가 필요하다. 이 클라이언트를 Polylith의 `projects/cli`처럼 JVM에서 실행하면 매 호출마다 JVM·Malli 해석 비용을 치르고, `components/*`나 `bases/server`의 네임스페이스를 직접 참조하면 HTTP 계약이 아니라 서버 내부에 결합된다. 반면 Babashka 내장 라이브러리만 사용하면 외부 의존성과 JVM 기동 비용을 늘리지 않고 `qs`를 독립 실행 파일처럼 제공할 수 있다.
+M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터미널에서 즉시 호출할 얇은 클라이언트가 필요하다. 이 클라이언트를 JVM에서 실행하면 매 호출마다 JVM·Malli 해석 비용을 치르고, `components/*`나 `bases/server`의 네임스페이스를 직접 참조하면 HTTP 계약이 아니라 서버 내부에 결합된다. 반면 Babashka 내장 라이브러리만 사용하면 외부 의존성과 JVM 기동 비용을 늘리지 않고 `qs`를 독립 실행 파일처럼 제공할 수 있다.
 
 ## 결정
 
-### 1. 클라이언트는 Polylith JVM 프로젝트와 별도의 `clients/cli` 실행 단위로 둔다
+### 1. CLI를 Polylith 구조 안에서 무의존 Babashka로 실행한다
 
-`clients/cli`는 `components/*`, `bases/server`, `projects/server`와 클래스패스를 공유하지 않는 Babashka 실행 단위다. 서버·저장소 네임스페이스를 참조하지 않고 오직 HTTP(`application/edn`) 계약만 소비한다. 빌드·배포 단위가 아니라 4계층 호스트 클라이언트이므로 Polylith `bases/`·`projects/`에 넣지 않는다.
+TX-016의 런타임 분리 결정은 유지하고, TX-019에서 물리적 배치만 `bases/cli`(소스·테스트)와 `projects/cli`(실행 설정)로 옮긴다. CLI 프로젝트는 `bases/cli`만 참조한다. `development`는 Polylith 분석에 CLI 소스를 포함하지만, `qs`의 런타임은 서버나 컴포넌트와 클래스패스를 공유하지 않고 HTTP(`application/edn`) 계약만 소비한다.
 
-`clients/cli/bb.edn`은 `:paths ["src"]`와 테스트 태스크만 두고 외부 `:deps`를 추가하지 않는다. 사용 라이브러리는 Babashka 내장 `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `clojure.edn`, `java.time.*`뿐이다. `scripts/qs`는 스크립트 위치로 저장소 루트를 구한 뒤 `exec bb --config <root>/clients/cli/bb.edn -m quicksilver.cli.main "$@"`로 실행한다. `just qs`는 이 래퍼를 그대로 위임한다.
+`projects/cli/bb.edn`은 `:paths ["../../bases/cli/src"]`, `:deps {}`와 테스트 태스크를 둔다. 사용 라이브러리는 Babashka 내장 `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `clojure.edn`, `java.time.*`뿐이다. `scripts/qs`는 스크립트 위치로 저장소 루트를 구한 뒤 `exec bb --config <root>/projects/cli/bb.edn -m quicksilver.cli.main "$@"`로 실행한다. `just qs`는 이 래퍼에 그대로 위임한다.
 
 ### 2. HTTP/EDN 계약과 정규화 결과 맵을 고정한다
 
@@ -33,7 +33,7 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 ### 3. `pretty`·`edn`·`tsv` 출력 계약을 고정한다
 
-`--format`은 설정 우선순위에 따른 유효 포맷을 사용하며 내장 기본값은 `pretty`다. 출력 함수는 `clients/cli/src/quicksilver/cli/format.clj`의 순수 함수로 두고, 서버 `:data`만 받는다.
+`--format`은 설정 우선순위에 따른 유효 포맷을 사용하며 내장 기본값은 `pretty`다. 출력 함수는 `bases/cli/src/quicksilver/cli/format.clj`의 순수 함수로 두고, 서버 `:data`만 받는다.
 
 - **`pretty`:** `whoami`는 `auth: enabled, token id: <id>, role: <role>` 또는 disabled의 `nil` 신원을 표시한다. 하루 뷰는 `Day`·`Focus`와 `Entries`/`Checkpoints` 타임라인을 `[HH:MM] body #tags` 형식으로 표시한다. 다른 타임존 항목은 `(tz)`를, 사건 날짜와 적재 날짜가 다른 항목은 `(recorded YYYY-MM-DD)`를 붙인다. `:retroactive-recorded`는 별도 `Retroactive recorded` 섹션으로 구분한다. `add`/`checkpoint`는 `inserted N, skipped M`과 새 항목의 `id`를 보여주고, `health`·`stats`·`props`·`focus`는 요약을 출력한다.
 - **`edn`:** 서버 응답 `:data`를 `pr-str`로 그대로 출력한다. 후속 스크립트가 봉투를 재조립하지 않고 데이터만 소비하게 한다.
@@ -59,7 +59,7 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 ### 6. 전역 설치는 심볼릭 링크로 수행한다
 
-`scripts/qs`는 `readlink -f`로 호출 경로를 실제 저장소 스크립트 경로로 해소해, `~/.local/bin/qs -> <repo>/scripts/qs` 같은 심볼릭 링크나 저장소 밖 디렉터리(`/tmp`)에서 실행해도 `clients/cli/bb.edn`을 정확히 찾는다. `just install-cli`는 `${XDG_BIN_HOME:-$HOME/.local/bin}`에 디렉터리를 만들고 `scripts/qs` 심볼릭 링크를 설치한다. 대상이 이미 일반 파일이면 덮어쓰지 않고 중단하며, 설치 후 PATH 안내를 출력한다.
+`scripts/qs`는 `readlink -f`로 호출 경로를 실제 저장소 스크립트 경로로 해소해, `~/.local/bin/qs -> <repo>/scripts/qs` 같은 심볼릭 링크나 저장소 밖 디렉터리(`/tmp`)에서 실행해도 `projects/cli/bb.edn`을 정확히 찾는다. `just install-cli`는 `${XDG_BIN_HOME:-$HOME/.local/bin}`에 디렉터리를 만들고 `scripts/qs` 심볼릭 링크를 설치한다. 대상이 이미 일반 파일이면 덮어쓰지 않고 중단하며, 설치 후 PATH 안내를 출력한다.
 
 ### 7. Bearer 토큰은 헤더로만 전송하고 셸 노출을 피한다
 
@@ -69,4 +69,4 @@ CLI는 `QS_TOKEN`·`config.edn`에서 해석한 토큰을 모든 HTTP 요청의 
 
 - 클라이언트는 JVM·Malli·서버 내부 네임스페이스에 대한 의존 없이 Babashka에서 실행된다. 기동 비용을 늘리지 않으며, 서버 계약 변경은 `docs/contracts.md`와 `routes.clj`를 기준으로 클라이언트에도 반영해야 한다.
 - `tsv`의 필드 순서와 1건 1줄 규약은 `qs grep`·`qs browse`와 TX-017의 `fzf`/`rg`/`awk` 파이프 입력의 기반이 된다.
-- 루트 `bb.edn`의 품질 게이트가 `clients/cli/src`·`clients/cli/test`의 `clj-kondo`·`cljfmt`·`splint`와 `bb test-cli`를 함께 실행한다.
+- 루트 `bb.edn`의 품질 게이트가 `bases/cli`의 `clj-kondo`·`cljfmt`·`splint` 및 계층 검사와 `bb test-cli`를 함께 실행한다. CLI 테스트는 `projects/cli/bb.edn`에서 `bases/cli/test`를 추가해 Babashka로 실행한다.

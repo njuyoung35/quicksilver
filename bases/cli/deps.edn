@@ -1,0 +1,3 @@
+;; Babashka runs test/ via projects/cli/bb.edn, not the JVM Polylith runner.
+{:paths ["src"]
+ :deps {}}

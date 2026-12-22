@@ -7,4 +7,4 @@ if [[ -z "$resolved_path" ]]; then
   resolved_path="$source_path"
 fi
 root="$(cd -- "$(dirname -- "$resolved_path")/.." && pwd)"
-exec bb --config "$root/clients/cli/bb.edn" -m quicksilver.cli.main "$@"
+exec bb --config "$root/projects/cli/bb.edn" -m quicksilver.cli.main "$@"

@@ -1,0 +1,2 @@
+{:paths []
+ :deps {quicksilver/cli {:local/root "../../bases/cli"}}}

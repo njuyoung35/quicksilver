@@ -21,7 +21,8 @@ jobs:
           cache: false
       - name: Verify the workspace and lint the workflow
         run: mise x -- bb doctor
-      - name: Run static checks
+      - name: Run quality gates and JVM/Babashka tests
+        # bb check runs the CLI tests through projects/cli/bb.edn.
         run: mise x -- bb check
 
   # Future: add web bundle and static hosting jobs after doctor passes.

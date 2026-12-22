@@ -4,6 +4,13 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-22
+
+### Changed
+
+- CLI 소스와 테스트를 Polylith `bases/cli`로, 무의존 Babashka 실행 구성은 `projects/cli`로 이관했습니다. `qs` 실행·설치와 CLI/HTTP 계약은 그대로 유지합니다.
+- 품질 게이트에서 CLI 브릭의 의존성 격리를 확인하고 Babashka 단위 테스트를 계속 실행합니다. 마일스톤의 기존 예정 `TX-019`~`TX-022`는 `TX-020`~`TX-023`으로 조정했습니다.
+
 ## [0.0.8] - 2026-12-22
 
 ### Added

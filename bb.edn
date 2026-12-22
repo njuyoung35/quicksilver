@@ -15,25 +15,25 @@
                                  "clj-kondo --copy-configs --dependencies --skip-lint --lint <dev/test classpath>"))}
   kondo {:doc "Lint Clojure, ClojureScript, and Babashka sources"
          :depends [kondo-sync]
-         :task (run-gate! ["clj-kondo" "--lint" "scripts" "components" "bases" "development/src" "clients/cli/src" "clients/cli/test"])}
+         :task (run-gate! ["clj-kondo" "--lint" "scripts" "components" "bases" "development/src"])}
   actionlint {:doc "Check the CI workflow"
               :task (run-gate! ["actionlint" ".github/workflows/ci.yml"])}
   fmt {:doc "Format Polylith and Babashka sources and tests"
-       :task (run-gate! ["clojure" "-M:fmt" "fix" "components" "bases" "development/src" "clients/cli/src" "clients/cli/test"])}
+       :task (run-gate! ["clojure" "-M:fmt" "fix" "components" "bases" "development/src"])}
   fmt-check {:doc "Check formatting without rewriting files"
-             :task (run-gate! ["clojure" "-M:fmt" "check" "components" "bases" "development/src" "clients/cli/src" "clients/cli/test"])}
+             :task (run-gate! ["clojure" "-M:fmt" "check" "components" "bases" "development/src"])}
   splint {:doc "Check idiomatic Clojure and Babashka style"
-          :task (run-gate! ["clojure" "-M:splint" "components" "bases" "clients/cli/src" "clients/cli/test"])}
+          :task (run-gate! ["clojure" "-M:splint" "components" "bases"])}
   poly-check {:doc "Check Polylith boundaries"
               :task (run-gate! ["clojure" "-M:poly" "check"])}
   depend {:doc "Check the direction of namespace dependencies"
           :task (run-gate! ["clojure" "-M:clj-depend"])}
-  ;; The production server project deliberately omits test dependencies, so
-  ;; run all brick tests from the development project.
-  test {:doc "Run all Polylith tests from the development project"
+  ;; The server project omits test dependencies; CLI tests run in Babashka.
+  ;; Run JVM brick tests from the development project.
+  test {:doc "Run JVM Polylith tests from the development project"
         :task (run-gate! ["clojure" "-M:poly" "test" "project:development"])}
   test-cli {:doc "Run the Babashka CLI unit tests"
-            :task (run-gate! ["bb" "--config" "clients/cli/bb.edn" "test"])}
+            :task (run-gate! ["bb" "--config" "projects/cli/bb.edn" "test"])}
   check {:doc "Run quality gates and tests in fail-fast order"
          :task (doseq [task '[kondo actionlint fmt-check splint poly-check depend test-cli test]]
                  (run task))}}}

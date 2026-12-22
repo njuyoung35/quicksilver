@@ -1,7 +1,8 @@
-{:paths ["src"]
+{:paths ["../../bases/cli/src"]
+ :deps {}
  :tasks
  {test {:doc "Run the Babashka CLI unit tests"
-        :extra-paths ["test"]
+        :extra-paths ["../../bases/cli/test"]
         :task (do (require 'clojure.test)
                   (require 'quicksilver.cli.main-test
                            'quicksilver.cli.config-test

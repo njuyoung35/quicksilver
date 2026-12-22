@@ -26,7 +26,7 @@ dev:
 server:
     mise x -- bash scripts/qs-server.sh
 
-# Run the Babashka command-line client.
+# Run the Babashka CLI from projects/cli via scripts/qs.
 qs *args:
     ./scripts/qs {{args}}
 

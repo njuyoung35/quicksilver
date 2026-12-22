@@ -13,6 +13,7 @@
         :extra-deps {quicksilver/log {:local/root "components/log"}
                      quicksilver/store {:local/root "components/store"}
                      quicksilver/server {:local/root "bases/server"}
+                     quicksilver/cli {:local/root "bases/cli"}
                      integrant/repl {:mvn/version "0.5.1"}
                      djblue/portal {:mvn/version "0.69.2"}
                      nubank/matcher-combinators {:mvn/version "3.11.1"}

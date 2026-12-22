@@ -4,4 +4,6 @@
           :store  {:defined-by "^quicksilver\\.store\\..*"
                    :accesses-layers #{:log}}
           :server {:defined-by "^quicksilver\\.server\\..*"
-                   :accesses-layers #{:log :store}}}}
+                   :accesses-layers #{:log :store}}
+           :cli    {:defined-by "^quicksilver\\.cli\\..*"
+                    :accesses-layers #{}}}}
