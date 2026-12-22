@@ -67,23 +67,31 @@
       :else
       (let [error (if (and (map? parsed) (false? (:ok parsed)))
                     (:error parsed)
-                    (or (not-empty (str body)) (str "HTTP " status)))]
-        (cond-> {:ok false :kind :http :status status :error error}
+                    (or (not-empty (str body)) (str "HTTP " status)))
+            kind (case status
+                   401 :unauthorized
+                   403 :forbidden
+                   :http)]
+        (cond-> {:ok false :kind kind :status status :error error}
           (map? parsed) (assoc :envelope parsed))))))
 
 (defn request
   "Perform an EDN HTTP request and return a normalized result map.
 
   Options: :method (:get/:post), :url base URL, :path, :query map, :body EDN
-  value, :timeout milliseconds, and :client to override the transport."
-  [{:keys [method url path query body timeout client]
+  value, :token for Authorization: Bearer, :timeout milliseconds, and :client
+  to override the transport."
+  [{:keys [method url path query body token timeout client]
     :or {method :get timeout default-timeout-ms}}]
   (let [base (str/replace (str url) #"/+$" "")
         normalized-path (str (if (str/starts-with? (str path) "/") "" "/") path)
+        use-token? (and (string? token) (not (str/blank? token)))
         request-opts (cond-> {:method method
                               :uri (str base normalized-path)
-                              :headers {"Accept" "application/edn"
-                                        "Content-Type" "application/edn"}
+                              :headers (cond-> {"Accept" "application/edn"
+                                                "Content-Type" "application/edn"}
+                                         use-token?
+                                         (assoc "Authorization" (str "Bearer " token)))
                               :throw false
                               :timeout timeout}
                        (seq query) (assoc :query-params query)
@@ -92,4 +100,6 @@
     (try
       (normalize-response (transport request-opts))
       (catch Exception exception
-        (failure :connection (exception-message exception))))))
+        ;; A transport exception can quote a rejected Authorization header.
+        (failure :connection (cond-> (exception-message exception)
+                               use-token? (str/replace token "[redacted]")))))))

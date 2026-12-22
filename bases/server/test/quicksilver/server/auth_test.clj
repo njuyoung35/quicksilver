@@ -1,0 +1,498 @@
+(ns quicksilver.server.auth-test
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing use-fixtures]]
+            [integrant.core :as ig]
+            [malli.instrument :as mi]
+            [matcher-combinators.test :refer [match?]]
+            [muuntaja.core :as muuntaja]
+            [quicksilver.server.auth :as auth]
+            [quicksilver.server.system :as system])
+  (:import [java.net URI URLEncoder]
+           [java.net.http HttpClient HttpClient$Builder HttpHeaders HttpRequest
+            HttpRequest$BodyPublishers HttpRequest$Builder HttpResponse
+            HttpResponse$BodyHandlers]
+           [java.nio.charset StandardCharsets]
+           [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
+           [java.security MessageDigest]
+           [java.time Duration]
+           [java.util Optional]))
+
+(use-fixtures :once
+  (fn [run-tests]
+    (let [options {:filters [(mi/-filter-ns 'quicksilver.server.auth)
+                             (mi/-filter-ns 'quicksilver.server.routes)
+                             (mi/-filter-ns 'quicksilver.server.system)
+                             (mi/-filter-ns 'quicksilver.store.api)
+                             (mi/-filter-ns 'quicksilver.log.api)]}]
+      (try
+        (mi/instrument! options)
+        (run-tests)
+        (finally
+          (mi/unstrument! options))))))
+
+(def ^:private read-token
+  "read-token-0123456789")
+
+(def ^:private append-token
+  "append-token-0123456789")
+
+(def ^:private admin-token
+  "admin-token-0123456789")
+
+(defn- sha256-hex [^String value]
+  (let [digest (MessageDigest/getInstance "SHA-256")
+        digest-bytes (MessageDigest/.digest digest (String/.getBytes value StandardCharsets/UTF_8))]
+    (str/join (map #(format "%02x" (bit-and (int %) 0xff)) digest-bytes))))
+
+(def ^:private append-token-sha256
+  (sha256-hex append-token))
+
+(defn- token-config []
+  [{:token/id "read"
+    :token/role :read
+    :token/secret read-token}
+   {:token/id "append"
+    :token/role :append
+    :token/sha256 append-token-sha256}
+   {:token/id "admin"
+    :token/role :admin
+    :token/secret admin-token}])
+
+(defn- temp-dir []
+  (Files/createTempDirectory "quicksilver-auth-test" (into-array FileAttribute [])))
+
+(defn- delete-tree! [dir]
+  (doseq [file (reverse (file-seq (io/file (str dir))))]
+    (io/delete-file file true)))
+
+(defn- with-temp-dir [f]
+  (let [dir (temp-dir)]
+    (try
+      (f dir)
+      (finally
+        (delete-tree! dir)))))
+
+(def ^:dynamic *base-url* nil)
+
+(defn- with-server [auth-config f]
+  (let [dir (temp-dir)]
+    (try
+      (let [started (system/start! {:db-path (str dir)
+                                    :host "127.0.0.1"
+                                    :port 0
+                                    :auth auth-config})]
+        (try
+          (binding [*base-url* (str "http://127.0.0.1:" (system/bound-port started))]
+            (f))
+          (finally
+            (system/stop! started))))
+      (finally
+        (delete-tree! dir)))))
+
+(def ^:private http-client
+  (-> (HttpClient/newBuilder)
+      (HttpClient$Builder/.connectTimeout (Duration/ofSeconds 5))
+      (HttpClient$Builder/.build)))
+
+(defn- request
+  ([method path] (request method path {}))
+  ([method path {:keys [accept content-type body authorization]}]
+   (let [builder (HttpRequest/newBuilder (URI/create (str *base-url* path)))]
+     (HttpRequest$Builder/.timeout builder (Duration/ofSeconds 15))
+     (when accept (HttpRequest$Builder/.header builder "Accept" accept))
+     (when content-type (HttpRequest$Builder/.header builder "Content-Type" content-type))
+     (when authorization (HttpRequest$Builder/.header builder "Authorization" authorization))
+     (HttpRequest$Builder/.method builder method
+                                  (if body
+                                    (HttpRequest$BodyPublishers/ofString ^String body)
+                                    (HttpRequest$BodyPublishers/noBody)))
+     (let [http-request (HttpRequest$Builder/.build builder)
+           response (HttpClient/.send http-client http-request (HttpResponse$BodyHandlers/ofString))
+           headers (HttpResponse/.headers response)]
+       {:status (HttpResponse/.statusCode response)
+        :content-type (Optional/.orElse (HttpHeaders/.firstValue headers "content-type") nil)
+        :www-authenticate (Optional/.orElse (HttpHeaders/.firstValue headers "www-authenticate") nil)
+        :body (HttpResponse/.body response)}))))
+
+(defn- parse-edn [response]
+  (when (seq (:body response))
+    (edn/read-string (:body response))))
+
+(defn- parse-json [response]
+  (when (seq (:body response))
+    (muuntaja/decode "application/json" (:body response))))
+
+(defn- parse-transit [response]
+  (when (seq (:body response))
+    (muuntaja/decode "application/transit+json" (:body response))))
+
+(defn- bearer [token]
+  (str "Bearer " token))
+
+(defn- get-edn [path authorization]
+  (request "GET" path {:accept "application/edn"
+                       :authorization authorization}))
+
+(defn- post-edn [path data authorization]
+  (request "POST" path {:accept "application/edn"
+                        :content-type "application/edn"
+                        :authorization authorization
+                        :body (pr-str data)}))
+
+(defn- call-endpoint [{:keys [method path body]} authorization]
+  (if (= "POST" method)
+    (post-edn path body authorization)
+    (get-edn path authorization)))
+
+(defn- token-leak? [text]
+  (some #(str/includes? (str text) %)
+        [read-token append-token admin-token append-token-sha256]))
+
+(defn- assert-unauthorized [response reason]
+  (let [body (parse-edn response)]
+    (is (= 401 (:status response)))
+    (is (= "Bearer realm=\"quicksilver\"" (:www-authenticate response)))
+    (is (match? {:ok false
+                 :error {:code :qs/unauthorized
+                         :message string?
+                         :details {:reason reason}}}
+                body))
+    (is (not (token-leak? (:body response))))))
+
+(defn- assert-forbidden [response required-role current-role]
+  (let [body (parse-edn response)]
+    (is (= 403 (:status response)))
+    (is (nil? (:www-authenticate response)))
+    (is (match? {:ok false
+                 :error {:code :qs/unauthorized
+                         :message string?
+                         :details {:reason :insufficient-role
+                                   :required-role required-role
+                                   :current-role current-role}}}
+                body))
+    (is (not (token-leak? (:body response))))))
+
+(defn- write-token-file [dir file-name value]
+  (let [path (str dir "/" file-name)]
+    (spit path (if (string? value) value (pr-str value)))
+    path))
+
+(defn- auth-error-message [env]
+  (try
+    (auth/resolve-runtime env nil)
+    nil
+    (catch Exception exception
+      (when (auth/auth-config-error? exception)
+        (ex-message exception)))))
+
+(deftest token-source-resolution-test
+  (testing "disabled mode is derived from absent configuration, never injected"
+    (is (= auth/disabled-runtime (auth/resolve-runtime {} nil)))
+    (doseq [env [{} {"QS_AUTH_TOKENS_EDN" (pr-str (token-config))}]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"must be enabled"
+                            (auth/resolve-runtime env auth/disabled-runtime)))))
+  (testing "inline EDN and direct injection enable authentication"
+    (let [inline (auth/resolve-runtime
+                  {"QS_AUTH_TOKENS_EDN" (str (pr-str (token-config)) "\n;; end\n")}
+                  nil)
+          direct (auth/resolve-runtime {} (token-config))
+          wrapped (auth/resolve-runtime {} {:tokens (token-config)})]
+      (is (= :enabled (:auth/mode inline)))
+      (is (= :enabled (:auth/mode direct)))
+      (is (= :enabled (:auth/mode wrapped)))
+      (is (= 3 (count (:auth/entries inline))))
+      (is (not-any? #(contains? % :token/secret) (:auth/entries inline)))))
+  (testing "token file takes priority over inline EDN and never falls back"
+    (with-temp-dir
+      (fn [dir]
+        (let [path (write-token-file dir "tokens.edn" (token-config))]
+          (is (= :enabled
+                 (:auth/mode (auth/resolve-runtime
+                              {"QS_AUTH_TOKENS_FILE" path
+                               "QS_AUTH_TOKENS_EDN" "{:not-valid"}
+                              nil)))))
+        (let [error (try
+                      (auth/resolve-runtime
+                       {"QS_AUTH_TOKENS_FILE" (str dir "/missing.edn")
+                        "QS_AUTH_TOKENS_EDN" (pr-str (token-config))}
+                       nil)
+                      nil
+                      (catch Exception exception exception))]
+          (is (auth/auth-config-error? error))))))
+  (testing "configured sources fail closed"
+    (with-temp-dir
+      (fn [dir]
+        (let [cases [(str dir "/missing.edn")
+                     (write-token-file dir "corrupt.edn"
+                                       (str "[{:token/secret \"" read-token "\""))
+                     (write-token-file dir "empty.edn" [])
+                     (write-token-file dir "duplicate.edn"
+                                       [{:token/id "read"
+                                         :token/role :read
+                                         :token/secret read-token}
+                                        {:token/id "read"
+                                         :token/role :append
+                                         :token/secret "other-secret"}])
+                     (write-token-file dir "both.edn"
+                                       [{:token/id "both"
+                                         :token/role :read
+                                         :token/secret read-token
+                                         :token/sha256 append-token-sha256}])]]
+          (doseq [path cases]
+            (let [message (auth-error-message {"QS_AUTH_TOKENS_FILE" path})]
+              (is (string? message))
+              (is (not (token-leak? message))))))))
+    (is (string? (auth-error-message {"QS_AUTH_TOKENS_FILE" ""})))
+    (is (string? (auth-error-message {"QS_AUTH_TOKENS_EDN" ""})))
+    (doseq [suffix ["\n{}" "\n{"]]
+      (let [message (auth-error-message
+                     {"QS_AUTH_TOKENS_EDN" (str (pr-str (token-config)) suffix)})]
+        (is (some-> message (str/includes? "not valid EDN")))
+        (is (not (token-leak? message)))))))
+
+(deftest fail-closed-startup-test
+  (with-temp-dir
+    (fn [dir]
+      (let [cases [(str dir "/missing.edn")
+                   (str dir)
+                   (write-token-file dir "corrupt.edn" "{:token/id")
+                   (write-token-file dir "trailing-garbage.edn"
+                                     (str (pr-str (token-config)) "\n{"))
+                   (write-token-file dir "bad-digest.edn"
+                                     [(update (second (token-config)) :token/sha256 str "\n")])
+                   (write-token-file dir "empty.edn" [])
+                   (write-token-file dir "duplicate.edn"
+                                     [{:token/id "read"
+                                       :token/role :read
+                                       :token/secret read-token}
+                                      {:token/id "read"
+                                       :token/role :append
+                                       :token/secret "other-secret"}])
+                   (write-token-file dir "both.edn"
+                                     [{:token/id "both"
+                                       :token/role :read
+                                       :token/secret read-token
+                                       :token/sha256 append-token-sha256}])]]
+        (doseq [path cases]
+          (let [outcome (try
+                          {:started (system/start! {:db-path (str dir "/db")
+                                                    :host "127.0.0.1"
+                                                    :port 0
+                                                    :auth {:tokens-file path}})}
+                          (catch Exception exception
+                            {:error exception}))]
+            (when-let [started (:started outcome)]
+              (system/stop! started))
+            (is (not (java.io.File/.exists (io/file (str dir) "db"))))
+            (is (auth/auth-config-error? (:error outcome)))))))))
+
+(defn- protected-endpoints []
+  [["GET" "/sys/whoami" nil]
+   ["GET" "/sys/stats" nil]
+   ["GET" "/q/today" nil]
+   ["GET" "/q/day/2026-12-21" nil]
+   ["GET" "/q/logs" nil]
+   ["GET" "/q/props" nil]
+   ["POST" "/cmd/log" {:log/body "no auth"}]
+   ["POST" "/cmd/logs" [{:log/body "no auth"}]]
+   ["POST" "/cmd/day-focus" {:day/key "2026-12-21" :day/focus "no auth"}]])
+
+(deftest enabled-role-matrix-test
+  (with-server (token-config)
+    (fn []
+      (testing "health is public and reports enabled mode"
+        (let [response (get-edn "/sys/health" nil)]
+          (is (= 200 (:status response)))
+          (is (match? {:ok true
+                       :data {:status :ok :auth/mode :enabled}
+                       :meta {:tx-id int?}}
+                      (parse-edn response)))))
+      (testing "health ignores invalid credentials"
+        (is (= 200 (:status (get-edn "/sys/health" (bearer "wrong-token"))))))
+      (testing "all protected endpoints reject a missing token with 401"
+        (doseq [{:keys [method path body]} (map (fn [[method path body]]
+                                                  {:method method :path path :body body})
+                                                (protected-endpoints))]
+          (assert-unauthorized (call-endpoint {:method method :path path :body body} nil)
+                               :missing-token)))
+      (testing "query parameter tokens are never accepted"
+        (let [path (str "/sys/whoami?token=" (URLEncoder/encode read-token "UTF-8"))]
+          (assert-unauthorized (get-edn path nil) :missing-token)))
+      (testing "Bearer scheme spelling is case-insensitive"
+        (let [response (get-edn "/sys/whoami" (str "bEaReR " read-token))]
+          (is (= 200 (:status response)))
+          (is (match? {:ok true
+                       :data {:auth/mode :enabled
+                              :token/id "read"
+                              :token/role :read}}
+                      (parse-edn response)))))
+      (testing "an invalid bearer token is 401"
+        (assert-unauthorized (get-edn "/sys/whoami" (bearer "wrong-token"))
+                             :invalid-token)
+        (assert-unauthorized (get-edn "/sys/whoami" "Basic abcdef")
+                             :invalid-token))
+      (testing "append can whoami and write immutable logs but not admin state"
+        (let [whoami (get-edn "/sys/whoami" (bearer append-token))
+              append-response (post-edn "/cmd/log"
+                                        {:log/body "append 토큰 기록"
+                                         :log/tz "Asia/Seoul"}
+                                        (bearer append-token))
+              batch-response (post-edn "/cmd/logs"
+                                       [{:log/body "append 배치 기록"
+                                         :log/tz "Asia/Seoul"}]
+                                       (bearer append-token))]
+          (is (= 200 (:status whoami)))
+          (is (match? {:ok true
+                       :data {:auth/mode :enabled
+                              :token/id "append"
+                              :token/role :append}}
+                      (parse-edn whoami)))
+          (is (not (token-leak? (:body whoami))))
+          (is (= 201 (:status append-response)))
+          (is (match? {:ok true :data {:inserted 1 :skipped 0}}
+                      (parse-edn append-response)))
+          (is (= 201 (:status batch-response)))
+          (doseq [[path body] [["/sys/stats" nil]
+                               ["/q/today" nil]
+                               ["/q/day/2026-12-21" nil]
+                               ["/q/logs" nil]
+                               ["/q/props" nil]]]
+            (assert-forbidden (if body
+                                (post-edn path body (bearer append-token))
+                                (get-edn path (bearer append-token)))
+                              :read :append))
+          (assert-forbidden (post-edn "/cmd/day-focus"
+                                      {:day/key "2026-12-21" :day/focus "거부"}
+                                      (bearer append-token))
+                            :admin :append)))
+      (testing "read can query and see the append token's record but cannot write"
+        (let [whoami (get-edn "/sys/whoami" (bearer read-token))
+              logs (get-edn "/q/logs" (bearer read-token))]
+          (is (= 200 (:status whoami)))
+          (is (match? {:ok true
+                       :data {:auth/mode :enabled
+                              :token/id "read"
+                              :token/role :read}}
+                      (parse-edn whoami)))
+          (is (not (token-leak? (:body whoami))))
+          (is (= 200 (:status (get-edn "/sys/stats" (bearer read-token)))))
+          (doseq [path ["/q/today" "/q/day/2026-12-21" "/q/props"]]
+            (is (= 200 (:status (get-edn path (bearer read-token))))))
+          (is (= 200 (:status logs)))
+          (is (some #(= "append 토큰 기록" (:log/body %))
+                    (:data (parse-edn logs))))
+          (assert-forbidden (post-edn "/cmd/log"
+                                      {:log/body "read 거부"}
+                                      (bearer read-token))
+                            :append :read)
+          (assert-forbidden (post-edn "/cmd/logs"
+                                      [{:log/body "read 거부"}]
+                                      (bearer read-token))
+                            :append :read)
+          (assert-forbidden (post-edn "/cmd/day-focus"
+                                      {:day/key "2026-12-21" :day/focus "거부"}
+                                      (bearer read-token))
+                            :admin :read)))
+      (testing "admin can access every endpoint"
+        (let [whoami (get-edn "/sys/whoami" (bearer admin-token))]
+          (is (= 200 (:status whoami)))
+          (is (match? {:ok true
+                       :data {:auth/mode :enabled
+                              :token/id "admin"
+                              :token/role :admin}}
+                      (parse-edn whoami)))
+          (is (not (token-leak? (:body whoami)))))
+        (doseq [path ["/sys/health" "/sys/stats" "/q/today"
+                      "/q/day/2026-12-21" "/q/logs" "/q/props"]]
+          (is (= 200 (:status (get-edn path (bearer admin-token))))))
+        (is (= 201 (:status (post-edn "/cmd/log"
+                                      {:log/body "admin 기록"}
+                                      (bearer admin-token)))))
+        (is (= 201 (:status (post-edn "/cmd/logs"
+                                      [{:log/body "admin 배치 기록"}]
+                                      (bearer admin-token)))))
+        (is (= 200 (:status (post-edn "/cmd/day-focus"
+                                      {:day/key "2026-12-21"
+                                       :day/focus "admin 확인"}
+                                      (bearer admin-token)))))))))
+
+(deftest error-format-test
+  (with-server (token-config)
+    (fn []
+      (testing "authentication and authorization run before decoding the body"
+        (let [options {:accept "application/edn"
+                       :content-type "application/json"
+                       :body "{"}
+              post (fn [authorization]
+                     (request "POST" "/cmd/log" (assoc options :authorization authorization)))]
+          (assert-unauthorized (post nil) :missing-token)
+          (assert-unauthorized (post (bearer "wrong-token")) :invalid-token)
+          (assert-forbidden (post (bearer read-token)) :append :read)
+          (let [response (post (bearer append-token))]
+            (is (= 400 (:status response)))
+            (is (= :qs/invalid-input (get-in (parse-edn response) [:error :code]))))))
+      (testing "401 is an EDN error envelope with WWW-Authenticate"
+        (let [response (get-edn "/sys/whoami" nil)]
+          (assert-unauthorized response :missing-token)))
+      (testing "401 is an error envelope in JSON"
+        (let [response (request "GET" "/sys/whoami" {:accept "application/json"})
+              body (parse-json response)]
+          (is (= 401 (:status response)))
+          (is (str/starts-with? (str (:content-type response)) "application/json"))
+          (is (= "Bearer realm=\"quicksilver\"" (:www-authenticate response)))
+          (is (false? (:ok body)))
+          (is (map? (:error body)))
+          (is (map? (get-in body [:error :details])))
+          (is (not (token-leak? (:body response))))))
+      (testing "401 is an error envelope in Transit+JSON"
+        (let [response (request "GET" "/sys/whoami"
+                                {:accept "application/transit+json"})
+              body (parse-transit response)]
+          (is (= 401 (:status response)))
+          (is (str/starts-with? (str (:content-type response))
+                                "application/transit+json"))
+          (is (= "Bearer realm=\"quicksilver\"" (:www-authenticate response)))
+          (is (false? (:ok body)))
+          (is (map? (:error body)))
+          (is (not (token-leak? (:body response)))))))))
+
+(deftest integrant-auth-injection-test
+  (with-temp-dir
+    (fn [dir]
+      (let [config (system/integrant-config {:db-path (str dir)
+                                             :host "127.0.0.1"
+                                             :port 0
+                                             :auth (token-config)})
+            override {:tokens-edn (pr-str [(first (token-config))])}
+            started (ig/init (assoc-in config [:qs.server/handler :auth] override))]
+        (try
+          (binding [*base-url* (str "http://127.0.0.1:" (system/bound-port started))]
+            (let [whoami (get-edn "/sys/whoami" (bearer read-token))]
+              (is (= 200 (:status whoami)))
+              (is (= {:auth/mode :enabled :token/id "read" :token/role :read}
+                     (:data (parse-edn whoami)))))
+            (assert-unauthorized (get-edn "/sys/whoami" (bearer admin-token)) :invalid-token))
+          (finally
+            (system/stop! started)))))))
+
+(deftest disabled-whoami-test
+  (with-server nil
+    (fn []
+      (testing "disabled development mode remains unauthenticated"
+        (let [health (get-edn "/sys/health" nil)
+              whoami (get-edn "/sys/whoami" nil)
+              append (post-edn "/cmd/log" {:log/body "disabled 기록"} nil)]
+          (is (= 200 (:status health)))
+          (is (match? {:ok true :data {:status :ok :auth/mode :disabled}}
+                      (parse-edn health)))
+          (is (= 200 (:status whoami)))
+          (is (match? {:ok true
+                       :data {:auth/mode :disabled
+                              :token/id nil
+                              :token/role nil}}
+                      (parse-edn whoami)))
+          (is (= 201 (:status append)))
+          (is (= 200 (:status (get-edn "/sys/stats" nil)))))))))

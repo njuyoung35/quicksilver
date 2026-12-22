@@ -7,6 +7,7 @@
             [reitit.ring :as ring]
             [reitit.ring.middleware.parameters :as parameters]
             [quicksilver.log.api :as log]
+            [quicksilver.server.auth :as auth]
             [quicksilver.server.schema :as schema]
             [quicksilver.store.api :as store])
   (:import [java.time Instant OffsetDateTime]
@@ -189,9 +190,19 @@
     :else
     {:status 500 :body result}))
 
-(defn- health-handler [conn]
+(defn- health-handler [conn auth-runtime]
   (fn [_]
-    (success-response 200 {:status :ok} (store/tx-id conn))))
+    (success-response 200 {:status :ok
+                           :auth/mode (:auth/mode auth-runtime)}
+                      (store/tx-id conn))))
+
+(defn- whoami-handler [conn]
+  (fn [request]
+    (let [auth-context (auth/context request)]
+      (success-response 200 {:auth/mode (:auth/mode auth-context)
+                             :token/id (:token/id auth-context)
+                             :token/role (:token/role auth-context)}
+                        (store/tx-id conn)))))
 
 (defn- stats-handler [conn]
   (fn [_]
@@ -253,18 +264,23 @@
 (defn- not-found-handler [_]
   (error-response 404 :qs/not-found "Not found" {}))
 
-(defn- router [conn]
-  (ring/router
-   [["/sys/health" {:get (health-handler conn)}]
-    ["/sys/stats" {:get (stats-handler conn)}]
-    ["/q/today" {:get (today-handler conn)}]
-    ["/q/day/:day" {:get (day-handler conn)}]
-    ["/q/logs" {:get (logs-handler conn)}]
-    ["/q/props" {:get (props-handler conn)}]
-    ["/cmd/log" {:post (log-command-handler conn)}]
-    ["/cmd/logs" {:post (logs-command-handler conn)}]
-    ["/cmd/day-focus" {:post (day-focus-command-handler conn)}]]
-   {:data {:middleware [parameters/parameters-middleware]}}))
+(defn- router [conn auth-runtime]
+  (let [endpoint (fn [role handler]
+                   {:handler handler
+                    :middleware [(auth/wrap-role auth-runtime role)
+                                 [middleware/wrap-format-request muuntaja-options]
+                                 parameters/parameters-middleware]})]
+    (ring/router
+     [["/sys/health" {:get (endpoint :public (health-handler conn auth-runtime))}]
+      ["/sys/whoami" {:get (endpoint :authenticated (whoami-handler conn))}]
+      ["/sys/stats" {:get (endpoint :read (stats-handler conn))}]
+      ["/q/today" {:get (endpoint :read (today-handler conn))}]
+      ["/q/day/:day" {:get (endpoint :read (day-handler conn))}]
+      ["/q/logs" {:get (endpoint :read (logs-handler conn))}]
+      ["/q/props" {:get (endpoint :read (props-handler conn))}]
+      ["/cmd/log" {:post (endpoint :append (log-command-handler conn))}]
+      ["/cmd/logs" {:post (endpoint :append (logs-command-handler conn))}]
+      ["/cmd/day-focus" {:post (endpoint :admin (day-focus-command-handler conn))}]])))
 
 (defn- exception->response [exception]
   (let [data (ex-data exception)
@@ -291,22 +307,33 @@
       (catch Exception exception
         (exception->response exception)))))
 
-(defn- build-handler [conn]
-  (let [app (ring/ring-handler (router conn) not-found-handler)]
+(defn- build-handler [conn auth-runtime]
+  (let [app (ring/ring-handler (router conn auth-runtime) not-found-handler)]
     (-> app
-        (middleware/wrap-format-request muuntaja-options)
         (wrap-errors)
         (middleware/wrap-format-response muuntaja-options)
         (middleware/wrap-format-negotiate muuntaja-options))))
 
-(m/=> handler [:=> [:cat schema/store-connection] schema/ring-handler-fn])
+(m/=> handler
+      [:function
+       [:=> [:cat schema/store-connection] schema/ring-handler-fn]
+       [:=> [:cat schema/store-connection schema/auth-runtime] schema/ring-handler-fn]])
 (defn handler
-  "Build the Ring handler for a store connection."
-  [conn]
-  (build-handler conn))
+  "Build the Ring handler for a store connection and auth runtime.
 
-(m/=> ring-handler [:=> [:cat schema/store-connection] schema/ring-handler-fn])
+  The one-arity form builds an unauthenticated development handler."
+  ([conn]
+   (handler conn auth/disabled-runtime))
+  ([conn auth-runtime]
+   (build-handler conn auth-runtime)))
+
+(m/=> ring-handler
+      [:function
+       [:=> [:cat schema/store-connection] schema/ring-handler-fn]
+       [:=> [:cat schema/store-connection schema/auth-runtime] schema/ring-handler-fn]])
 (defn ring-handler
   "Build the Ring handler for the Integrant HTTP component."
-  [conn]
-  (handler conn))
+  ([conn]
+   (ring-handler conn auth/disabled-runtime))
+  ([conn auth-runtime]
+   (handler conn auth-runtime)))

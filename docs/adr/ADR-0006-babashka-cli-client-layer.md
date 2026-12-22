@@ -1,8 +1,8 @@
 # ADR-0006 | 2026-12-21 | 4계층 Babashka CLI 클라이언트 계층과 출력 계약
 
 - **상태:** `Active`
-- **관련 TX:** [TX-016](../tx/2026-12.md), [TX-017](../tx/2026-12.md)
-- **관련 결정:** [ADR-0002](ADR-0002-code-quality-guardrails.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0005](ADR-0005-dev-workbench-datafy-and-daemon-ops.md)
+- **관련 TX:** [TX-016](../tx/2026-12.md), [TX-017](../tx/2026-12.md), [TX-018](../tx/2026-12.md)
+- **관련 결정:** [ADR-0002](ADR-0002-code-quality-guardrails.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0005](ADR-0005-dev-workbench-datafy-and-daemon-ops.md), [ADR-0007](ADR-0007-bearer-token-auth-and-capabilities.md)
 
 ## 맥락
 
@@ -18,15 +18,16 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 ### 2. HTTP/EDN 계약과 정규화 결과 맵을 고정한다
 
-유효 URL은 설정 우선순위(섹션 4)에 따라 결정되며(내장 기본값 `http://127.0.0.1:18081`), 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. `bases/server/src/quicksilver/server/routes.clj`의 9개 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/stats`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다.
+유효 URL은 설정 우선순위(섹션 4)에 따라 결정되며(내장 기본값 `http://127.0.0.1:18081`), 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. `bases/server/src/quicksilver/server/routes.clj`의 10개 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/whoami`, `/sys/stats`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다.
 
 `quicksilver.cli.http/request`는 `babashka.http-client` 호출 결과를 다음으로 정규화한다.
 
 - 성공: `{:ok true :status ... :data ... :meta ... :envelope ...}`
-- HTTP 비-2xx 또는 기대하지 않은 응답: `{:ok false :kind :http :status ... :error ...}`
+- HTTP 401/403: `{:ok false :kind :unauthorized|:forbidden :status ... :error ... :envelope ...}` ([ADR-0007](ADR-0007-bearer-token-auth-and-capabilities.md))
+- 그 외 HTTP 비-2xx 또는 기대하지 않은 응답: `{:ok false :kind :http :status ... :error ...}`
 - 연결 실패·타임아웃: `{:ok false :kind :connection :error ...}`
 
-호출자는 `:data`만 출력하고, 오류는 스택트레이스 없이 원인과 서버 기동 안내를 `stderr`에 표시한다. 종료 코드는 TX-016에 따라 성공 `0`, 서버/연결 오류 `1`, CLI 인자·문법 오류 `2`다. 인증 토큰과 오프라인 스풀용 확장 종료 코드는 후속 TX에서 다룬다.
+호출자는 `:data`만 출력하고, 오류는 스택트레이스 없이 원인과 서버 기동 안내를 `stderr`에 표시한다. 종료 코드는 성공 `0`, 서버/연결/인증·권한 오류 `1`, CLI 인자·문법 오류 `2`다. `401`/`403`은 토큰 누락·불일치 또는 권한 부족 원인과 `QS_TOKEN`·`config.edn` 점검 안내를 출력한다. 오프라인 스풀용 확장 종료 코드는 후속 TX에서 다룬다.
 
 `qs add`는 유효 타임존(`--tz` > `QS_TZ` > 설정 파일 > 시스템 기본값)으로 `HH:MM`, `YYYY-MM-DDTHH:MM`, ISO-8601, 날짜만(`YYYY-MM-DD`) 입력을 해석하고, `:log/tz`와 필요 시 `:log/at`(날짜는 `#inst`)을 EDN 요청 본문에 포함한다. 태그는 반복 `-t`/`--tag`와 쉼표 구분을 모두 키워드 집합으로 정규화한다. `--props`는 키워드 키를 가진 EDN 맵만 허용한다. 본문은 위치 인자, `-`, 또는 위치 인자가 없을 때의 파이프 `stdin`으로 받는다.
 
@@ -34,7 +35,7 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 `--format`은 설정 우선순위에 따른 유효 포맷을 사용하며 내장 기본값은 `pretty`다. 출력 함수는 `clients/cli/src/quicksilver/cli/format.clj`의 순수 함수로 두고, 서버 `:data`만 받는다.
 
-- **`pretty`:** 하루 뷰는 `Day`·`Focus`와 `Entries`/`Checkpoints` 타임라인을 `[HH:MM] body #tags` 형식으로 표시한다. 다른 타임존 항목은 `(tz)`를, 사건 날짜와 적재 날짜가 다른 항목은 `(recorded YYYY-MM-DD)`를 붙인다. `:retroactive-recorded`는 별도 `Retroactive recorded` 섹션으로 구분한다. `add`/`checkpoint`는 `inserted N, skipped M`과 새 항목의 `id`를 보여주고, `health`·`stats`·`props`·`focus`는 요약을 출력한다.
+- **`pretty`:** `whoami`는 `auth: enabled, token id: <id>, role: <role>` 또는 disabled의 `nil` 신원을 표시한다. 하루 뷰는 `Day`·`Focus`와 `Entries`/`Checkpoints` 타임라인을 `[HH:MM] body #tags` 형식으로 표시한다. 다른 타임존 항목은 `(tz)`를, 사건 날짜와 적재 날짜가 다른 항목은 `(recorded YYYY-MM-DD)`를 붙인다. `:retroactive-recorded`는 별도 `Retroactive recorded` 섹션으로 구분한다. `add`/`checkpoint`는 `inserted N, skipped M`과 새 항목의 `id`를 보여주고, `health`·`stats`·`props`·`focus`는 요약을 출력한다.
 - **`edn`:** 서버 응답 `:data`를 `pr-str`로 그대로 출력한다. 후속 스크립트가 봉투를 재조립하지 않고 데이터만 소비하게 한다.
 - **`tsv`:** 로그 레코드 1건을 1줄로 출력한다. 필드 순서는 `<day>\t<local-time>\t<kind>\t<tags>\t<body-single-line>\t<id>`로 고정한다. `<local-time>`은 각 항목의 `:log/tz` 기준 `HH:MM`이고, `<tags>`는 정렬된 키워드 이름의 쉼표 구분이며, 본문의 개행·탭은 공백으로 치환한다. 로그가 없는 로그 응답은 빈 출력, 로그 레코드가 아닌 응답의 `tsv` 요청은 사용법 오류(종료 코드 `2`)로 처리한다.
 
@@ -42,9 +43,9 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 
 ### 4. XDG 설정 우선순위와 파일 위생
 
-설정 파일 경로는 `QS_CONFIG`, `${XDG_CONFIG_HOME:-$HOME/.config}/quicksilver/config.edn` 순으로 결정한다. 허용 키는 `:url`, `:tz`, `:format`, `:limit`뿐이며, 알 수 없는 키·잘못된 타입·손상된 EDN·잘못된 IANA 타임존은 친절한 오류와 함께 종료 코드 `2`로 처리한다. `:url`은 비어 있지 않은 문자열, `:format`은 `:pretty`/`:edn`/`:tsv` 또는 동등 문자열, `:limit`은 양의 정수다.
+설정 파일 경로는 `QS_CONFIG`, `${XDG_CONFIG_HOME:-$HOME/.config}/quicksilver/config.edn` 순으로 결정한다. 허용 키는 `:url`, `:tz`, `:format`, `:limit`, `:token`뿐이며, 알 수 없는 키·잘못된 타입·손상된 EDN·잘못된 IANA 타임존은 친절한 오류와 함께 종료 코드 `2`로 처리한다. `:url`·`:token`은 비어 있지 않은 문자열, `:format`은 `:pretty`/`:edn`/`:tsv` 또는 동등 문자열, `:limit`은 양의 정수다.
 
-우선순위는 **CLI 플래그 > 환경변수(`QS_URL`, `QS_TZ`, `QS_FORMAT`) > `config.edn` > 내장 기본값(`http://127.0.0.1:18081`, 시스템 기본 타임존, `pretty`, 제한 없음)**이다. 각 항목은 값과 출처(`flag`/`env`/`file`/`default`)를 함께 추적해 `qs config`/`qs config show`가 출력한다. `:limit`은 `logs`·`grep`·`browse`의 기본 조회 상한이며 해당 명령의 `--limit` 플래그가 파일 값을 덮어쓴다.
+우선순위는 **CLI 플래그 > 환경변수(`QS_URL`, `QS_TZ`, `QS_FORMAT`) > `config.edn` > 내장 기본값(`http://127.0.0.1:18081`, 시스템 기본 타임존, `pretty`, 제한 없음)**이다. `:token`은 `QS_TOKEN` > `config.edn` > `nil` 순이며 `--token` 플래그를 제공하지 않는다. 각 항목은 값과 출처(`flag`/`env`/`file`/`default`)를 함께 추적해 `qs config`/`qs config show`가 출력한다. `:limit`은 `logs`·`grep`·`browse`의 기본 조회 상한이며 해당 명령의 `--limit` 플래그가 파일 값을 덮어쓴다. `qs config`는 토큰 원문을 절대 출력하지 않고, 길이 12 이상이면 앞 4자 + `...` + 뒤 4자, 미만이면 `***`, 미설정이면 `nil`로 마스킹한다.
 
 `qs config init`은 주석이 달린 유효한 EDN 템플릿을 쓰고, M3 토큰 보관을 고려해 생성 전후 모두 파일 권한을 `600`으로 적용한다. 파일이 이미 있으면 `--force` 없이는 덮어쓰지 않고 종료 코드 `2`를 반환한다.
 
@@ -59,6 +60,10 @@ M1의 HTTP/EDN 관문은 JVM 안에서 테스트됐지만, 일상 기록을 터�
 ### 6. 전역 설치는 심볼릭 링크로 수행한다
 
 `scripts/qs`는 `readlink -f`로 호출 경로를 실제 저장소 스크립트 경로로 해소해, `~/.local/bin/qs -> <repo>/scripts/qs` 같은 심볼릭 링크나 저장소 밖 디렉터리(`/tmp`)에서 실행해도 `clients/cli/bb.edn`을 정확히 찾는다. `just install-cli`는 `${XDG_BIN_HOME:-$HOME/.local/bin}`에 디렉터리를 만들고 `scripts/qs` 심볼릭 링크를 설치한다. 대상이 이미 일반 파일이면 덮어쓰지 않고 중단하며, 설치 후 PATH 안내를 출력한다.
+
+### 7. Bearer 토큰은 헤더로만 전송하고 셸 노출을 피한다
+
+CLI는 `QS_TOKEN`·`config.edn`에서 해석한 토큰을 모든 HTTP 요청의 `Authorization: Bearer <token>` 헤더로 전송한다. 토큰이 없으면 헤더를 생략하고, `401`/`403` 응답은 ADR-0007의 원인·역할 안내와 종료 코드 `1`로 처리한다. `qs whoami`는 `/sys/whoami`를 소비해 토큰 ID와 역할을 표시한다. 프로세스 목록·셸 히스토리 노출을 막기 위해 CLI 플래그 `--token`은 의도적으로 제공하지 않으며, 설정 파일 권한은 `config init`의 `600` 규율을 따른다.
 
 ## 결과
 

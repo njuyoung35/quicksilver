@@ -7,12 +7,12 @@
 
 (def setting-keys
   "Settings that can be observed and changed through config.edn."
-  [:url :tz :format :limit])
+  [:url :tz :format :limit :token])
 
 (def default-url "http://127.0.0.1:18081")
 (def default-format :pretty)
 (def format-values #{:pretty :edn :tsv})
-(def env-names {:url "QS_URL" :tz "QS_TZ" :format "QS_FORMAT"})
+(def env-names {:url "QS_URL" :tz "QS_TZ" :format "QS_FORMAT" :token "QS_TOKEN"})
 
 (def ^:private allowed-keys
   (set setting-keys))
@@ -24,6 +24,7 @@
    " ;; :tz \"Asia/Seoul\""
    " ;; :format :pretty"
    " ;; :limit 100"
+   " ;; :token \"<bearer-token>\" ; prefer QS_TOKEN; keep this file mode 600"
    " }"])
 
 (defn config-error [message]
@@ -87,20 +88,29 @@
       parsed
       (invalid-value context :limit "a positive integer" value))))
 
+(defn- normalize-token [value context]
+  (if (and (string? value) (not (str/blank? value)))
+    value
+    (config-error (str "Invalid value for " context " (:token). Expected a non-empty string."))))
+
 (defn- normalize-file-value [setting value path]
   (let [context (str "config file " path)]
     (case setting
       :url (normalize-url value context)
       :tz (normalize-tz value context)
       :format (normalize-format-value value context)
-      :limit (normalize-limit value context false))))
+      :limit (normalize-limit value context false)
+      :token (normalize-token value context))))
 
 (defn- read-config-values [path]
-  (let [data (try
-               (edn/read-string (slurp path))
-               (catch Exception exception
-                 (config-error (str "Could not read config file " path ": "
-                                    (or (ex-message exception) "invalid EDN")))))]
+  (let [contents (try
+                   (slurp path)
+                   (catch Exception _
+                     (config-error (str "Could not read config file " path))))
+        data (try
+               (edn/read-string contents)
+               (catch Exception _
+                 (config-error (str "Invalid EDN in config file " path))))]
     (when-not (map? data)
       (config-error (str "Config file " path " must contain an EDN map")))
     (let [unknown (->> (keys data)
@@ -136,11 +146,12 @@
     :url default-url
     :tz (str (ZoneId/systemDefault))
     :format default-format
-    :limit nil))
+    :limit nil
+    :token nil))
 
 (defn- resolve-one [env file-values flags setting]
   (cond
-    (flag-present? flags setting)
+    (and (not= :token setting) (flag-present? flags setting))
     {:value (let [context (str "CLI option --" (name setting))
                   value (get flags setting)]
               (case setting
@@ -156,7 +167,8 @@
               (case setting
                 :url (normalize-url value context)
                 :tz (normalize-tz value context)
-                :format (normalize-format-value value context)))
+                :format (normalize-format-value value context)
+                :token (normalize-token value context)))
      :source :env}
 
     (contains? file-values setting)
@@ -166,6 +178,22 @@
     :else
     {:value (default-value setting)
      :source :default}))
+
+(defn mask-token
+  "Mask a bearer token for config display without revealing its full value."
+  [token]
+  (cond
+    (nil? token) nil
+    (and (string? token) (>= (count token) 12))
+    (str (subs token 0 4) "..." (subs token (- (count token) 4)))
+    :else "***"))
+
+(defn mask-settings
+  "Return resolved settings with only the token value masked."
+  [resolved]
+  (if (contains? (:settings resolved) :token)
+    (update-in resolved [:settings :token :value] mask-token)
+    resolved))
 
 (defn resolve-settings
   "Resolve effective settings with precedence flag > env > file > default."

@@ -1,5 +1,6 @@
 (ns quicksilver.server.schema
-  (:require [integrant.core :as ig]
+  (:require [clojure.string :as str]
+            [integrant.core :as ig]
             [malli.core :as m]
             [malli.error :as me]
             [quicksilver.log.api :as log])
@@ -28,6 +29,76 @@
 (def store-connection
   [:fn {:error/message "expected an open Datalevin connection"} store-connection?])
 
+(def auth-role
+  "Roles understood by the bearer token gateway."
+  [:enum :read :append :admin])
+
+(def auth-mode
+  [:enum :enabled :disabled])
+
+(def auth-nonblank-string
+  [:and
+   :string
+   [:fn {:error/message "expected a non-blank string"}
+    (fn [value]
+      (and (string? value) (not (str/blank? value))))]])
+
+(def auth-token-entry
+  [:and
+   [:map {:closed true}
+    [:token/id auth-nonblank-string]
+    [:token/role auth-role]
+    [:token/secret {:optional true} auth-nonblank-string]
+    [:token/sha256 {:optional true} [:re #"\A[0-9a-f]{64}\z"]]]
+   [:fn {:error/message "exactly one of :token/secret or :token/sha256 is required"}
+    (fn [entry]
+      (not= (contains? entry :token/secret)
+            (contains? entry :token/sha256)))]])
+
+(def ^:private unique-token-ids
+  [:fn {:error/message "token ids must be unique"}
+   (fn [entries]
+     (and (vector? entries)
+          (= (count entries) (count (distinct (map :token/id entries))))))])
+
+(def auth-token-config
+  [:and [:vector {:min 1} auth-token-entry] unique-token-ids])
+
+(def ^:private sha256-digest?
+  [:fn {:error/message "expected a 32-byte SHA-256 digest"}
+   (fn [value]
+     (and (bytes? value)
+          (= 32 (alength ^bytes value))))])
+
+(def auth-runtime-entry
+  [:map {:closed true}
+   [:token/id auth-nonblank-string]
+   [:token/role auth-role]
+   [:token/digest sha256-digest?]])
+
+(def auth-runtime
+  [:and
+   [:map {:closed true}
+    [:auth/mode auth-mode]
+    [:auth/entries [:and [:vector auth-runtime-entry] unique-token-ids]]]
+   [:fn {:error/message "auth entries must match the auth mode"}
+    (fn [runtime]
+      (if (= :enabled (:auth/mode runtime))
+        (boolean (seq (:auth/entries runtime)))
+        (empty? (:auth/entries runtime))))]])
+
+(def auth-source-config
+  [:or
+   [:map {:closed true} [:tokens auth-token-config]]
+   [:map {:closed true} [:tokens-file auth-nonblank-string]]
+   [:map {:closed true} [:tokens-edn :string]]])
+
+(def auth-input
+  [:or
+   auth-runtime
+   auth-token-config
+   auth-source-config])
+
 (def ring-handler-fn
   [:fn {:error/message "expected a Ring handler function"} fn?])
 
@@ -51,13 +122,15 @@
   [:map
    [:db-path [:string {:min 1}]]
    [:host [:string {:min 1}]]
-   [:port [:int {:min 0 :max 65535}]]])
+   [:port [:int {:min 0 :max 65535}]]
+   [:auth {:optional true} [:maybe auth-input]]])
 
 (def config-overrides
   [:map
    [:db-path {:optional true} [:string {:min 1}]]
    [:host {:optional true} [:string {:min 1}]]
-   [:port {:optional true} [:int {:min 0 :max 65535}]]])
+   [:port {:optional true} [:int {:min 0 :max 65535}]]
+   [:auth {:optional true} [:maybe auth-input]]])
 
 (def integrant-ref
   [:fn {:error/message "expected an Integrant reference"} ig/ref?])
@@ -67,7 +140,8 @@
    [:qs.server/store [:map
                       [:db-path [:string {:min 1}]]]]
    [:qs.server/handler [:map
-                        [:conn integrant-ref]]]
+                        [:conn integrant-ref]
+                        [:auth [:maybe auth-runtime]]]]
    [:qs.server/http [:map
                      [:handler integrant-ref]
                      [:host [:string {:min 1}]]
@@ -89,7 +163,14 @@
 
 (def health-data
   [:map
-   [:status [:= :ok]]])
+   [:status [:= :ok]]
+   [:auth/mode auth-mode]])
+
+(def whoami-data
+  [:map
+   [:auth/mode auth-mode]
+   [:token/id [:maybe auth-nonblank-string]]
+   [:token/role [:maybe auth-role]]])
 
 (def stats-data
   [:map
@@ -130,6 +211,7 @@
 (def response-envelope
   [:or
    (success-envelope health-data)
+   (success-envelope whoami-data)
    (success-envelope stats-data)
    (success-envelope day-view)
    (success-envelope [:vector stored-log-entry])
@@ -181,6 +263,10 @@
 (def ^:private server-config-explainer (m/explainer server-config))
 (def ^:private config-overrides-validator (m/validator config-overrides))
 (def ^:private config-overrides-explainer (m/explainer config-overrides))
+(def ^:private auth-token-config-validator (m/validator auth-token-config))
+(def ^:private auth-token-config-explainer (m/explainer auth-token-config))
+(def ^:private auth-runtime-validator (m/validator auth-runtime))
+(def ^:private auth-runtime-explainer (m/explainer auth-runtime))
 
 (defn valid-day-key? [value]
   (day-key-validator value))
@@ -235,3 +321,15 @@
 
 (defn explain-config-overrides [value]
   (some-> (config-overrides-explainer value) me/humanize))
+
+(defn valid-auth-token-config? [value]
+  (auth-token-config-validator value))
+
+(defn explain-auth-token-config [value]
+  (some-> (auth-token-config-explainer value) me/humanize))
+
+(defn valid-auth-runtime? [value]
+  (auth-runtime-validator value))
+
+(defn explain-auth-runtime [value]
+  (some-> (auth-runtime-explainer value) me/humanize))

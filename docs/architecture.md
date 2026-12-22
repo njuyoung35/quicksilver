@@ -13,8 +13,8 @@
 |---|---|---|---|
 | 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
 | 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
-| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. 요청을 받아 공개 브릭 API에 위임하며, 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`) |
-| 4. 클라이언트 | `clients/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`) |
+| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문을 포함하며 요청을 공개 브릭 API에 위임한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`) |
+| 4. 클라이언트 | `clients/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 완료 (`TX-018`) |
 
 세 서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용한다. `log`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
 
@@ -22,7 +22,7 @@
 
 개발 진입점은 `just dev`다. 앱 HTTP 관문은 기본 `18081`이며, 개발 전용 nREPL `8001`·헤드리스 Portal `8002`와 분리한다. 두 개발 포트는 SSH 터널 전용이고 Tailscale 등 외부 노출 경로에 포함하지 않는다.
 
-`clients/cli`는 JVM Polylith 프로젝트와 별도의 Babashka 실행 단위다. `quicksilver.cli.http`·`config`·`pipe`·`format`·`main` 모듈이 HTTP/EDN 요청, XDG 설정, `rg`/`fzf` 파이프, 출력 포맷, 서브커맨드 디스패치를 맡고 `scripts/qs`와 `just qs`가 진입점이 된다. 서버나 저장소 네임스페이스를 직접 참조하지 않으며, 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md)을 따른다.
+`clients/cli`는 JVM Polylith 프로젝트와 별도의 Babashka 실행 단위다. `quicksilver.cli.http`·`config`·`pipe`·`format`·`main` 모듈이 HTTP/EDN 요청, XDG 설정, Bearer 토큰 헤더, `rg`/`fzf` 파이프, 출력 포맷, 서브커맨드 디스패치를 맡고 `scripts/qs`와 `just qs`가 진입점이 된다. 서버나 저장소 네임스페이스를 직접 참조하지 않으며, 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md), 토큰·권한 계약은 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)을 따른다.
 
 ## 공간·데이터 경계
 
@@ -56,7 +56,8 @@
 | M1 (완료, `TX-014`·`TX-015`) | nREPL, `integrant.repl`, Portal, `clojure.datafy/nav` | 상주 서버와 도메인 데이터를 개발 환경에서 왕복 검증하고 `store/navigable` 탐색 계약으로 드릴다운한다. `just dev`는 단일 JVM에서 HTTP(`18081`)·nREPL(`8001`)·헤드리스 Portal(`8002`)을 함께 띄우며 Portal은 명시 호출 시에만 연다. |
 | M2 (완료, `TX-016`) | Babashka, `babashka.cli`, `babashka.http-client` | `clients/cli`의 무의존 `qs` CLI. HTTP/EDN 계약만 사용하며 `pretty`/`edn`/`tsv` 출력과 종료 코드 0/1/2를 제공한다. |
 | M2 (완료, `TX-017`) | `rg`, `fzf`, `babashka.process`, `babashka.fs`, XDG 사용자 설정, 심볼릭 링크 | `qs grep`·`qs browse`가 TSV 스트림과 ID 재복원으로 동작하고, `config.edn` 우선순위·`config init` 600 권한, `just install-cli`를 제공한다. |
-| M3 | Tailscale, 환경변수/로컬 시크릿, Aero(선택) | 기기 간 연결과 `read`/`write` 토큰 주입. Aero는 설정 분기가 필요할 때만 도입한다. |
+| M3 인증 (완료, `TX-018`) | Opaque Bearer 토큰, `java.security.MessageDigest`, `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`·`QS_TOKEN` | `bases/server`의 `public`/`authenticated`/`:read`/`:append`/`:admin` 권한 관문과 Fail-Closed 설정 로딩, `clients/cli`의 토큰·`whoami`·마스킹·401/403 안내. |
+| M3 | `tailscale serve`, Tailscale ACL, Aero(선택) | Tailnet HTTPS 노출과 접근 제어, 설정 분기. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |
 
 ## 조기 도입 방지: 보류 및 기각
@@ -70,7 +71,7 @@
 | Cloverage | 보류. 커버리지 보고나 임계치가 실제로 필요해질 때 검토한다. 현재 게이트에서는 계약과 불변식의 동작을 직접 검증한다. |
 | NixOS 선언적 배포 모듈과 `sops-nix` | M1–M3 안정화까지 보류한다. 이후 영구 배포·시크릿 자동화가 필요해지면 별도 TX로 검토한다. |
 | Radicale, `vdirsyncer`, DAVx5 | M4 캘린더 브리지 단계에 `/cal/*`를 활성화할 때 검토한다. |
-| tldraw, `nextjournal/beholder`, `latacora/mcp-sdk`(대안 `plumcp`), 세밀한 OCap | M5 사용자 공간·시각 워크벤치 및 `/mcp` 연동 단계에서 검토한다. M3에서는 두 등급 토큰만 사용한다. |
+| tldraw, `nextjournal/beholder`, `latacora/mcp-sdk`(대안 `plumcp`), 세밀한 OCap | M5 사용자 공간·시각 워크벤치 및 `/mcp` 연동 단계에서 검토한다. M3에서는 `:read`/`:append`/`:admin` 3등급 Opaque 토큰만 사용한다. |
 | 단일 EDN 계약 레지스트리 | 연산이 10개를 초과하거나 M5에서 MCP 서버를 연결할 때까지 보류한다. |
 | 커스텀 경로 AST 파서 | M0–M3에 포함하지 않는다. 시스템·사용자 공간 경계는 기존 경로 계약으로 표현한다. |
 | Pathom 3 | 데이터 백엔드가 3개 이상으로 분화될 때 경계 쿼리 도입을 검토한다. |

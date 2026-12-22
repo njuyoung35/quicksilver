@@ -2,9 +2,20 @@
   (:require [integrant.core :as ig]
             [malli.core :as m]
             [org.httpkit.server :as http]
+            [quicksilver.server.auth :as auth]
             [quicksilver.server.routes :as routes]
             [quicksilver.server.schema :as schema]
             [quicksilver.store.api :as store]))
+
+(defn- env-map []
+  (into {} (System/getenv)))
+
+(defn- resolve-auth-config [source]
+  (let [runtime (auth/resolve-runtime (env-map) source)]
+    ;; Preserve absence as nil between configuration stages. A disabled runtime
+    ;; can be derived from absent configuration, but cannot be injected.
+    (when (= :enabled (:auth/mode runtime))
+      runtime)))
 
 (defn- parse-port [value]
   (try
@@ -35,7 +46,8 @@
                 :else 8080)
          config {:db-path (or (:db-path overrides) (System/getenv "QS_DB_PATH") "data/dev")
                  :host (or (:host overrides) (System/getenv "QS_HOST") "127.0.0.1")
-                 :port port}]
+                 :port port
+                 :auth (resolve-auth-config (:auth overrides))}]
      (if (schema/valid-server-config? config)
        config
        (invalid-config! "Invalid server config"
@@ -44,12 +56,14 @@
 (m/=> integrant-config [:=> [:cat schema/server-config] schema/integrant-config])
 (defn integrant-config
   "Build the Integrant system configuration from server configuration."
-  [{:keys [db-path host port]}]
-  {:qs.server/store {:db-path db-path}
-   :qs.server/handler {:conn (ig/ref :qs.server/store)}
-   :qs.server/http {:handler (ig/ref :qs.server/handler)
-                    :host host
-                    :port port}})
+  [{:keys [db-path host port] :as config}]
+  (let [auth-config (resolve-auth-config (:auth config))]
+    {:qs.server/store {:db-path db-path}
+     :qs.server/handler {:conn (ig/ref :qs.server/store)
+                         :auth auth-config}
+     :qs.server/http {:handler (ig/ref :qs.server/handler)
+                      :host host
+                      :port port}}))
 
 (defmethod ig/init-key :qs.server/store [_ {:keys [db-path]}]
   (store/open-conn db-path))
@@ -57,8 +71,8 @@
 (defmethod ig/halt-key! :qs.server/store [_ conn]
   (store/close-conn conn))
 
-(defmethod ig/init-key :qs.server/handler [_ {:keys [conn]}]
-  (routes/ring-handler conn))
+(defmethod ig/init-key :qs.server/handler [_ {:keys [conn auth]}]
+  (routes/ring-handler conn (auth/resolve-runtime (env-map) auth)))
 
 (defmethod ig/halt-key! :qs.server/handler [_ _handler]
   nil)

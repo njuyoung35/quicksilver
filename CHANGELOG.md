@@ -4,6 +4,21 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-22
+
+### Added
+
+- `bases/server`에 Opaque Bearer 토큰 인증과 `:read`·`:append`·`:admin` 3등급 권한 관문을 추가했습니다. 토큰을 SHA-256 32바이트로 정규화해 전 항목을 비교하고, 원문과 해시는 로그·오류 응답·`whoami`에 노출하지 않습니다.
+- `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`과 코드 주입을 지원합니다. 인증 설정이 없을 때만 경고와 함께 무인증 개발 모드로 기동하며, 잘못된 설정은 Fail-Closed로 기동을 중단합니다.
+- `GET /sys/whoami`와 `GET /sys/health`의 `:auth/mode`를 추가했습니다. 토큰 누락·불일치는 `401` + `WWW-Authenticate`, 권한 부족은 `403` + 요구/현재 역할을 포함한 기존 오류 봉투로 응답합니다.
+- CLI에 `QS_TOKEN`·`config.edn :token` 우선순위, 토큰 마스킹, `Authorization: Bearer` 헤더 전송, `qs whoami`, `401`/`403` 안내를 추가했습니다. `--token` 플래그는 의도적으로 제공하지 않습니다.
+- [운영 런북](docs/operations.md)과 [ADR-0007](docs/adr/ADR-0007-bearer-token-auth-and-capabilities.md)을 추가하고 [HTTP 계약](docs/contracts.md)에 인증·권한·CLI 토큰 조항을 반영했습니다.
+
+### Changed
+
+- 설정 파일 `config.edn`의 허용 키에 `:token`이 추가되었고, `qs config`는 토큰 원문 대신 마스킹된 값과 출처(`env`/`file`/`default`)만 출력합니다.
+- CLI HTTP 정규화 결과가 `401`/`403`을 각각 `:unauthorized`/`:forbidden`으로 분류합니다. 설정 및 전송 오류 메시지에도 토큰 원문을 노출하지 않습니다.
+
 ## [0.0.7] - 2026-12-21
 
 ### Added

@@ -161,7 +161,15 @@
     (is (str/includes? (fmt/format-pretty {:inserted 0 :skipped 1 :entries []})
                        "skipped 1"))
     (is (= "health: ok" (fmt/format-pretty {:status :ok})))
-    (is (= "logs: 2, days: 1" (fmt/format-pretty {:logs 2 :days 1})))))
+    (is (= "logs: 2, days: 1" (fmt/format-pretty {:logs 2 :days 1})))
+    (is (= "auth: enabled, token id: read, role: read"
+           (fmt/format-pretty {:auth/mode :enabled
+                               :token/id "read"
+                               :token/role :read})))
+    (is (= "auth: disabled, token id: nil, role: nil"
+           (fmt/format-pretty {:auth/mode :disabled
+                               :token/id nil
+                               :token/role nil})))))
 
 (deftest http-client-test
   (testing "request serializes EDN and sends contract headers"
@@ -186,7 +194,19 @@
       (is (false? (:throw @seen)))
       (is (= "application/edn" (get-in @seen [:headers "Accept"])))
       (is (= "application/edn" (get-in @seen [:headers "Content-Type"])))
-      (is (= (pr-str {:log/body "x"}) (:body @seen)))))
+      (is (= (pr-str {:log/body "x"}) (:body @seen))))
+    (testing "a token attaches an Authorization: Bearer header"
+      (let [seen (atom nil)
+            response {:status 200
+                      :body "{:ok true :data {:auth/mode :enabled} :meta {:tx-id 1}}"}]
+        (http/request {:url "http://example.test"
+                       :path "/sys/whoami"
+                       :token "cli-token-0123456789"
+                       :client (fn [request-opts]
+                                 (reset! seen request-opts)
+                                 response)})
+        (is (= "Bearer cli-token-0123456789"
+               (get-in @seen [:headers "Authorization"]))))))
   (testing "HTTP error envelopes and connection failures normalize"
     (let [result (http/normalize-response
                   {:status 400
@@ -195,13 +215,34 @@
       (is (= :http (:kind result)))
       (is (= 400 (:status result)))
       (is (= :qs/invalid-input (get-in result [:error :code]))))
+    (let [result (http/normalize-response
+                  {:status 401
+                   :body "{:ok false :error {:code :qs/unauthorized :message \"Missing\" :details {:reason :missing-token}}}"})]
+      (is (= :unauthorized (:kind result)))
+      (is (= 401 (:status result)))
+      (is (= :qs/unauthorized (get-in result [:error :code]))))
+    (let [result (http/normalize-response
+                  {:status 403
+                   :body "{:ok false :error {:code :qs/unauthorized :message \"Forbidden\" :details {:required-role :append :current-role :read}}}"})]
+      (is (= :forbidden (:kind result)))
+      (is (= 403 (:status result)))
+      (is (= :qs/unauthorized (get-in result [:error :code]))))
     (let [result (http/request {:url "http://example.test"
                                 :path "/sys/health"
                                 :client (fn [_]
                                           (throw (java.net.ConnectException. "Connection refused")))})]
       (is (false? (:ok result)))
       (is (= :connection (:kind result)))
-      (is (str/includes? (:error result) "Connection refused")))))
+      (is (str/includes? (:error result) "Connection refused"))))
+  (testing "a transport exception never echoes the token"
+    (let [result (http/request {:url "http://example.test"
+                                :path "/sys/whoami"
+                                :token "cli-token-0123456789"
+                                :client (fn [request-opts]
+                                          (throw (IllegalArgumentException.
+                                                  (get-in request-opts [:headers "Authorization"]))))})]
+      (is (= :connection (:kind result)))
+      (is (= "Bearer [redacted]" (:error result))))))
 
 (deftest dispatch-test
   (testing "health request and output"
@@ -371,7 +412,8 @@
                            (str "Config file: " config-path " (missing)")))
         (is (str/includes? (:out result)
                            "url: http://127.0.0.1:18081 [default]"))
-        (is (str/includes? (:out result) "limit: none [default]"))))
+        (is (str/includes? (:out result) "limit: none [default]"))
+        (is (str/includes? (:out result) "token: nil [default]"))))
     (testing "config file settings and sources are shown"
       (let [config-path (str dir "/config.edn")
             _ (spit config-path
@@ -529,3 +571,132 @@
         (is (zero? (:code result)))
         (is (false? @called))
         (is (= [] (edn/read-string (:out result))))))))
+
+(deftest token-and-whoami-test
+  (fs/with-temp-dir [dir {}]
+    (let [config-path (str dir "/config.edn")
+          file-token "file-token-0123456789"
+          env-token "env-token-0123456789"]
+      (spit config-path (pr-str {:token file-token}))
+      (testing "config pretty output masks the file token and shows its source"
+        (let [result (run-cli ["config"] {:env {"QS_CONFIG" config-path}})]
+          (is (zero? (:code result)))
+          (is (str/includes? (:out result)
+                             "token: file...6789 [file]"))
+          (is (not (str/includes? (:out result) file-token)))))
+      (testing "QS_TOKEN wins over the file token and is masked"
+        (let [result (run-cli ["config"]
+                              {:env {"QS_CONFIG" config-path
+                                     "QS_TOKEN" env-token}})]
+          (is (zero? (:code result)))
+          (is (str/includes? (:out result)
+                             "token: env-...6789 [env]"))
+          (is (not (str/includes? (:out result) env-token)))))
+      (testing "config --format edn also masks the token"
+        (let [result (run-cli ["config" "--format" "edn"]
+                              {:env {"QS_CONFIG" config-path
+                                     "QS_TOKEN" env-token}})
+              parsed (edn/read-string (:out result))]
+          (is (zero? (:code result)))
+          (is (= "env-...6789"
+                 (get-in parsed [:settings :token :value])))
+          (is (= :env (get-in parsed [:settings :token :source])))
+          (is (not (str/includes? (:out result) env-token)))))
+      (testing "a short token is fully hidden"
+        (spit config-path (pr-str {:token "tiny"}))
+        (let [result (run-cli ["config"] {:env {"QS_CONFIG" config-path}})]
+          (is (zero? (:code result)))
+          (is (str/includes? (:out result) "token: *** [file]"))
+          (is (not (str/includes? (:out result) "tiny")))))
+      (testing "invalid token configuration never echoes credential material"
+        (doseq [contents [(pr-str {:token [file-token]})
+                          (str "{:token {" (pr-str file-token) " 1 " (pr-str file-token) " 2}}")]]
+          (spit config-path contents)
+          (let [result (run-cli ["config"] {:env {"QS_CONFIG" config-path}})]
+            (is (= 2 (:code result)))
+            (is (= "" (:out result)))
+            (is (not (str/includes? (:err result) file-token))))))
+      (testing "whoami renders pretty and EDN while carrying the config token"
+        (spit config-path (pr-str {:token file-token}))
+        (let [whoami-data {:auth/mode :enabled
+                           :token/id "read"
+                           :token/role :read}
+              success {:ok true
+                       :status 200
+                       :data whoami-data
+                       :meta {:tx-id 1}}
+              pretty (run-cli ["whoami"]
+                              {:env {"QS_CONFIG" config-path}
+                               :request (constantly success)})
+              edn-result (run-cli ["whoami" "--format" "edn"]
+                                  {:env {"QS_CONFIG" config-path}
+                                   :request (constantly success)})]
+          (is (zero? (:code pretty)))
+          (is (= "auth: enabled, token id: read, role: read\n"
+                 (:out pretty)))
+          (is (= "/sys/whoami" (:path (first (:requests pretty)))))
+          (is (= file-token (:token (first (:requests pretty)))))
+          (is (not (str/includes? (:out pretty) file-token)))
+          (is (zero? (:code edn-result)))
+          (is (= whoami-data (edn/read-string (:out edn-result))))))
+      (testing "the CLI deliberately has no --token flag"
+        (let [result (run-cli ["whoami" "--token" "abc"])]
+          (is (= 2 (:code result)))
+          (is (str/includes? (:err result) "Unknown option")))))))
+
+(deftest auth-error-guidance-test
+  (testing "401 explains a missing token and how to configure it"
+    (let [result (run-cli ["whoami"]
+                          {:request (constantly
+                                     {:ok false
+                                      :kind :unauthorized
+                                      :status 401
+                                      :error {:code :qs/unauthorized
+                                              :message "Authentication required"
+                                              :details {:reason :missing-token}}})})]
+      (is (= 1 (:code result)))
+      (is (= "" (:out result)))
+      (is (str/includes? (:err result) "authentication failed (HTTP 401)"))
+      (is (str/includes? (:err result) "missing bearer token"))
+      (is (str/includes? (:err result) "QS_TOKEN"))
+      (is (str/includes? (:err result) "config.edn"))
+      (is (not (contains? (first (:requests result)) :token)))))
+  (testing "401 explains an invalid token without echoing it"
+    (let [token "invalid-cli-token-0123456789"
+          result (run-cli ["whoami"]
+                          {:env {"QS_TOKEN" token}
+                           :request (constantly
+                                     {:ok false
+                                      :kind :unauthorized
+                                      :status 401
+                                      :error {:code :qs/unauthorized
+                                              :message "Authentication failed"
+                                              :details {:reason :invalid-token}}})})]
+      (is (= 1 (:code result)))
+      (is (str/includes? (:err result) "bearer token is invalid"))
+      (is (str/includes? (:err result) "QS_TOKEN"))
+      (is (str/includes? (:err result) "config.edn"))
+      (is (not (str/includes? (:err result) token)))
+      (is (= token (:token (first (:requests result)))))))
+  (testing "403 reports the required and current roles"
+    (let [token "read-cli-token-0123456789"
+          result (run-cli ["add" "blocked"]
+                          {:env {"QS_TOKEN" token}
+                           :request (constantly
+                                     {:ok false
+                                      :kind :forbidden
+                                      :status 403
+                                      :error {:code :qs/unauthorized
+                                              :message "Insufficient role"
+                                              :details {:reason :insufficient-role
+                                                        :required-role :append
+                                                        :current-role :read}}})})]
+      (is (= 1 (:code result)))
+      (is (= "" (:out result)))
+      (is (str/includes? (:err result) "permission denied (HTTP 403)"))
+      (is (str/includes? (:err result) "current role read"))
+      (is (str/includes? (:err result) "required role append"))
+      (is (str/includes? (:err result) "QS_TOKEN"))
+      (is (str/includes? (:err result) "config.edn"))
+      (is (not (str/includes? (:err result) token)))
+      (is (= token (:token (first (:requests result))))))))

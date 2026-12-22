@@ -267,11 +267,14 @@
                     "limit" (some-> limit str)})))
 
 (defn- request! [settings method path query body]
-  (*request-fn* (cond-> {:method method
-                         :url (base-url settings)
-                         :path path}
-                  (seq query) (assoc :query query)
-                  (some? body) (assoc :body body))))
+  (let [token (setting-value settings :token)]
+    (*request-fn* (cond-> {:method method
+                           :url (base-url settings)
+                           :path path}
+                    (seq query) (assoc :query query)
+                    (some? body) (assoc :body body)
+                    (and (string? token) (not (str/blank? token)))
+                    (assoc :token token)))))
 
 (defn- error-detail [error]
   (cond
@@ -281,21 +284,54 @@
     (string? error) error
     :else (pr-str error)))
 
-(defn- print-server-error [settings result]
-  (binding [*out* *err*]
-    (if (= :connection (:kind result))
-      (do
-        (println (str "Error: could not reach the Quicksilver server at "
-                      (base-url settings)
-                      ": "
-                      (error-detail (:error result))))
-        (println "Start the server with: just server"))
-      (do
-        (println (str "Error: server returned HTTP " (:status result)
-                      (when-let [detail (some-> (:error result) error-detail)]
-                        (str ": " detail))))
-        (println "If the server is not running, start it with: just server"))))
+(defn- role-text [role]
+  (if (keyword? role)
+    (str/replace (str role) #"^:" "")
+    (str role)))
+
+(defn- print-auth-error [result]
+  (let [status (:status result)
+        details (get-in result [:error :details])
+        reason (:reason details)]
+    (binding [*out* *err*]
+      (if (= 403 status)
+        (do
+          (println (str "Error: permission denied (HTTP 403): current role "
+                        (role-text (:current-role details))
+                        " lacks required role "
+                        (role-text (:required-role details)) "."))
+          (println "Check QS_TOKEN or :token in config.edn."))
+        (do
+          (println (str "Error: authentication failed (HTTP 401): "
+                        (case reason
+                          :missing-token "missing bearer token"
+                          :invalid-token "bearer token is invalid"
+                          "bearer token is missing or invalid")
+                        "."))
+          (println "Check QS_TOKEN or :token in config.edn.")))))
   1)
+
+(defn- print-server-error [settings result]
+  (cond
+    (= :connection (:kind result))
+    (binding [*out* *err*]
+      (println (str "Error: could not reach the Quicksilver server at "
+                    (base-url settings)
+                    ": "
+                    (error-detail (:error result))))
+      (println "Start the server with: just server")
+      1)
+
+    (contains? #{401 403} (:status result))
+    (print-auth-error result)
+
+    :else
+    (binding [*out* *err*]
+      (println (str "Error: server returned HTTP " (:status result)
+                    (when-let [detail (some-> (:error result) error-detail)]
+                      (str ": " detail))))
+      (println "If the server is not running, start it with: just server")
+      1)))
 
 (defn- print-output [args settings data]
   (let [format-key (output-format settings)
@@ -338,30 +374,14 @@
       (println error-text)))
   1)
 
-(defn- config-value-text [setting value]
-  (case setting
-    :format (if (keyword? value) (name value) (str value))
-    :limit (if (nil? value) "none" (str value))
-    :url (str value)
-    :tz (str value)))
-
-(defn- config-summary [resolved]
-  (let [settings-map (:settings resolved)
-        file-line (str "Config file: " (:path resolved)
-                       " (" (if (:exists? resolved) "exists" "missing") ")")
-        setting-lines (map (fn [setting]
-                             (let [item (get settings-map setting)
-                                   item-value (:value item)
-                                   item-source (:source item)]
-                               (str (name setting) ": "
-                                    (config-value-text setting item-value)
-                                    " [" (name item-source) "]")))
-                           config/setting-keys)]
-    (str/join "\n" (cons file-line setting-lines))))
-
 (defn- health-command [args]
   (let [settings (resolve-settings args)
         result (request! settings :get "/sys/health" nil nil)]
+    (handle-result args settings result)))
+
+(defn- whoami-command [args]
+  (let [settings (resolve-settings args)
+        result (request! settings :get "/sys/whoami" nil nil)]
     (handle-result args settings result)))
 
 (defn- stats-command [args]
@@ -449,8 +469,8 @@
   (let [resolved (resolve-settings args)
         format-key (output-format resolved)]
     (case format-key
-      :edn (do (println (fmt/format-edn resolved)) 0)
-      :pretty (do (println (config-summary resolved)) 0)
+      :edn (do (println (fmt/format-config-edn resolved)) 0)
+      :pretty (do (println (fmt/format-config-pretty resolved)) 0)
       (usage-error "Config output supports only pretty and edn formats"
                    (:dispatch args)))))
 
@@ -620,6 +640,7 @@
     :doc "Quicksilver command-line client"
     :epilog ["Examples:"
              "  qs health"
+             "  qs whoami"
              "  qs add \"first log\" -t qs,m2"
              "  qs config init"
              "  qs grep \"부분일치\""
@@ -627,6 +648,11 @@
    {:cmds ["health"]
     :doc "Check server health"
     :fn health-command
+    :restrict true
+    :restrict-args true}
+   {:cmds ["whoami"]
+    :doc "Show the authenticated token identity"
+    :fn whoami-command
     :restrict true
     :restrict-args true}
    {:cmds ["stats"]

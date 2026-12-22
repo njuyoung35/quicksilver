@@ -1,6 +1,7 @@
 (ns quicksilver.cli.format
   "Pure output formatters for the Quicksilver CLI."
-  (:require [clojure.string :as str])
+  (:require [clojure.string :as str]
+            [quicksilver.cli.config :as config])
   (:import [java.time Instant ZoneId ZonedDateTime]
            [java.time.format DateTimeFormatter]
            [java.util Date Locale]))
@@ -120,6 +121,18 @@
                       (contains? v :types)))
                data)))
 
+(defn- whoami-data? [data]
+  (and (map? data)
+       (contains? data :auth/mode)
+       (contains? data :token/id)
+       (contains? data :token/role)))
+
+(defn- resolved-config? [data]
+  (and (map? data)
+       (contains? data :path)
+       (contains? data :exists?)
+       (map? (:settings data))))
+
 (defn- pretty-day-view [{:keys [day zone-id focus entries checkpoints retroactive-recorded]}]
   (let [view-zone (or zone-id (str (ZoneId/systemDefault)))
         options {:view-zone view-zone}]
@@ -180,10 +193,50 @@
       (str "focus cleared" suffix)
       (str "focus: " focus suffix))))
 
+(defn- pretty-whoami [data]
+  (let [mode (:auth/mode data)
+        token-id (:token/id data)
+        role (:token/role data)]
+    (str "auth: " (keyword-name mode)
+         ", token id: " (if (nil? token-id) "nil" (str token-id))
+         ", role: " (if (nil? role) "nil" (keyword-name role)))))
+
+(defn- config-value-text [setting value]
+  (case setting
+    :format (if (keyword? value) (name value) (str value))
+    :limit (if (nil? value) "none" (str value))
+    :token (if (nil? value) "nil" (str value))
+    :url (str value)
+    :tz (str value)))
+
+(defn format-config-pretty
+  "Render resolved CLI configuration with the token masked."
+  [resolved]
+  (let [resolved (config/mask-settings resolved)
+        settings-map (:settings resolved)
+        file-line (str "Config file: " (:path resolved)
+                       " (" (if (:exists? resolved) "exists" "missing") ")")
+        setting-lines (map (fn [setting]
+                             (let [item (get settings-map setting)
+                                   item-value (:value item)
+                                   item-source (:source item)]
+                               (str (name setting) ": "
+                                    (config-value-text setting item-value)
+                                    " [" (name item-source) "]")))
+                           config/setting-keys)]
+    (str/join "\n" (cons file-line setting-lines))))
+
+(defn format-config-edn
+  "Render resolved CLI configuration as EDN with the token masked."
+  [resolved]
+  (pr-str (config/mask-settings resolved)))
+
 (defn format-pretty
   "Render data as human-friendly text."
   [data]
   (cond
+    (resolved-config? data) (format-config-pretty data)
+    (whoami-data? data) (pretty-whoami data)
     (day-view? data) (pretty-day-view data)
     (append-data? data) (pretty-append data)
     (health-data? data) (pretty-health data)

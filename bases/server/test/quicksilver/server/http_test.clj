@@ -21,7 +21,8 @@
 
 (use-fixtures :once
   (fn [run-tests]
-    (let [options {:filters [(mi/-filter-ns 'quicksilver.server.routes)
+    (let [options {:filters [(mi/-filter-ns 'quicksilver.server.auth)
+                             (mi/-filter-ns 'quicksilver.server.routes)
                              (mi/-filter-ns 'quicksilver.server.system)
                              (mi/-filter-ns 'quicksilver.store.api)
                              (mi/-filter-ns 'quicksilver.log.api)]}]
@@ -40,7 +41,9 @@
 
 (defn- with-server [f]
   (let [dir (temp-dir)
-        started (system/start! {:db-path (str dir) :host "127.0.0.1" :port 0})]
+        started (system/start! {:db-path (str dir)
+                                :host "127.0.0.1"
+                                :port 0})]
     (try
       (binding [*base-url* (str "http://127.0.0.1:" (system/bound-port started))]
         (f))
@@ -113,7 +116,10 @@
         health (parse-edn health-response)]
     (is (= 200 (:status health-response)))
     (is (str/starts-with? (str (:content-type health-response)) "application/edn"))
-    (is (match? {:ok true :data {:status :ok} :meta {:tx-id int?}} health))
+    (is (match? {:ok true
+                 :data {:status :ok :auth/mode :disabled}
+                 :meta {:tx-id int?}}
+                health))
     (let [tx-id (:tx-id (:meta health))
           stats-response (get-edn "/sys/stats")
           stats (parse-edn stats-response)]
