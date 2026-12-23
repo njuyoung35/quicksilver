@@ -7,7 +7,8 @@
             [quicksilver.server.schema :as schema])
   (:import [java.io PushbackReader StringReader]
            [java.nio.charset StandardCharsets]
-           [java.security MessageDigest]))
+           [java.security MessageDigest SecureRandom]
+           [java.util Base64 Base64$Encoder HexFormat]))
 
 (def token-file-env "QS_AUTH_TOKENS_FILE")
 (def token-edn-env "QS_AUTH_TOKENS_EDN")
@@ -32,6 +33,37 @@
    (map (fn [index]
           (unchecked-byte (Integer/parseInt (subs value index (+ index 2)) 16)))
         (range 0 (count value) 2))))
+
+(defn- bytes->hex [^bytes value]
+  (HexFormat/.formatHex (HexFormat/of) value))
+
+(defn generate-token-secret
+  "Generate a 256-bit opaque token with the local qs_ prefix."
+  []
+  (let [token-bytes (byte-array 32)]
+    (SecureRandom/.nextBytes (SecureRandom.) token-bytes)
+    (str "qs_" (Base64$Encoder/.encodeToString
+                (Base64$Encoder/.withoutPadding (Base64/getUrlEncoder))
+                token-bytes))))
+
+(defn make-hashed-token-entry
+  "Return a generated secret and its SHA-256 token entry.
+  An existing secret can be supplied as the third argument."
+  ([id role] (make-hashed-token-entry id role (generate-token-secret)))
+  ([id role secret]
+   (when-not (and (string? id)
+                  (not (str/blank? id))
+                  (contains? #{:read :append :admin} role)
+                  (string? secret)
+                  (not (str/blank? secret)))
+     (auth-config-error "Token id, role, and secret must be valid"))
+   (let [entry {:token/id id
+                :token/role role
+                :token/sha256 (bytes->hex (sha256-bytes secret))}]
+     (when-not (schema/valid-auth-token-config? [entry])
+       (auth-config-error "Generated token entry is invalid"))
+     {:token/secret secret
+      :entry entry})))
 
 (defn- token-digest [entry]
   (if (contains? entry :token/secret)

@@ -509,3 +509,46 @@
                       (parse-edn whoami)))
           (is (= 201 (:status append)))
           (is (= 200 (:status (get-edn "/sys/stats" nil)))))))))
+
+(deftest token-generation-test
+  (testing "generated secrets are 256-bit URL-safe opaque tokens"
+    (let [secrets (repeatedly 64 auth/generate-token-secret)]
+      (is (every? #(re-matches #"qs_[A-Za-z0-9_-]{43}" %) secrets))
+      (is (= 64 (count (set secrets))))))
+  (testing "hashed entries authenticate with their raw secret"
+    (let [{secret :token/secret entry :entry}
+          (auth/make-hashed-token-entry "generated-admin" :admin)
+          runtime (auth/resolve-runtime {} [entry])
+          handler ((auth/wrap-role runtime :admin) (fn [_] {:status 200}))]
+      (is (re-matches #"^qs_[A-Za-z0-9_-]{43}$" secret))
+      (is (= #{:token/id :token/role :token/sha256} (set (keys entry))))
+      (is (= "generated-admin" (:token/id entry)))
+      (is (= :admin (:token/role entry)))
+      (is (re-matches #"^[0-9a-f]{64}$" (:token/sha256 entry)))
+      (is (= 200 (:status (handler {:headers {"authorization" (str "Bearer " secret)}}))))
+      (is (= 401 (:status (handler {:headers {"authorization" (str "Bearer "
+                                                                   (auth/generate-token-secret))}}))))))
+  (testing "id, role, and supplied secret are validated"
+    (is (= (sha256-hex "supplied-secret")
+           (:token/sha256 (:entry (auth/make-hashed-token-entry "fixed" :read "supplied-secret")))))
+    (doseq [args [[" " :read] ["id" :write] ["id" :read " "]]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"valid"
+                            (apply auth/make-hashed-token-entry args))))))
+
+(deftest system-stop-is-idempotent-test
+  (with-temp-dir
+    (fn [dir]
+      (let [config {:db-path (str dir)
+                    :host "127.0.0.1"
+                    :port 0}
+            started (system/start! config)]
+        (try
+          (is (nil? (system/stop! started)))
+          (is (nil? (system/stop! started)))
+          (let [reopened (system/start! config)]
+            (try
+              (is (pos? (system/bound-port reopened)))
+              (finally
+                (system/stop! reopened))))
+          (finally
+            (system/stop! started)))))))

@@ -26,6 +26,16 @@ dev:
 server:
     mise x -- bash scripts/qs-server.sh
 
+# Generate a hashed token entry and a one-time client token.
+[positional-arguments]
+token-new id role:
+    @mise x -- bb token-new "$@"
+
+# Create ignored .local/auth tokens and dev.env; use -- --dir <path> if needed.
+[positional-arguments]
+dev-auth-init *args:
+    @mise x -- bb dev-auth-init "$@"
+
 # Verify a backup by restoring it to a disposable DB and comparing snapshots.
 [positional-arguments]
 backup-drill snapshot *options:

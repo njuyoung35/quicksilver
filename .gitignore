@@ -8,6 +8,9 @@
 mise.local.toml
 .mise.local.toml
 
+# Local development credentials and secrets
+.local/
+
 # Generated files
 data/
 target/

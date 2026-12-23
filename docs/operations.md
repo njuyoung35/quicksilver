@@ -6,6 +6,18 @@
 
 토큰은 최소 256비트의 무작위 Opaque 문자열로 만든다. 서버에는 가능하면 원문 `:token/secret` 대신 SHA-256 해시(`:token/sha256`)만 보관한다.
 
+### 도구로 발급
+
+`just token-new <id> <role>`는 `SecureRandom` 32바이트를 padding 없는 URL-safe Base64(`qs_` 접두어)로 인코딩한 원문 토큰과 `:token/sha256` 해시 엔트리를 출력한다. 디스크에 파일을 쓰지 않는다. 표준 출력의 `tokens.edn entry` 줄을 `tokens.edn`에 붙여 넣고, `Client token`은 `QS_TOKEN` 또는 권한 `600`인 `config.edn`의 `:token`에만 보관한다.
+
+```sh
+just token-new laptop-read read
+# tokens.edn entry: {:token/id ... :token/sha256 ...}
+# Client token: qs_... (한 번만 표시)
+```
+
+### 수동 생성(대안)
+
 ```sh
 # 256비트 무작위 토큰 (64자 hex)
 READ_TOKEN="$(openssl rand -hex 32)"
@@ -62,6 +74,21 @@ if [ -f "$HOME/.config/quicksilver/config.edn" ]; then
 fi
 ```
 
+### 로컬 개발 인증 초기화
+
+`just dev-auth-init`은 `.local/auth/`(권한 `700`)에 로컬 개발용 `tokens.edn`(권한 `600`, `dev-admin`·`dev-append`·`dev-read`의 `:token/sha256`만 포함)과 `dev.env`(권한 `600`, `dev-admin` 원문 토큰과 `QS_AUTH_TOKENS_FILE` export)를 만든다. `.local/`은 Git에서 무시되며, 기존 파일이 있으면 `--force` 없이 종료 `1`로 거부한다.
+
+```sh
+mise x -- just dev-auth-init
+. .local/auth/dev.env
+stat -c '%a %n' .local/auth .local/auth/tokens.edn .local/auth/dev.env
+mise x -- just server
+```
+
+- 기본값은 저장소 아래 `.local/auth`다. 격리된 디렉터리가 필요하면 `mise x -- just -- dev-auth-init --dir /tmp/qs-auth`처럼 실행하고, 재발급은 `--force`를 붙인다.
+- `dev.env`에는 `dev-admin` 원문만 들어가며 나머지 두 역할은 해시만 생성된다. 민감한 셸 세션에 남기지 말고, 무인증 `just dev`와 혼용하지 않는다.
+- 이 루틴은 로컬 개발용이다. 운영 토큰은 `just token-new`로 발급해 `tokens.edn`과 분리된 시크릿 경로에 둔다.
+
 ## 2. 서버 기동
 
 | 우선순위 | 설정 소스 | 선택 동작 |
@@ -82,7 +109,7 @@ mise x -- just server
 
 - 선택된 설정이 잘못되면 **기동을 즉시 중단**한다. 빈 환경변수 값, 존재하지 않는 파일, 읽기 실패, EDN 파싱 오류·여분의 폼, 빈 벡터 `[]`, 그 밖의 스키마 위반(중복 ID·두 비밀 키 동시 지정 등)이 이에 해당한다. 파일이 지정된 상태에서 실패하면 유효한 인라인 값이 있어도 사용하지 않으며 무인증으로도 폴백하지 않는다.
 - 두 환경변수와 코드 주입이 **모두 미설정**일 때만 `:auth/mode :disabled`로 기동한다. 서버 실행 진입점은 `stderr`에 `WARN`을 남겨 인증 설정을 추가하고 루프백 밖에 노출하지 말라고 안내한다. 잘못된 값을 설정하는 것은 미설정과 다르다.
-- [서버 실행 스크립트](../scripts/qs-server.sh)는 두 인증 환경변수를 하위 `clojure` 프로세스에 그대로 전달한다. 운영에서는 인증이 활성화됐는지 확인한 뒤 외부 접근을 연결한다.
+- [서버 실행 스크립트](../scripts/qs-server.sh)는 두 인증 환경변수를 하위 `clojure` 프로세스에 그대로 전달하고 마지막에 `exec`로 JVM에 제어를 넘긴다. 운영에서는 인증이 활성화됐는지 확인한 뒤 외부 접근을 연결한다.
 
 ### 동작 확인
 
@@ -164,7 +191,7 @@ kill -TERM <server-pid>
 
 - `401`은 토큰 누락 또는 불일치, `403`은 토큰은 유효하지만 역할이 부족한 경우다. CLI 안내에 따라 `QS_TOKEN`·`config.edn`을 점검한다.
 - `QS_AUTH_TOKENS_FILE`이 있는데 파일을 찾지 못하거나 읽기 실패하면 서버가 기동하지 않는 것이 정상이다. 파일 경로·권한(`600`)을 확인하고 재기동한다.
-- 토큰 교체는 새 토큰 파일을 준비하고 서버를 재기동해 반영한다. 토큰 자동 발급·회전 CLI는 제공하지 않는다.
+- 토큰 교체는 `just token-new`로 새 엔트리를 만들어 `tokens.edn`의 해당 토큰 줄을 교체하고 서버를 재기동해 반영한다. 기기 분실 시 해당 `:token/id` 줄을 제거한 뒤 재기동한다. 자동 회전 스케줄러는 제공하지 않는다.
 
 ## 6. 라이브 백업과 복원
 
@@ -195,7 +222,7 @@ mise x -- just -- restore "$backup" /absolute/path/quicksilver-restored --requir
 - 드릴은 `:exported-at`만 제외하고 원본과 재추출 스냅샷을 대조하며, 임시 DB를 정리한다. 성공하면 로그·일일 실체 건수와 SHA-256을 출력한다.
 - 복원 대상의 상위 디렉터리는 미리 준비한다. 대상 자체는 새 경로 또는 빈 디렉터리여야 하며, 비어 있지 않거나 체크섬이 불일치하면 복원 전에 중단한다. **어떤 플래그로도 기존 비빈 DB를 덮어쓰지 않는다.** 사이드카가 있으면 플래그 없이도 항상 검증한다. `--require-checksum`은 드릴에서도 사용 가능하고, 지정하면 없는 사이드카 역시 실패다. 성공은 종료 `0`, 검증·복원 실패는 `1`, 인자 오류는 `2`다.
 - 전환 순서: **새 빈 디렉터리에 복원 → 해당 경로로 임시 서버를 루프백에 기동해 `qs stats`, `qs logs --format edn`, `qs day <일자>`로 확인 → 두 서버를 종료하고 운영 DB 경로를 검증된 디렉터리로 교체**. 전환 전 원본 디렉터리는 롤백용으로 별도 보관한다.
-- 백업 타이머와 토큰 생성기는 이 절차에 포함하지 않는다.
+- 운영 백업·드릴 주기 실행은 [9절](#9-systemd-백업드릴-타이머)의 타이머 템플릿을 사용한다. 타이머가 만드는 백업도 같은 추출·드릴 절차를 따른다.
 
 ## 7. 오프라인 스풀과 qs sync
 
@@ -216,3 +243,109 @@ qs sync --format edn
 - 스풀 파일이 없거나 비어 있으면 `qs sync`는 요청 없이 `inserted 0, skipped 0, pending 0`으로 성공한다. `--status`는 파일을 만들지 않는다.
 - 손상된 EDN 줄이 하나라도 있으면 `qs sync`는 파일을 수정하지 않고 해당 줄 번호를 `stderr`에 출력한 뒤 종료 `1`한다. 이 상태에서는 서버에 요청하지 않는다.
 - 수동 복구는 `qs sync --status`로 줄 번호를 확인하고 파일을 먼저 백업한 뒤, 손상된 줄만 고치거나 제거해 다시 `qs sync --status`로 검증한 다음 `qs sync`한다. 파일 권한이 바뀌지 않았는지 `stat`으로 확인한다. 스풀을 삭제하면 해당 오프라인 기록은 유실되므로 복구 전에 별도 보관한다.
+
+## 8. SIGTERM 안전 종료와 systemd 상주 서비스
+
+`scripts/qs-server.sh`는 마지막 JVM 호출을 `exec`로 실행하므로 래퍼 셸이 남지 않고 `SIGTERM`이 JVM 프로세스에 직접 전달된다. `quicksilver.server.main`의 shutdown hook은 한 번만 `ig/halt!`를 호출하고, HTTP 리스너 → 핸들러 → Datalevin store 순으로 자원을 해제한 뒤 `Quicksilver server stopped`를 표준 출력에 남긴다. 종료가 끝나면 포트가 닫히고 DB 잠금이 풀려 같은 `QS_DB_PATH`로 즉시 재기동할 수 있다.
+
+```sh
+# systemd 또는 수동 테스트에서 JVM PID에 SIGTERM 전달
+kill -TERM <server-pid>
+# 정상 종료: 프로세스 종료 코드 143, 로그에 "Quicksilver server stopped"
+# 이후 포트 해제와 동일 DB 재기동을 확인한다.
+```
+
+### `quicksilver.service` 예시
+
+`~/.config/quicksilver/server.env`(권한 `600`)에는 토큰 원문 대신 경로만 둔다. `/home/USER`와 저장소 경로는 실제 값으로 바꾼다.
+
+```ini
+# ~/.config/quicksilver/server.env
+QS_DB_PATH=/home/USER/.local/share/quicksilver/db
+QS_HOST=127.0.0.1
+QS_PORT=18081
+QS_AUTH_TOKENS_FILE=/home/USER/.config/quicksilver/tokens.edn
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver.service
+[Unit]
+Description=Quicksilver server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/USER/quicksilver
+Environment=PATH=/home/USER/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/home/USER/.config/quicksilver/server.env
+ExecStart=/usr/bin/env bash /home/USER/quicksilver/scripts/qs-server.sh
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now quicksilver.service
+systemctl --user status quicksilver.service
+journalctl --user -u quicksilver -n 50
+```
+
+- `Restart=on-failure`는 비정상 종료에만 재기동한다. `systemctl --user restart quicksilver.service`는 `SIGTERM`을 보내고, 서버는 위 종료 경로를 통해 안전하게 내려간다.
+- `tokens.edn`과 `server.env`는 각각 `600` 권한으로 두고, `QS_AUTH_TOKENS_FILE`은 저장소 밖 시크릿 경로를 가리켜야 한다. `dev-auth-init`의 `.local/auth`는 로컬 개발 전용이다.
+- `ExecStart`가 사용하는 `bash`, `clojure`, `bb`, `just`가 `PATH`에 있어야 한다. mise shims 경로는 설치 방식에 맞게 조정한다.
+
+## 9. systemd 백업·드릴 타이머
+
+백업과 드릴은 `:admin` 토큰이 필요하다. 토큰 원문은 서버의 `tokens.edn`에 넣지 않고, `~/.config/quicksilver/backup.env`(권한 `600`)처럼 별도 파일에 두어 CLI에만 전달한다. 서버 `tokens.edn`에는 `:token/sha256`만 남는다.
+
+```ini
+# ~/.config/quicksilver/backup.env
+QS_URL=http://127.0.0.1:18081
+QS_TOKEN=<:admin 원문 토큰>
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver-backup.service
+[Unit]
+Description=Quicksilver live backup and restore drill
+After=quicksilver.service
+Requires=quicksilver.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/USER/quicksilver
+Environment=PATH=/home/USER/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/home/USER/.config/quicksilver/backup.env
+ExecStart=/usr/bin/env bash -lc 'set -euo pipefail; backup_dir="$HOME/.local/state/quicksilver/backups"; install -d -m 700 "$backup_dir"; backup="$backup_dir/backup-$(date +%Y%m%dT%H%M%S%N%z).edn"; scripts/qs export -o "$backup"; just backup-drill "$backup"'
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver-backup.timer
+[Unit]
+Description=Daily Quicksilver backup and restore drill
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now quicksilver-backup.timer
+systemctl --user start quicksilver-backup.service   # 수동 1회 검증
+systemctl --user list-timers quicksilver-backup.timer
+journalctl --user -u quicksilver-backup -n 50
+```
+
+- `qs export -o`는 같은 이름의 파일·사이드카가 있으면 거부하므로 타임스탬프에 나노초를 쓰고, 기존 백업을 주기적으로 삭제할 때는 반드시 최신 백업의 `sha256sum -c`와 `backup-drill` 성공을 확인한 뒤 오래된 `backup-*.edn`과 `.sha256` 쌍을 함께 정리한다. 예: 30일 보관 후 `find "$HOME/.local/state/quicksilver/backups" -type f -name 'backup-*' -mtime +30 -delete`(최신 성공본을 지우지 않도록 먼저 목록 확인).
+- `Persistent=true`는 호스트가 꺼져 있던 사이 놓친 타이머 실행을 다음 기동 때 보충한다. `Requires=quicksilver.service`가 실패하면 백업도 실패하므로 `systemctl --user status`와 `journalctl --user`에서 서버·백업 상태를 함께 확인한다.
+- `backup.env`의 원문 토큰은 서버 설정이나 Git에 복사하지 않는다. 토큰 교체 시 `tokens.edn`의 해당 엔트리를 바꾸고 서버를 재기동한 뒤 `backup.env`도 갱신한다.

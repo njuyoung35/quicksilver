@@ -4,6 +4,23 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-23
+
+### Added
+
+- `just token-new <id> <role>`가 `SecureRandom` 32바이트 URL-safe Base64(`qs_` 접두어) 원문과 `:token/sha256` 전용 엔트리를 생성합니다. 명령은 디스크에 파일을 쓰지 않고 해시 엔트리와 한 번만 표시되는 클라이언트 토큰을 구분해 출력합니다.
+- `just dev-auth-init`이 Git 비추적 `.local/auth/`(`700`)에 `dev-admin`·`dev-append`·`dev-read` 해시만 담은 `tokens.edn`(`600`)과 `QS_AUTH_TOKENS_FILE`·`QS_TOKEN` export가 있는 `dev.env`(`600`)를 생성합니다. 기존 파일은 `--force` 없이 거부합니다.
+- `SIGTERM` shutdown hook이 `ig/halt!`를 멱등하게 호출하고 `Quicksilver server stopped`를 기록합니다. 종료 시 HTTP 리스너를 먼저 닫고 Datalevin 스토어를 안전하게 닫으며, 동일 DB 즉시 재기동을 지원합니다.
+- [운영 런북](docs/operations.md#8-sigterm-안전-종료와-systemd-상주-서비스)에 `quicksilver.service`, 백업·드릴 주기 실행용 `quicksilver-backup.service`/`.timer`, 보관 주기 안내를 추가했습니다.
+
+### Changed
+
+- `.local/`을 Git에서 무시하고, `scripts/qs-server.sh`의 `exec` JVM 신호 전달과 `system`의 멱등 halt 경로를 보강했습니다. M3 마일스톤을 완료 처리했습니다.
+
+### Fixed
+
+- 이미 종료된 Integrant 시스템을 다시 정리할 때 Datalevin store를 중복 닫지 않도록 했습니다.
+
 ## [0.0.11] - 2026-12-23
 
 ### Added

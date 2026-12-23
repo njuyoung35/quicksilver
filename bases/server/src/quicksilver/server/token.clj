@@ -1,0 +1,154 @@
+(ns quicksilver.server.token
+  "Local token generation and development-authentication setup commands."
+  (:require [clojure.string :as str]
+            [quicksilver.server.auth :as auth])
+  (:import [java.nio.charset StandardCharsets]
+           [java.nio.file Files LinkOption Path Paths StandardOpenOption]
+           [java.nio.file.attribute FileAttribute PosixFilePermissions]))
+
+(def ^:private tokens-file-name "tokens.edn")
+(def ^:private dev-env-file-name "dev.env")
+(def ^:private dev-roles [["dev-admin" :admin]
+                          ["dev-append" :append]
+                          ["dev-read" :read]])
+
+(defn- usage-error [message]
+  (throw (ex-info message {:type ::usage-error})))
+
+(defn- print-usage [message]
+  (binding [*out* *err*]
+    (when message (println (str "Error: " message)))
+    (println "Usage: new <token-id> <read|append|admin>")
+    (println "       dev-init [--dir <path>] [--force]"))
+  2)
+
+(defn- print-edn [value]
+  (binding [*print-namespace-maps* false]
+    (pr-str value)))
+
+(defn- parse-role [value]
+  (let [role (keyword (str/lower-case (str/replace (str value) #"^:" "")))]
+    (if (contains? #{:read :append :admin} role)
+      role
+      (usage-error "Invalid role: expected read, append, or admin"))))
+
+(defn- new-command [args]
+  (when-not (= 2 (count args))
+    (usage-error "new requires <token-id> <role>"))
+  (let [[id role-text] args
+        generated (auth/make-hashed-token-entry id (parse-role role-text))]
+    (println "tokens.edn entry (store this hash, not the client token):")
+    (println (print-edn (:entry generated)))
+    (println)
+    (println "Client token (shown once; use QS_TOKEN or config.edn :token):")
+    (println (:token/secret generated))
+    0))
+
+(defn- parse-dev-init [args]
+  (loop [[arg & more] args, dir ".local/auth", force? false]
+    (cond
+      (nil? arg) {:dir dir :force? force?}
+      (= "--force" arg) (if force?
+                          (usage-error "--force specified more than once")
+                          (recur more dir true))
+      (= "--dir" arg) (if (or (nil? (first more)) (str/blank? (first more)))
+                        (usage-error "--dir requires a path")
+                        (recur (rest more) (first more) force?))
+      :else (usage-error (str "Unknown dev-init argument: " arg)))))
+
+(defn- absolute-path [value]
+  (Path/.toAbsolutePath (Path/.normalize (Paths/get (str value) (into-array String [])))))
+
+(defn- exists-no-follow? [^Path path]
+  (Files/exists path (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+
+(defn- regular-file? [^Path path]
+  (Files/isRegularFile path (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+
+(defn- ensure-directory! [^Path dir]
+  (when (Files/isSymbolicLink dir)
+    (throw (ex-info "Dev auth directory must not be a symbolic link" {})))
+  (if (Files/exists dir (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+    (when-not (Files/isDirectory dir (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+      (throw (ex-info "Dev auth path is not a directory" {})))
+    (Files/createDirectories dir (into-array FileAttribute
+                                             [(PosixFilePermissions/asFileAttribute
+                                               (PosixFilePermissions/fromString "rwx------"))])))
+  (Files/setPosixFilePermissions dir (PosixFilePermissions/fromString "rwx------")))
+
+(defn- check-targets! [^Path tokens ^Path env-file force?]
+  (doseq [path [tokens env-file]]
+    (when (and (exists-no-follow? path) (not (regular-file? path)))
+      (throw (ex-info (str "Dev auth target is not a regular file: " path) {})))
+    (when (and (exists-no-follow? path) (not force?))
+      (throw (ex-info (str "Dev auth file already exists: " path ". Use --force to overwrite.") {})))))
+
+(defn- write-private-file! [^Path path content]
+  (let [content-bytes (String/.getBytes content StandardCharsets/UTF_8)
+        mode (PosixFilePermissions/fromString "rw-------")]
+    (when-not (exists-no-follow? path)
+      (Files/createFile path (into-array FileAttribute
+                                         [(PosixFilePermissions/asFileAttribute mode)])))
+    (when-not (regular-file? path)
+      (throw (ex-info (str "Dev auth target is not a regular file: " path) {})))
+    (Files/setPosixFilePermissions path mode)
+    (Files/write path content-bytes
+                 (into-array StandardOpenOption [StandardOpenOption/WRITE
+                                                 StandardOpenOption/TRUNCATE_EXISTING]))
+    (Files/setPosixFilePermissions path mode)))
+
+(defn- dev-entries []
+  (let [generated (mapv (fn [[id role]]
+                          (assoc (auth/make-hashed-token-entry id role) :id id))
+                        dev-roles)]
+    {:entries (mapv :entry generated)
+     :admin-secret (get (first generated) :token/secret)}))
+
+(defn- dev-env-content [tokens-path admin-secret]
+  (str "# Local development credentials generated by `just dev-auth-init`.\n"
+       "# Do not commit; .local/auth is ignored by Git.\n"
+       "export QS_AUTH_TOKENS_FILE=" (pr-str (str tokens-path)) "\n"
+       "export QS_TOKEN=" (pr-str admin-secret) "\n"))
+
+(defn- dev-init-command [args]
+  (let [{:keys [dir force?]} (parse-dev-init args)
+        directory (absolute-path dir)
+        tokens (Path/.resolve directory tokens-file-name)
+        dev-env (Path/.resolve directory dev-env-file-name)]
+    (try
+      (ensure-directory! directory)
+      (check-targets! tokens dev-env force?)
+      (let [{:keys [entries admin-secret]} (dev-entries)]
+        (write-private-file! tokens (str (print-edn entries) "\n"))
+        (write-private-file! dev-env (dev-env-content tokens admin-secret))
+        (println (str "Created dev auth files in " directory))
+        (println (str "  " tokens " (mode 600)"))
+        (println (str "  " dev-env " (mode 600)"))
+        0)
+      (catch Exception exception
+        (binding [*out* *err*]
+          (println (str "Error: " (or (ex-message exception) "dev-init failed"))))
+        1))))
+
+(defn run
+  "Run token commands, returning 0 on success, 1 on setup failure, or 2 on usage errors."
+  ([args]
+   (try
+     (case (first args)
+       "new" (new-command (rest args))
+       "dev-init" (dev-init-command (rest args))
+       (print-usage nil))
+     (catch Exception exception
+       (if (or (= ::usage-error (:type (ex-data exception)))
+               (auth/auth-config-error? exception))
+         (print-usage (ex-message exception))
+         (do
+           (binding [*out* *err*]
+             (println (str "Error: " (or (ex-message exception) "Token operation failed"))))
+           1))))))
+
+(defn -main [& args]
+  (let [code (run args)]
+    (flush)
+    (binding [*out* *err*] (flush))
+    (System/exit code)))

@@ -1,7 +1,7 @@
 # ADR-0007 | 2026-12-22 | Opaque Bearer 다중 토큰과 3등급 권한 관문
 
 - **상태:** `Active`
-- **관련 TX:** [TX-018](../tx/2026-12.md), [TX-020](../tx/2026-12.md#tx-020)
+- **관련 TX:** [TX-018](../tx/2026-12.md), [TX-020](../tx/2026-12.md#tx-020), [TX-023](../tx/2026-12.md#tx-023)
 - **관련 결정:** [ADR-0001](ADR-0001-epistemology-and-mutability.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0006](ADR-0006-babashka-cli-client-layer.md)
 - **관련 계약:** [HTTP 인증 헤더 및 권한 등급](../contracts.md#43-인증-헤더-및-권한-등급), [운영 런북](../operations.md)
 
@@ -23,7 +23,7 @@ M3의 첫 단계는 `18081` HTTP 관문을 Tailscale HTTPS로 노출하는 것�
 
 `GET /sys/health`는 공개 관측 엔드포인트로 두고, `GET /sys/whoami`는 유효한 토큰의 신원(`:token/id`, `:token/role`)을 반환한다. `whoami`와 건강 상태 모두 `:auth/mode`를 노출하되 토큰 원문·해시는 절대 포함하지 않는다.
 
-JWT, 쿠키 세션, 자동 발급·회전 CLI는 이번 결정에 포함하지 않는다. 다중 기기 접속에 필요한 최소 검증만 지금 고정한다.
+JWT, 쿠키 세션, 자동 발급·회전 스케줄러는 이번 결정에 포함하지 않는다. `TX-023`의 `just token-new`는 서버에 넣을 `:token/sha256` 엔트리와 한 번만 표시되는 원문을 생성하는 수동 발급 보조 도구이며, 파일을 쓰지 않는다. 토큰 교체·폐기는 운영자가 `tokens.edn`을 갱신하고 서버를 재기동해 수행한다. 다중 기기 접속에 필요한 최소 검증만 지금 고정한다.
 
 ### 2. 설정은 파일 우선이며 잘못된 설정은 Fail-Closed로 기동을 멈춘다
 

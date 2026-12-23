@@ -22,7 +22,7 @@
 | 0. 기반 | `components/id` | JVM·JS에서 공유하는 외부 의존성 0의 순수 `.cljc` UUIDv7/v5 식별자. `log`와 `cli`가 공유한다. | M3 완료 (`TX-022`) |
 | 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
 | 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
-| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문을 포함하며 요청을 공개 브릭 API에 위임한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`) |
+| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문과 SHA-256 전용 토큰 엔트리 생성, `SIGTERM` 안전 종료를 포함하며 요청을 공개 브릭 API에 위임한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`), 상주 운영 완료 (`TX-023`) |
 | 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`) 및 구조 이관 (`TX-019`) 완료 |
 
 **활성 토폴로지**는 위 표의 `id`·`log`·`store` 컴포넌트와 `server`·`cli` 베이스다. **목표 토폴로지(M4–M5 및 선행 추출)**는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에만 정의한다. 예정 브릭은 위 표의 활성 배치나 핵심 계약에 포함하지 않는다.
@@ -32,6 +32,8 @@
 `projects/server`는 `components/id`, `components/log`, `components/store`, `bases/server`를 조립하는 프로덕션 배포 단위다. nREPL·`integrant.repl`·Portal·`test.check`·`matcher-combinators`는 이 프로젝트에 포함하지 않는다. 서버 측 개발 도구와 JVM 테스트는 `development` 프로젝트 문맥에서만 실행한다.
 
 개발 진입점은 `just dev`다. 앱 HTTP 관문은 기본 `18081`이며, 개발 전용 nREPL `8001`·헤드리스 Portal `8002`와 분리한다. 두 개발 포트는 SSH 터널 전용이고 Tailscale 등 외부 노출 경로에 포함하지 않는다.
+
+`bases/server`의 `quicksilver.server.token`은 `just token-new`·`just dev-auth-init`의 JVM 진입점이며, `auth`는 `SecureRandom` 기반 토큰과 SHA-256 해시 엔트리를 제공한다. `scripts/qs-server.sh`는 마지막 JVM 호출을 `exec`하고, `main`의 일회성 shutdown hook은 HTTP 리스너 → 핸들러 → Datalevin store 순으로 `ig/halt!`를 수행한다. [`docs/operations.md`](operations.md#8-sigterm-안전-종료와-systemd-상주-서비스)의 systemd 템플릿은 시크릿 파일 경로를 별도로 둔다.
 
 `bases/cli`는 `quicksilver.cli.spool`·`http`·`config`·`pipe`·`format`·`main` 소스와 테스트를 담고, `projects/cli`는 이 베이스와 `components/id`를 조립한다. `scripts/qs`와 `just qs`는 `projects/cli/bb.edn`을 사용하는 Babashka 진입점이며 외부 의존성은 추가하지 않는다(`:deps {}`). `development`는 Polylith 분석에 CLI 소스를 포함하지만 CLI 테스트는 JVM이 아닌 Babashka에서 실행한다. 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md), 토큰·권한 계약은 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)을 따른다.
 
@@ -84,6 +86,7 @@
 | M3 인증 (완료, `TX-018`) | Opaque Bearer 토큰, `java.security.MessageDigest`, `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`·`QS_TOKEN` | `bases/server`의 `public`/`authenticated`/`:read`/`:append`/`:admin` 권한 관문과 Fail-Closed 설정 로딩, `qs`의 토큰·`whoami`·마스킹·401/403 안내. |
 | M3 백업 (완료, `TX-021`) | Datalevin EDN 스냅샷, JVM/Babashka 내장 SHA-256, `just` | 서버의 관리자용 라이브 추출, CLI의 600 권한 백업 파일·사이드카, 빈 DB에만 복원하는 로컬 도구와 무손실 왕복 드릴. 절차는 [운영 런북](operations.md#6-라이브-백업과-복원)을 따른다. |
 | M3 오프라인 (완료, `TX-022`) | `components/id`, EDN Lines 스풀, `qs sync` | `log`·`cli`가 공유하는 UUIDv7/v5 바닥 브릭, `qs add`의 사전 ID·시각 발급과 600 권한 `spool.ednl`, 멱등 배치 동기화. |
+| M3 운영 (완료, `TX-023`) | `java.security.SecureRandom`, SHA-256, `systemd --user`, systemd timer | 파일을 쓰지 않는 `just token-new`, `:token/sha256` 전용 엔트리, `.local/auth` 개발 루틴, `SIGTERM` 안전 종료, 상주 서비스·백업 타이머 템플릿. 절차는 [운영 런북](operations.md#8-sigterm-안전-종료와-systemd-상주-서비스)을 따른다. |
 | M3 | `tailscale serve`, Tailscale ACL, Aero(선택) | Tailnet HTTPS 노출과 접근 제어, 설정 분기. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | 초경량 PWA 또는 안드로이드 HTTP 단축어, 과거 기록 이관 | 경량 모바일 캡처와 과거 기록의 멱등 배치 합류. |
 

@@ -69,7 +69,8 @@
   (store/open-conn db-path))
 
 (defmethod ig/halt-key! :qs.server/store [_ conn]
-  (store/close-conn conn))
+  (when (some? @conn)
+    (store/close-conn conn)))
 
 (defmethod ig/init-key :qs.server/handler [_ {:keys [conn auth]}]
   (routes/ring-handler conn (auth/resolve-runtime (env-map) auth)))
@@ -90,6 +91,14 @@
     (some-> (http/server-stop! server {:timeout 100}) deref))
   nil)
 
+(def ^:private stoppable-system-handle
+  "A system handle may be passed to stop! after a previous halt."
+  [:map
+   [:qs.server/store [:fn {:error/message "expected a Datalevin connection handle"}
+                      #(instance? clojure.lang.IDeref %)]]
+   [:qs.server/handler schema/ring-handler-fn]
+   [:qs.server/http schema/http-component]])
+
 (m/=> start! [:=> [:cat schema/server-config] schema/system-handle])
 (defn start!
   "Start the store, Ring handler, and HTTP server as one Integrant system."
@@ -99,9 +108,9 @@
     (invalid-config! "Invalid server config"
                      {:validation (schema/explain-server-config config)})))
 
-(m/=> stop! [:=> [:cat schema/system-handle] :nil])
+(m/=> stop! [:=> [:cat stoppable-system-handle] :nil])
 (defn stop!
-  "Stop the Integrant system gracefully."
+  "Stop the Integrant system gracefully. Repeating this call is safe."
   [system]
   (ig/halt! system)
   nil)

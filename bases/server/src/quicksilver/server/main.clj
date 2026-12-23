@@ -22,7 +22,9 @@
       (Runtime/.addShutdownHook (Runtime/getRuntime)
                                 (Thread. (fn []
                                            (when (compare-and-set! stopped false true)
-                                             (system/stop! started)))))
+                                             (system/stop! started)
+                                             (println "Quicksilver server stopped")
+                                             (flush)))))
       (println (str "Quicksilver server listening on http://"
                     (:host config) ":" (system/bound-port started)
                     " (db: " (:db-path config) ")"))

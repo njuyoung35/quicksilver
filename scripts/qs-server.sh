@@ -17,4 +17,5 @@ mkdir -p "$(dirname "$QS_DB_PATH")"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root/projects/server"
+# exec replaces this shell so SIGTERM is delivered directly to the JVM.
 exec clojure -M:server

@@ -13,6 +13,12 @@
                                          "clojure" "-M:dev" "-m" "quicksilver.server.backup"
                                          command args)]
                (when-not (zero? exit)
+                 (System/exit exit))))
+           (defn run-token! [command args]
+             (let [{:keys [exit]} (apply shell {:continue true}
+                                         "clojure" "-M:dev" "-m" "quicksilver.server.token"
+                                         command args)]
+               (when-not (zero? exit)
                  (System/exit exit)))))
   doctor {:doc "Check the toolchain and Polylith boundaries"
           :task (load-file "scripts/doctor.clj")}
@@ -41,6 +47,10 @@
         :task (run-gate! ["clojure" "-M:poly" "test" "project:development"])}
   test-cli {:doc "Run the Babashka CLI unit tests"
             :task (run-gate! ["bb" "--config" "projects/cli/bb.edn" "test"])}
+  token-new {:doc "Generate a hashed token entry and one-time client token"
+             :task (run-token! "new" *command-line-args*)}
+  dev-auth-init {:doc "Create ignored local dev tokens and dev.env"
+                 :task (run-token! "dev-init" *command-line-args*)}
   backup-drill {:doc "Restore a snapshot temporarily and verify round-trip equivalence"
                 :task (run-backup! "drill" *command-line-args*)}
   restore {:doc "Restore a snapshot into an empty or new Datalevin directory"
