@@ -252,6 +252,22 @@
   [data]
   (pr-str data))
 
+(defn format-snapshot
+  "Render the complete v1 snapshot as EDN with a terminating newline."
+  [data]
+  (when-not (and (map? data)
+                 (= 1 (:version data))
+                 (inst? (:exported-at data))
+                 (vector? (:logs data))
+                 (vector? (:days data)))
+    (throw (ex-info "Invalid /sys/export response: expected a v1 snapshot map" {})))
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-meta* false
+            *print-dup* false
+            *print-readably* true]
+    (str (format-edn data) "\n")))
+
 (defn- single-line [body]
   (str/replace (str body) #"\r\n|\r|\n|\t" " "))
 

@@ -82,6 +82,20 @@
   ([conn-or-db day out-path] (export/export-day->md! conn-or-db day out-path))
   ([conn-or-db day out-path options] (export/export-day->md! conn-or-db day out-path options)))
 
+(def snapshot-schema schema/log-dump)
+
+(m/=> export-snapshot [:=> [:cat schema/conn-or-db] schema/log-dump])
+(defn export-snapshot
+  "Return a bare v1 snapshot of the logs and days in one consistent read view."
+  [conn-or-db]
+  (export/export-snapshot conn-or-db))
+
+(m/=> export-snapshot-result [:=> [:cat schema/conn-or-db] schema/export-snapshot-result])
+(defn export-snapshot-result
+  "Return a v1 snapshot and its transaction ID from the same read view."
+  [conn-or-db]
+  (export/export-snapshot-result conn-or-db))
+
 (m/=> export-all->edn! [:=> [:cat schema/conn-or-db schema/path-like] schema/export-edn-result])
 (defn export-all->edn! [conn-or-db out-path]
   (export/export-all->edn! conn-or-db out-path))
@@ -89,3 +103,27 @@
 (m/=> import-edn! [:=> [:cat schema/conn schema/path-like] schema/import-edn-result])
 (defn import-edn! [conn in-path]
   (export/import-edn! conn in-path))
+
+(m/=> restore-edn-to-empty-dir!
+      [:function
+       [:=> [:cat schema/path-like schema/path-like] schema/backup-result]
+       [:=> [:cat schema/path-like schema/path-like schema/backup-options] schema/backup-result]])
+(defn restore-edn-to-empty-dir!
+  "Verify an EDN backup and atomically publish it to a new or empty DB directory."
+  ([in-path target-dir] (export/restore-edn-to-empty-dir! in-path target-dir {}))
+  ([in-path target-dir options] (export/restore-edn-to-empty-dir! in-path target-dir options)))
+
+(m/=> snapshots-equivalent? [:=> [:cat schema/log-dump schema/log-dump] :boolean])
+(defn snapshots-equivalent?
+  "Compare snapshots exactly, ignoring only their :exported-at timestamps."
+  [left right]
+  (export/snapshots-equivalent? left right))
+
+(m/=> drill-backup-edn!
+      [:function
+       [:=> [:cat schema/path-like] schema/backup-result]
+       [:=> [:cat schema/path-like schema/backup-options] schema/backup-result]])
+(defn drill-backup-edn!
+  "Restore a backup into a temporary DB and compare its re-export with the input."
+  ([in-path] (export/drill-backup-edn! in-path {}))
+  ([in-path options] (export/drill-backup-edn! in-path options)))

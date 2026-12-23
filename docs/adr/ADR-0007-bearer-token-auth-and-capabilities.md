@@ -19,7 +19,7 @@ M3의 첫 단계는 `18081` HTTP 관문을 Tailscale HTTPS로 노출하는 것�
 
 - `:read`: `/q/*` 조회와 `/sys/stats` 같은 읽기.
 - `:append`: `/cmd/log`·`/cmd/logs` 불변 로그 적재.
-- `:admin`: `:append`와 `:read`를 포함하고 `/cmd/day-focus` 같은 가변 실체 변경까지 수행.
+- `:admin`: `:append`와 `:read`를 포함한다. `/cmd/day-focus` 가변 실체 변경과 `/sys/export` 전체 정본 스냅샷 추출(`TX-021`)은 이 역할에만 허용한다.
 
 `GET /sys/health`는 공개 관측 엔드포인트로 두고, `GET /sys/whoami`는 유효한 토큰의 신원(`:token/id`, `:token/role`)을 반환한다. `whoami`와 건강 상태 모두 `:auth/mode`를 노출하되 토큰 원문·해시는 절대 포함하지 않는다.
 

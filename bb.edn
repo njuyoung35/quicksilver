@@ -1,12 +1,19 @@
 {:tasks
  {:requires ([clojure.string :as str])
-  :init (defn run-gate!
-          ([command] (run-gate! command (str/join " " command)))
-          ([command description]
-           (println (str "$ " description))
-           (flush)
-           (when-not (zero? (:exit (apply shell {:continue true} command)))
-             (System/exit 1))))
+  :init (do
+           (defn run-gate!
+             ([command] (run-gate! command (str/join " " command)))
+             ([command description]
+              (println (str "$ " description))
+              (flush)
+              (when-not (zero? (:exit (apply shell {:continue true} command)))
+                (System/exit 1))))
+           (defn run-backup! [command args]
+             (let [{:keys [exit]} (apply shell {:continue true}
+                                         "clojure" "-M:dev" "-m" "quicksilver.server.backup"
+                                         command args)]
+               (when-not (zero? exit)
+                 (System/exit exit)))))
   doctor {:doc "Check the toolchain and Polylith boundaries"
           :task (load-file "scripts/doctor.clj")}
   kondo-sync {:doc "Import clj-kondo configs from the development/test classpath"
@@ -34,6 +41,10 @@
         :task (run-gate! ["clojure" "-M:poly" "test" "project:development"])}
   test-cli {:doc "Run the Babashka CLI unit tests"
             :task (run-gate! ["bb" "--config" "projects/cli/bb.edn" "test"])}
+  backup-drill {:doc "Restore a snapshot temporarily and verify round-trip equivalence"
+                :task (run-backup! "drill" *command-line-args*)}
+  restore {:doc "Restore a snapshot into an empty or new Datalevin directory"
+           :task (run-backup! "restore" *command-line-args*)}
   check {:doc "Run quality gates and tests in fail-fast order"
          :task (doseq [task '[kondo actionlint fmt-check splint poly-check depend test-cli test]]
                  (run task))}}}

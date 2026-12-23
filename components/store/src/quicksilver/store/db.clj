@@ -1,9 +1,14 @@
 (ns quicksilver.store.db
   (:require [clojure.string :as str]
             [datalevin.core :as d]
+            [datalevin.interface :as di]
+            [datalevin.lmdb :as lmdb]
+            [datalevin.query.snapshot :as snapshot]
+            [datalevin.storage :as storage]
             [quicksilver.log.api :as log]
             [quicksilver.store.schema :as schema])
-  (:import [java.time Instant]
+  (:import [datalevin.storage Store]
+           [java.time Instant]
            [java.util Date]))
 
 (def default-zone-id "Asia/Seoul")
@@ -47,6 +52,28 @@
        (map (comp pull->day first))
        (sort-by :day/key)
        vec))
+
+(defn- snapshot-data [view read-tx-id]
+  {:logs (all-logs view)
+   :days (all-days view)
+   :tx-id (read-tx-id)})
+
+(defn read-snapshot [conn-or-db]
+  (let [view (as-db conn-or-db)]
+    (if (instance? Store (:store view))
+      ;; In Datalevin 1.2, a DB value holds a live Store and a cached :max-tx.
+      ;; Pin the native reader used by both queries and read the durable counter
+      ;; through that same reader. Reuse the writer if already in a transaction.
+      (let [kv (d/datalog-kv view)
+            read-data #(snapshot-data view (fn [] (storage/transaction-max-tx kv)))]
+        (if (lmdb/writing? kv)
+          (read-data)
+          (snapshot/with-reader kv nil read-data)))
+      ;; Remote stores pin their view by using a server-side transaction.
+      ;; An atom around a DB borrows it without taking ownership of the store.
+      (d/with-transaction [tx (if (d/conn? conn-or-db) conn-or-db (atom view))]
+        (let [tx-view (d/db tx)]
+          (snapshot-data tx-view #(:max-tx (di/db-info (:store tx-view)))))))))
 
 (defn- count-logs [db]
   (long (or (pull db '[:find (count ?e) . :where [?e :log/id]]) 0)))

@@ -60,7 +60,7 @@
 | `:media-type` | 코어 제외, 관문 위임 | 도메인 코어와 DB는 EDN 값을 다룬다. 콘텐츠 협상은 Reitit·Muuntaja에 위임한다. 활성 포맷은 [HTTP 계약](contracts.md#41-콘텐츠-협상)을 따르며 `text/plain`은 현재 계약이 아니다. `:blob/media-type`은 바이너리(`:blob`) 저장을 도입할 때만 추가한다. |
 
 1. **하이브리드 속성 승격:** 처음에는 모든 확장 필드를 `:log/props`에 둔다. `inspect-props`로 실제 데이터의 키 빈도와 타입 분포를 확인해 반복 조회가 입증된 상위 키만 Datalevin 1급 속성 및 Malli 스키마로 승격하고 한 번 백필한다.
-2. **단일 EDN 계약 레지스트리:** 연산이 10개를 초과하거나 M5에서 MCP 서버를 연결할 때, 한 정의에서 CLI·REST·MCP로 자동 투영하는 중앙 레지스트리를 도입한다. 그 전까지는 [핵심 계약](contracts.md)과 [`components/log` Malli 스키마](../components/log/src/quicksilver/log/schema.cljc)를 정본으로 유지한다.
+2. **단일 EDN 계약 레지스트리:** 연산이 10개를 초과하거나 M5에서 MCP 서버를 연결할 때, 한 정의에서 CLI·REST·MCP로 자동 투영하는 중앙 레지스트리 도입을 별도 TX에서 다룬다. 그 전까지는 [핵심 계약](contracts.md)과 [`components/log` Malli 스키마](../components/log/src/quicksilver/log/schema.cljc)를 정본으로 유지한다.
 3. **인프라 보류:** NixOS 선언적 배포 모듈과 `sops-nix`는 M1–M3 안정화까지 보류한다. 영구 배포·시크릿 자동화가 실제로 필요해지면 별도 TX에서 검토한다.
 
 ## 도구 채택 매트릭스
@@ -81,6 +81,7 @@
 | M2 (완료, `TX-016`) | Babashka, `babashka.cli`, `babashka.http-client` | 무의존 `qs` CLI. HTTP/EDN 계약만 사용하며 `pretty`/`edn`/`tsv` 출력과 종료 코드 0/1/2를 제공한다. |
 | M2 (완료, `TX-017`) | `rg`, `fzf`, `babashka.process`, `babashka.fs`, XDG 사용자 설정, 심볼릭 링크 | `qs grep`·`qs browse`가 TSV 스트림과 ID 재복원으로 동작하고, `config.edn` 우선순위·`config init` 600 권한, `just install-cli`를 제공한다. |
 | M3 인증 (완료, `TX-018`) | Opaque Bearer 토큰, `java.security.MessageDigest`, `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`·`QS_TOKEN` | `bases/server`의 `public`/`authenticated`/`:read`/`:append`/`:admin` 권한 관문과 Fail-Closed 설정 로딩, `qs`의 토큰·`whoami`·마스킹·401/403 안내. |
+| M3 백업 (완료, `TX-021`) | Datalevin EDN 스냅샷, JVM/Babashka 내장 SHA-256, `just` | 서버의 관리자용 라이브 추출, CLI의 600 권한 백업 파일·사이드카, 빈 DB에만 복원하는 로컬 도구와 무손실 왕복 드릴. 절차는 [운영 런북](operations.md#6-라이브-백업과-복원)을 따른다. |
 | M3 | `tailscale serve`, Tailscale ACL, Aero(선택) | Tailnet HTTPS 노출과 접근 제어, 설정 분기. Aero는 설정 분기가 필요할 때만 도입한다. |
 | M3 | Babashka 이관 스크립트, 초경량 PWA 또는 안드로이드 HTTP 단축어 | 오프라인 스풀과 과거 기록의 멱등 배치 합류 및 경량 모바일 캡처. |
 

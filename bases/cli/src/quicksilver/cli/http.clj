@@ -78,6 +78,8 @@
 (defn request
   "Perform an EDN HTTP request and return a normalized result map.
 
+  Accept remains application/edn regardless of the CLI's output format.
+
   Options: :method (:get/:post), :url base URL, :path, :query map, :body EDN
   value, :token for Authorization: Bearer, :timeout milliseconds, and :client
   to override the transport."

@@ -7,7 +7,10 @@
             [quicksilver.cli.http :as http]
             [quicksilver.cli.main :as main])
   (:import [java.io StringReader StringWriter]
-           [java.time Instant]))
+           [java.nio.file Files]
+           [java.security MessageDigest]
+           [java.time Instant]
+           [java.util HexFormat]))
 
 (def ^:private sample-id
   #uuid "019b9d3f-5b4c-7c43-9a29-3c5a1e0e2f11")
@@ -57,6 +60,27 @@
           :skipped 0
           :entries [sample-entry]}
    :meta {:tx-id 1}})
+
+(def ^:private sample-snapshot
+  {:version 1
+   :exported-at #inst "2026-12-23T01:00:00Z"
+   :logs [(assoc sample-retro
+                 :log/body "이전 기록\nsecond line"
+                 :log/tags #{:qs :backup}
+                 :log/props {:source :cli})
+          sample-entry]
+   :days [{:day/key "2026-12-21"
+           :day/focus "복원 확인"
+           :day/updated-at #inst "2026-12-21T00:00:00Z"
+           :day/tz "Asia/Seoul"}]
+   :future/extra {:keys #{:some/namespaced-key} :ids [sample-id]}})
+
+(def ^:private snapshot-response
+  {:status 200
+   :body (pr-str {:ok true :data sample-snapshot :meta {:tx-id 7}})})
+
+(def ^:private snapshot-result
+  (http/normalize-response snapshot-response))
 
 (defn- isolated-env [env]
   (let [env (or env {})]
@@ -359,6 +383,150 @@
                                                  :entries []}})})]
       (is (zero? code))
       (is (str/includes? out "skipped 1")))))
+
+(deftest export-stdout-test
+  (testing "the authenticated request and full EDN snapshot ignore valid display formatting"
+    (let [seen (atom nil)
+          token "admin-cli-token-0123456789"
+          {:keys [code out err]}
+          (binding [*print-length* 1 *print-level* 1]
+            (run-cli ["export" "--format" "tsv"]
+                     {:env {"QS_TOKEN" token}
+                      :request #(http/request
+                                 (assoc % :client (fn [request-opts]
+                                                    (reset! seen request-opts)
+                                                    snapshot-response)))}))]
+      (is (zero? code))
+      (is (= "" err))
+      (is (= :get (:method @seen)))
+      (is (= "http://127.0.0.1:18081/sys/export" (:uri @seen)))
+      (is (= "application/edn" (get-in @seen [:headers "Accept"])))
+      (is (= (str "Bearer " token) (get-in @seen [:headers "Authorization"])))
+      (is (= (str (pr-str sample-snapshot) "\n") out))
+      (is (= sample-snapshot (edn/read-string out)))))
+  (testing "unsupported formats still follow the existing CLI option rules"
+    (let [{:keys [code out requests]} (run-cli ["export" "--format" "json"])]
+      (is (= 2 code))
+      (is (= "" out))
+      (is (empty? requests)))))
+
+(defn- assert-snapshot-files [dir basename]
+  (let [snapshot (fs/path dir basename)
+        checksum (str snapshot ".sha256")
+        file-bytes (Files/readAllBytes snapshot)
+        digest (HexFormat/.formatHex (HexFormat/of)
+                                     (MessageDigest/.digest (MessageDigest/getInstance "SHA-256") file-bytes))]
+    (is (= (str (pr-str sample-snapshot) "\n") (slurp (str snapshot) :encoding "UTF-8")))
+    (is (= (str digest "  " basename "\n") (slurp checksum :encoding "UTF-8")))
+    (doseq [path [snapshot checksum]]
+      (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions path)))))
+    (is (= #{basename (str basename ".sha256")} (set (map fs/file-name (fs/list-dir dir)))))))
+
+(deftest export-file-test
+  (fs/with-temp-dir [dir {}]
+    (let [basename "기록 copy.edn"
+          path (str (fs/path dir basename))
+          opts {:env {"QS_FORMAT" "tsv"} :request (constantly snapshot-result)}]
+      (testing "-o writes both mode-600 files and keeps stdout empty"
+        (let [{:keys [code out err]} (run-cli ["export" "-o" path] opts)]
+          (is (zero? code))
+          (is (= "" out))
+          (is (str/includes? err (str basename ".sha256")))
+          (assert-snapshot-files dir basename)))
+      (testing "--out --force replaces both regular files with fresh private files"
+        (doseq [destination [path (str path ".sha256")]]
+          (spit destination "old contents")
+          (fs/set-posix-file-permissions destination "rw-r--r--"))
+        (let [{:keys [code out]} (run-cli ["export" "--out" path "--force"] opts)]
+          (is (zero? code))
+          (is (= "" out))
+          (assert-snapshot-files dir basename))))))
+
+(deftest export-protects-existing-files-test
+  (testing "either existing destination refuses the request without --force"
+    (doseq [basename ["backup.edn" "backup.edn.sha256"]]
+      (fs/with-temp-dir [dir {}]
+        (let [existing (str (fs/path dir basename))
+              path (str (fs/path dir "backup.edn"))]
+          (spit existing "keep me")
+          (let [{:keys [code out err requests]} (run-cli ["export" "--out" path])]
+            (is (= 2 code))
+            (is (= "" out))
+            (is (str/includes? err (str "already exists: " existing)))
+            (is (empty? requests))
+            (is (= "keep me" (slurp existing)))
+            (is (= [basename] (mapv fs/file-name (fs/list-dir dir)))))))))
+  (testing "a sidecar created after preflight cannot be replaced; both temps are removed"
+    (fs/with-temp-dir [dir {}]
+      (let [path (str (fs/path dir "backup.edn"))
+            checksum (str path ".sha256")
+            {:keys [code out err]}
+            (run-cli ["export" "--out" path]
+                     {:request (fn [_]
+                                 (spit checksum "concurrent file")
+                                 snapshot-result)})]
+        (is (= 2 code))
+        (is (= "" out))
+        (is (str/includes? err "already exists"))
+        (is (= "concurrent file" (slurp checksum)))
+        (is (= ["backup.edn.sha256"] (mapv fs/file-name (fs/list-dir dir)))))))
+  (testing "--force refuses directories and symlinks, including dangling links, at either destination"
+    (doseq [basename ["backup.edn" "backup.edn.sha256"]
+            kind [:directory :symlink :dangling-symlink]]
+      (fs/with-temp-dir [dir {}]
+        (let [existing (fs/path dir basename)
+              path (str (fs/path dir "backup.edn"))
+              referent (fs/path dir "referent")]
+          (if (= :directory kind)
+            (fs/create-dir existing)
+            (do
+              (when (= :symlink kind)
+                (spit (str referent) "keep me"))
+              (fs/create-sym-link existing referent)))
+          (let [{:keys [code out err requests]} (run-cli ["export" "--out" path "--force"])]
+            (is (= 2 code))
+            (is (= "" out))
+            (is (str/includes? err "not a regular file"))
+            (is (empty? requests))
+            (is (if (= :directory kind) (fs/directory? existing) (fs/sym-link? existing)))
+            (when (= :symlink kind)
+              (is (= "keep me" (slurp (str referent)))))))))))
+
+(deftest export-invalid-arguments-test
+  (doseq [args [["export" "--force"]
+                ["export" "-o"]
+                ["export" "-o" ""]
+                ["export" "-o" "-"]
+                ["export" "-o" "file.edn/"]
+                ["export" "-o" "line\nbreak.edn"]
+                ["export" "-o" "back\\slash.edn"]]]
+    (let [{:keys [code out requests]} (run-cli args)]
+      (is (= 2 code))
+      (is (= "" out))
+      (is (empty? requests)))))
+
+(deftest export-response-errors-test
+  (fs/with-temp-dir [dir {}]
+    (let [args ["export" "-o" (str (fs/path dir "backup.edn"))]]
+      (doseq [[status details message]
+              [[401 {:reason :missing-token} "missing bearer token"]
+               [403 {:required-role :admin :current-role :read} "current role read lacks required role admin"]]]
+        (let [{:keys [code out err]}
+              (run-cli args {:request (constantly {:ok false :status status
+                                                   :error {:details details}})})]
+          (is (= 1 code))
+          (is (= "" out))
+          (is (str/includes? err (str "HTTP " status)))
+          (is (str/includes? err message))
+          (is (str/includes? err "QS_TOKEN"))
+          (is (empty? (fs/list-dir dir)))))
+      (testing "a success envelope without a complete v1 snapshot creates no files"
+        (let [{:keys [code out err]}
+              (run-cli args {:request (constantly (update snapshot-result :data dissoc :days))})]
+          (is (= 1 code))
+          (is (= "" out))
+          (is (str/includes? err "expected a v1 snapshot"))
+          (is (empty? (fs/list-dir dir))))))))
 
 (deftest exit-code-test
   (testing "success is 0"

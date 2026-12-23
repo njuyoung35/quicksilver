@@ -103,6 +103,32 @@
                         :content-type "application/json"
                         :body (json-body data)}))
 
+(deftest live-export-edn-test
+  (let [log-response (post-edn "/cmd/log" {:log/body "백업할 기록"
+                                           :log/at #inst "2024-06-03T06:00:00Z"
+                                           :log/tz "Asia/Seoul"
+                                           :log/tags #{:backup :retroactive}
+                                           :log/props {:import/key "original-1"}})
+        day-response (post-edn "/cmd/day-focus" {:day/key "2024-06-03"
+                                                 :day/focus "백업 드릴"
+                                                 :day/tz "Asia/Seoul"})
+        ;; The fixture runs without credentials in the disabled development mode.
+        export-response (get-edn "/sys/export")
+        snapshot (parse-edn export-response)
+        original-log (-> log-response parse-edn :data :entries first)
+        original-day (:data (parse-edn day-response))]
+    (is (= 201 (:status log-response)))
+    (is (= 200 (:status day-response)))
+    (is (= 200 (:status export-response)))
+    (is (str/starts-with? (:content-type export-response) "application/edn"))
+    (is (= #{:ok :data :meta} (set (keys snapshot))))
+    (is (true? (:ok snapshot)))
+    (is (= (:meta (parse-edn day-response)) (:meta snapshot)))
+    (is (= 1 (get-in snapshot [:data :version])))
+    (is (inst? (get-in snapshot [:data :exported-at])))
+    (is (= [original-log] (get-in snapshot [:data :logs])))
+    (is (= [original-day] (get-in snapshot [:data :days])))))
+
 (deftest build-config-honors-overrides
   (is (match? {:db-path "/tmp/qs-config-test"
                :host "127.0.0.1"

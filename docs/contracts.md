@@ -8,11 +8,11 @@
 |---|---|---|---|
 | `/q/*` | `:query` | `GET` | 부수효과 없는 조회 |
 | `/cmd/*` | `:command` | `POST` | 상태 전이. 로그 재전송은 ID 기준 멱등 |
-| `/sys/*` | 관측·진단 | `GET` | 상태·신원·통계 |
+| `/sys/*` | 관측·진단·백업 | `GET` | 상태·신원·통계·관리자용 스냅샷 |
 | `/home/user/*` | 사용자 공간 | — | 예약 경로만 고정. `DEFAULT_USER = "user"`; 미등록 |
 | `/cal/*`, `/mcp` | 예약 어댑터 | — | 이름만 예약. 제공하는 HTTP 연산 없음 |
 
-실제 등록 경로와 메서드는 [4.4 엔드포인트 일람](#44-엔드포인트-일람)을 따른다. EDN 백업과 복원은 저장소 경계에만 있다.
+실제 등록 경로와 메서드는 [4.4 엔드포인트 일람](#44-엔드포인트-일람)을 따른다. 스냅샷 추출은 HTTP로도 제공하지만 복원은 로컬 저장소 도구에서만 수행한다.
 
 <a name="2-이중-시간축-bitemporal-및-log-계약"></a>
 
@@ -86,7 +86,7 @@
 ;; get-day-view
 {:day "YYYY-MM-DD" :zone-id tz :focus str-or-nil :day-entity map-or-nil
  :entries [...] :checkpoints [...] :retroactive-recorded [...]}
-;; export-all->edn! 파일 — 열린 최상위 맵
+;; export-snapshot / export-all->edn! 파일 — 열린 최상위 맵
 {:version 1 :exported-at inst :logs [...] :days [...]}
 ;; import-edn!
 {:ok true :data {:logs {:inserted N :skipped M} :days {:restored K}} :meta {:tx-id tx}}
@@ -95,7 +95,8 @@
 - 적재는 기존 ID와 같은 배치의 중복 ID를 덮어쓰지 않고 `:skipped`로 센다. `:entries`는 이번에 새로 적재한 정규화 로그만 담는다. 배치 검증 실패의 `:details`에는 첫 실패의 `:index`와 `:entry-error`가 들어간다.
 - `set-day-focus!`는 `:day/key` 기준으로 제자리 갱신한다. 철회는 `:day/focus`만 제거하며 갱신을 `:log/*`에 기록하지 않는다.
 - `get-day-view`는 해당 `:log/day`의 로그를 타임라인 순서로 나눈다. `:day-entity`는 해당 일자 실체 또는 `nil`이다. `:include-retroactive?`가 참이면 뷰 시간대 기준 적재일은 조회일과 같지만 `:log/day`는 다른 로그를 `:retroactive-recorded`에 담는다(기본 `[]`).
-- 백업은 정규화된 로그와 일일 실체 전체를 저장한다. 복원은 `:log/sys-at`을 보존하고 이미 존재하는 `:log/id`를 덮어쓰지 않는다.
+- 버전 `1` 스냅샷은 열린 최상위 EDN 맵이다. 현재 내보내는 정본은 정규화 로그와 일일 실체 전체이며, 기계 원장·신호·벡터 캐시는 포함하지 않는다. `:logs`는 §2.1 타임라인 순서, `:days`는 `:day/key` 오름차순이다.
+- `import-edn!`은 `:log/sys-at`을 보존하고 이미 존재하는 `:log/id`를 덮어쓰지 않는다. 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`만 제외하고 원본과 재추출 맵을 비교한다.
 
 <a name="7-http-관문-계약-basesserver"></a>
 
@@ -141,6 +142,7 @@
 | `GET` | `/sys/health` | `public` | — | `200` | `:status :ok`, `:auth/mode`. `:meta :tx-id`는 저장소 최신 트랜잭션 ID |
 | `GET` | `/sys/whoami` | `authenticated` | — | `200` | `:auth/mode`, `:token/id`, `:token/role`. 활성 모드에서는 유효 토큰의 ID·역할 |
 | `GET` | `/sys/stats` | `:read` | — | `200` | `{:logs N :days N}` |
+| `GET` | `/sys/export` | `:admin` | — | `200` | §3의 버전 `1` 스냅샷을 표준 봉투의 `:data`로 반환. `:meta :tx-id`는 스냅샷과 같은 읽기 시점 |
 | `GET` | `/q/today` | `:read` | `tz`, `include-retroactive` | `200` | 지정 시간대 기준 오늘의 `get-day-view` |
 | `GET` | `/q/day/:day` | `:read` | 경로 `YYYY-MM-DD`; `tz`, `include-retroactive` | `200` | 지정 일자의 `get-day-view` |
 | `GET` | `/q/logs` | `:read` | `axis`, `from`, `to`, `tags`, `text`, `limit` | `200` | `query-logs` 결과 벡터 |
@@ -160,4 +162,8 @@
 | `qs config` / `qs config show` | 원문 비노출. 길이 12 이상은 앞 4자 + `...` + 뒤 4자, 12 미만은 `***`, 미설정은 `nil`. 값과 출처(`env`/`file`/`default`) 표시 |
 | 인증 헤더·`qs whoami` | 토큰이 있으면 모든 HTTP 요청에 Bearer 헤더 부착. `GET /sys/whoami`의 신원을 `pretty`/`edn`으로 출력 |
 | 인증 오류 안내 | `401`은 누락·불일치, `403`은 요구 역할·현재 역할을 안내한다. `QS_TOKEN`·`config.edn` 확인 메시지를 `stderr`에 출력 |
-| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`) 또는 연결 실패 · `2` 요청 전 인자·설정 오류 |
+| `qs export` | `GET /sys/export`에 `Accept: application/edn`을 강제한다. 출력 포맷 설정과 관계없이 `:data`만 UTF-8 EDN으로 stdout에 출력한다. |
+| `qs export -o` / `--out` | 출력과 `<파일>.sha256`을 각각 같은 디렉터리에서 원자적으로 게시한다(둘 다 권한 `600`). 기존 파일/사이드카는 `--force` 없이는 덮어쓰지 않으며, 지정해도 일반 파일만 교체한다. 파일 모드 성공 요약은 stderr에만 출력한다. |
+| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) |
+
+- 체크섬 사이드카의 한 줄은 `<소문자 64자리 SHA-256>  <파일 basename>\n`이다(공백 두 개, UTF-8, `sha256sum -c` 호환). 해시는 파일에 쓰인 정확한 바이트를 대상으로 한다. 복원은 사이드카가 있으면 항상 검증하며, `--require-checksum`으로 존재까지 요구할 수 있다. [백업·복원 절차](operations.md#6-라이브-백업과-복원)를 참고한다.

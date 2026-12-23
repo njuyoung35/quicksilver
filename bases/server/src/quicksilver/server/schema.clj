@@ -3,7 +3,8 @@
             [integrant.core :as ig]
             [malli.core :as m]
             [malli.error :as me]
-            [quicksilver.log.api :as log])
+            [quicksilver.log.api :as log]
+            [quicksilver.store.api :as store])
   (:import [java.time LocalDate]
            [java.time.format DateTimeParseException]
            [org.httpkit.server HttpServer]))
@@ -213,6 +214,7 @@
    (success-envelope health-data)
    (success-envelope whoami-data)
    (success-envelope stats-data)
+   (success-envelope store/snapshot-schema)
    (success-envelope day-view)
    (success-envelope [:vector stored-log-entry])
    (success-envelope prop-summary)

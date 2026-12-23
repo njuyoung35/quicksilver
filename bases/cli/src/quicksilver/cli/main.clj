@@ -3,6 +3,7 @@
   (:require [babashka.cli :as cli]
             [clojure.edn :as edn]
             [clojure.string :as str]
+            [quicksilver.cli.backup :as backup]
             [quicksilver.cli.config :as config]
             [quicksilver.cli.format :as fmt]
             [quicksilver.cli.http :as http]
@@ -389,6 +390,33 @@
         result (request! settings :get "/sys/stats" nil nil)]
     (handle-result args settings result)))
 
+(defn- export-command [args]
+  (let [settings (resolve-settings args)
+        opts (:opts args)
+        out (:out opts)
+        force? (:force opts)
+        dispatch (:dispatch args)]
+    (when (and force? (nil? out))
+      (usage-error "--force requires --out" dispatch))
+    (try
+      (let [paths (when out (backup/output-paths out force?))
+            result (request! settings :get "/sys/export" nil nil)]
+        (if (:ok result)
+          (let [text (fmt/format-snapshot (:data result))]
+            (if paths
+              (do
+                (backup/write-snapshot! paths text force?)
+                (binding [*out* *err*]
+                  (println (str "Saved snapshot to " (:snapshot paths)
+                                " (checksum: " (:checksum paths) ")"))))
+              (print text))
+            0)
+          (print-server-error settings result)))
+      (catch clojure.lang.ExceptionInfo exception
+        (if (backup/invalid-output? exception)
+          (usage-error (ex-message exception) dispatch)
+          (throw exception))))))
+
 (defn- props-command [args]
   (let [settings (resolve-settings args)
         result (request! settings :get "/q/props" nil nil)]
@@ -641,6 +669,7 @@
     :epilog ["Examples:"
              "  qs health"
              "  qs whoami"
+             "  qs export -o backup.edn"
              "  qs add \"first log\" -t qs,m2"
              "  qs config init"
              "  qs grep \"부분일치\""
@@ -660,6 +689,17 @@
     :fn stats-command
     :restrict true
     :restrict-args true}
+   {:cmds ["export"]
+    :doc "Export a lossless EDN snapshot (requires admin access)"
+    :fn export-command
+    :restrict true
+    :restrict-args true
+    :spec {:out {:alias :o
+                 :coerce :string
+                 :desc "Write the snapshot and .sha256 sidecar instead of printing EDN"
+                 :ref "<path>"}
+           :force {:coerce :boolean
+                   :desc "Overwrite existing regular files when using --out"}}}
    {:cmds ["add"]
     :doc "Append a log entry"
     :fn add-command

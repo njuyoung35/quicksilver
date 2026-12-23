@@ -292,6 +292,7 @@
 (defn- protected-endpoints []
   [["GET" "/sys/whoami" nil]
    ["GET" "/sys/stats" nil]
+   ["GET" "/sys/export" nil]
    ["GET" "/q/today" nil]
    ["GET" "/q/day/2026-12-21" nil]
    ["GET" "/q/logs" nil]
@@ -418,6 +419,18 @@
                                       {:day/key "2026-12-21"
                                        :day/focus "admin 확인"}
                                       (bearer admin-token)))))))))
+
+(deftest export-is-admin-only-test
+  (with-server (token-config)
+    (fn []
+      (assert-forbidden (get-edn "/sys/export" (bearer read-token)) :admin :read)
+      (assert-forbidden (get-edn "/sys/export" (bearer append-token)) :admin :append)
+      (let [response (get-edn "/sys/export" (bearer admin-token))]
+        (is (= 200 (:status response)))
+        (is (match? {:ok true
+                     :data {:version 1 :exported-at inst? :logs [] :days []}
+                     :meta {:tx-id int?}}
+                    (parse-edn response)))))))
 
 (deftest error-format-test
   (with-server (token-config)

@@ -18,7 +18,7 @@ TX-016의 런타임 분리 결정은 유지하고, TX-019에서 물리적 배치
 
 ### 2. HTTP/EDN 계약과 정규화 결과 맵을 고정한다
 
-유효 URL은 설정 우선순위(섹션 4)에 따라 결정되며(내장 기본값 `http://127.0.0.1:18081`), 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. `bases/server/src/quicksilver/server/routes.clj`의 10개 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/whoami`, `/sys/stats`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다.
+유효 URL은 설정 우선순위(섹션 4)에 따라 결정되며(내장 기본값 `http://127.0.0.1:18081`), 모든 요청은 `Accept: application/edn`과 `Content-Type: application/edn`을 사용한다. [`routes.clj`](../../bases/server/src/quicksilver/server/routes.clj)의 엔드포인트 중 CLI가 소비하는 `/sys/health`, `/sys/whoami`, `/sys/stats`, `/sys/export`, `/q/today`, `/q/day/:day`, `/q/logs`, `/q/props`, `/cmd/log`, `/cmd/day-focus` 계약을 그대로 따른다. `qs export`는 출력 포맷 설정과 무관하게 EDN을 요청하고 봉투의 `:data`만 백업한다([CLI 경계 계약](../contracts.md#5-cli-경계-계약-basescli)).
 
 `quicksilver.cli.http/request`는 `babashka.http-client` 호출 결과를 다음으로 정규화한다.
 

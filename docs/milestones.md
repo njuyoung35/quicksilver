@@ -46,7 +46,7 @@
 - [x] **`TX-018`**: `bases/server` 3등급 Bearer 토큰(`:read`/`:append`/`:admin`) 인증 관문·Fail-Closed 설정·`whoami`/`:auth/mode`, CLI `QS_TOKEN`·마스킹·`whoami`·401/403 안내, 계약·운영 런북·Tailscale HTTPS 절차
 - [x] **`TX-019`**: CLI 소스·테스트를 `bases/cli`로, 무의존 Babashka 구성을 `projects/cli`로 이관. `qs` 동작·계약과 서버 경계 유지
 - [x] **`TX-020`**: [현행 계약](contracts.md)을 5장 경계 기판으로 재편하고, 설계·운영 세칙을 이관. [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md) 고정(코드 무변경).
-- [ ] **`TX-021`**: 무손실 EDN 백업·복원 드릴. 빈 Datalevin DB에 복원해 불변 로그·가변 `day`, ID·시간축·타임존 보존과 재실행 멱등성을 확인.
+- [x] **`TX-021`**: 관리자용 `GET /sys/export`·`qs export`·SHA-256 사이드카와 빈 DB 복원·재추출 동치 드릴. 변조·비빈 DB 거부와 실제 재기동 후 로그·일일 실체 보존 검증.
 - [ ] **`TX-022`**: 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`)과 `qs sync`. 기존 배치 적재의 멱등성을 이용해 최초 UUIDv7을 재사용하고, 이 시점에 외부 의존성 0 순수 `.cljc` `components/id`(UUIDv7/v5)를 추출한다. Babashka `:deps {}` 유지.
 - [ ] **`TX-023`**: 상주 운영·토큰 위생. 루프백과 Tailscale HTTPS, 파일 권한·교체·회수, Fail-Closed 및 운영 장애 대응을 검증.
 

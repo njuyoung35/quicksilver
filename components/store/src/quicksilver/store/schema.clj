@@ -170,6 +170,27 @@
    [:logs [:vector stored-log-entry]]
    [:days [:vector day-entity]]])
 
+(def export-snapshot-result
+  [:map
+   [:ok [:= true]]
+   [:data log-dump]
+   [:meta [:map [:tx-id :int]]]])
+
+(def backup-options
+  [:map
+   [:require-checksum? {:optional true} :boolean]])
+
+(def backup-result
+  [:or
+   [:map
+    [:ok [:= true]]
+    [:data [:map
+            [:logs nat-int?]
+            [:days nat-int?]
+            [:sha256 [:re #"^[0-9a-f]{64}$"]]]]
+    [:meta [:map [:tx-id :int]]]]
+   error-envelope])
+
 (def ^:private day-input-validator (m/validator day-input))
 (def ^:private day-input-explainer (m/explainer day-input))
 (def ^:private query-options-validator (m/validator query-logs-options))

@@ -4,6 +4,13 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-23
+
+### Added
+
+- `:admin` 전용 `GET /sys/export`와 `qs export`를 추가했습니다. CLI는 타입을 보존하는 EDN 스냅샷을 출력하거나 권한 `600` 파일과 `sha256sum -c` 호환 사이드카로 저장합니다.
+- `just backup-drill`은 임시 빈 DB에 복원한 뒤 재추출 동치를 확인합니다. `just restore`는 빈 대상에만 복원하고, 제공된 체크섬이 불일치하면 DB를 열기 전에 실패합니다.
+
 ## [0.0.9] - 2026-12-22
 
 ### Changed

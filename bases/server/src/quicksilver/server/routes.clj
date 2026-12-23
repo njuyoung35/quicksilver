@@ -209,6 +209,11 @@
     (let [{:keys [logs days tx-id]} (store/stats conn)]
       (success-response 200 {:logs logs :days days} tx-id))))
 
+(defn- export-handler [conn]
+  (fn [_]
+    {:status 200
+     :body (ensure-response! (store/export-snapshot-result conn))}))
+
 (defn- today-handler [conn]
   (fn [request]
     (let [options (parse-day-view-query request)
@@ -274,6 +279,7 @@
      [["/sys/health" {:get (endpoint :public (health-handler conn auth-runtime))}]
       ["/sys/whoami" {:get (endpoint :authenticated (whoami-handler conn))}]
       ["/sys/stats" {:get (endpoint :read (stats-handler conn))}]
+      ["/sys/export" {:get (endpoint :admin (export-handler conn))}]
       ["/q/today" {:get (endpoint :read (today-handler conn))}]
       ["/q/day/:day" {:get (endpoint :read (day-handler conn))}]
       ["/q/logs" {:get (endpoint :read (logs-handler conn))}]

@@ -26,6 +26,16 @@ dev:
 server:
     mise x -- bash scripts/qs-server.sh
 
+# Verify a backup by restoring it to a disposable DB and comparing snapshots.
+[positional-arguments]
+backup-drill snapshot *options:
+    @mise x -- bb backup-drill "$@"
+
+# Restore a backup to an empty or new directory; never replace a nonempty DB.
+[positional-arguments]
+restore snapshot target *options:
+    @mise x -- bb restore "$@"
+
 # Run the Babashka CLI from projects/cli via scripts/qs.
 qs *args:
     ./scripts/qs {{args}}
