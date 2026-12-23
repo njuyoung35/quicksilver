@@ -1,6 +1,6 @@
 # Quicksilver 운영 런북
 
-이 문서는 M3(다중 기기 접속)의 토큰 준비, `qs-server.sh` 기동, Tailscale HTTPS 노출 절차를 다룬다. 인증·권한의 정본은 [핵심 계약의 인증 및 권한 계약](contracts.md#8-인증-및-권한-계약-m3)이며, 결정 근거는 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)에 있다.
+이 문서는 M3(다중 기기 접속)의 토큰 준비, `qs-server.sh` 기동, Tailscale HTTPS 노출 절차를 다룬다. 인증·권한의 정본은 [HTTP 인증 헤더 및 권한 등급](contracts.md#43-인증-헤더-및-권한-등급)이며, 결정 근거는 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)에 있다.
 
 ## 1. 토큰 준비
 
@@ -18,7 +18,18 @@ APPEND_HASH="$(printf '%s' "$APPEND_TOKEN" | sha256sum | awk '{print $1}')"
 ADMIN_HASH="$(printf '%s' "$ADMIN_TOKEN" | sha256sum | awk '{print $1}')"
 ```
 
-`tokens.edn`은 토큰 엔트리 벡터다. 각 항목은 고유한 `:token/id`, `:token/role`(`:read`·`:append`·`:admin`), 그리고 `:token/secret` 또는 `:token/sha256` 중 정확히 하나를 가진다.
+### 토큰 설정 스키마
+
+`tokens.edn`과 인라인 EDN 모두 **비어 있지 않은 토큰 엔트리 벡터 하나**를 값으로 가진다. 주석·공백은 허용하지만 두 번째 EDN 폼이나 잘못된 후행 입력은 거부한다.
+
+| 키 | 조건 |
+|---|---|
+| `:token/id` | 벡터 내에서 고유한 비공백 문자열. `whoami`에 표시되는 식별자이므로 토큰 원문·해시를 넣지 않는다. |
+| `:token/role` | `:read`, `:append`, `:admin` 중 하나 |
+| `:token/secret` | 비공백 문자열. 테스트·임시 개발용 |
+| `:token/sha256` | 소문자 16진수 64자 문자열. 운영에서는 원문 대신 이 값을 사용 |
+
+`:token/id`와 `:token/role`은 필수다. `:token/secret`과 `:token/sha256`은 **정확히 하나만** 허용하며, 다른 키는 허용하지 않는다.
 
 ```clojure
 [{:token/id "laptop-read"
@@ -32,10 +43,7 @@ ADMIN_HASH="$(printf '%s' "$ADMIN_TOKEN" | sha256sum | awk '{print $1}')"
   :token/sha256 "여기에 ADMIN_HASH"}]
 ```
 
-- `:token/id`는 중복되면 기동에 실패한다. `whoami`에 표시되는 기기 식별자이므로 토큰이나 해시를 ID로 쓰지 않는다.
-- `:token/secret`과 `:token/sha256`을 동시에 적으면 기동에 실패한다. 평문 secret은 테스트·임시 개발에만 쓰고, 운영에서는 해시만 둔다.
-- 빈 벡터 `[]`, 잘못된 EDN, 스키마 위반, 파일 누락·읽기 실패는 모두 Fail-Closed로 서버 기동을 중단한다. 무인증 모드로 폴백하지 않는다.
-- 토큰 원문과 해시는 서버 로그, 오류 응답, `GET /sys/whoami`에 노출되지 않는다.
+서버는 토큰 원문과 해시를 로그·오류 응답·`GET /sys/whoami`에 노출하지 않는다. 설정 형식이나 파일을 잘못 지정했을 때의 동작은 [서버 기동](#2-서버-기동)을 따른다.
 
 ### 파일 권한
 
@@ -56,7 +64,12 @@ fi
 
 ## 2. 서버 기동
 
-인증을 켜려면 `QS_AUTH_TOKENS_FILE` 또는 `QS_AUTH_TOKENS_EDN` 중 하나를 지정한다. 파일 경로가 우선순위가 높으며, 둘 다 있으면 파일만 사용한다. `QS_HOST`는 Tailscale 프록시가 로컬에서 접근할 수 있도록 루프백(`127.0.0.1`)을 권장한다.
+| 우선순위 | 설정 소스 | 선택 동작 |
+|---|---|---|
+| 1 | `QS_AUTH_TOKENS_FILE` | UTF-8 EDN 파일 경로. 두 환경변수가 모두 있으면 이 파일만 읽는다. |
+| 2 | `QS_AUTH_TOKENS_EDN` | EDN 문자열. 파일 환경변수가 설정되지 않은 경우에만 읽는다. |
+
+신뢰된 코드가 설정을 주입하면 환경변수보다 우선한다. 주입 형태와 제약은 [ADR-0007의 `:auth` 주입 불변식](adr/ADR-0007-bearer-token-auth-and-capabilities.md#21-auth-주입-불변식)을 따른다. `QS_HOST`는 Tailscale 프록시가 로컬에서 접근할 수 있도록 루프백(`127.0.0.1`)을 권장한다.
 
 ```sh
 export QS_AUTH_TOKENS_FILE="$HOME/.config/quicksilver/tokens.edn"
@@ -65,9 +78,11 @@ export QS_PORT="18081"
 mise x -- just server
 ```
 
-- 시작 로그에서 토큰 원문을 출력하지 않는다. `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`이 모두 없으면 서버는 무인증 개발 모드로 기동하면서 루프백 외 노출 금지 `WARN`을 출력한다.
-- 두 환경변수가 모두 없을 때만 무인증 모드다. 설정을 일부라도 주었는데 잘못되었다면 서버는 기동하지 않는다.
-- `scripts/qs-server.sh`는 `QS_AUTH_TOKENS_FILE`·`QS_AUTH_TOKENS_EDN`을 그대로 하위 `clojure` 프로세스에 전달한다.
+### Fail-Closed와 무인증 개발 모드
+
+- 선택된 설정이 잘못되면 **기동을 즉시 중단**한다. 빈 환경변수 값, 존재하지 않는 파일, 읽기 실패, EDN 파싱 오류·여분의 폼, 빈 벡터 `[]`, 그 밖의 스키마 위반(중복 ID·두 비밀 키 동시 지정 등)이 이에 해당한다. 파일이 지정된 상태에서 실패하면 유효한 인라인 값이 있어도 사용하지 않으며 무인증으로도 폴백하지 않는다.
+- 두 환경변수와 코드 주입이 **모두 미설정**일 때만 `:auth/mode :disabled`로 기동한다. 서버 실행 진입점은 `stderr`에 `WARN`을 남겨 인증 설정을 추가하고 루프백 밖에 노출하지 말라고 안내한다. 잘못된 값을 설정하는 것은 미설정과 다르다.
+- [서버 실행 스크립트](../scripts/qs-server.sh)는 두 인증 환경변수를 하위 `clojure` 프로세스에 그대로 전달한다. 운영에서는 인증이 활성화됐는지 확인한 뒤 외부 접근을 연결한다.
 
 ### 동작 확인
 

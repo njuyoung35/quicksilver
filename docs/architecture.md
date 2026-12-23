@@ -7,6 +7,14 @@
 - 향후 웹 타깃은 배포 프로젝트에서 런타임 진입점과 필요한 컴포넌트를 번들로 조립합니다.
 - GitHub Actions는 현재 검증 게이트 뒤에 웹 번들 빌드와 정적 호스팅 배포를 추가하는 방향으로 확장합니다. 빌드와 배포는 아직 실행하지 않습니다.
 
+## 문서 레이어
+
+| 문서 | 책임 | 범위 |
+|---|---|---|
+| [핵심 계약](contracts.md) | 경계 계약 기판 | 현재 구현된 M0–M3의 데이터 형태·경로·응답·CLI 경계만 정본으로 기록 |
+| 이 문서와 [ADR 디렉터리](adr/) | 설계 정책·결정 근거 | 채택·보류 기준, 브릭·호스트 경계와 선택의 이유 |
+| [운영 런북](operations.md) | 기동·운영 세칙 | 인증 설정, 파일 권한, 배포·검증·장애 대응 |
+
 ## 4계층 구조와 호스트 경계
 
 | 계층 | 구조 대상 | 호스트와 책임 | 상태 |
@@ -15,6 +23,8 @@
 | 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
 | 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문을 포함하며 요청을 공개 브릭 API에 위임한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`) |
 | 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`) 및 구조 이관 (`TX-019`) 완료 |
+
+**활성 토폴로지**는 위 표의 `log`·`store` 컴포넌트와 `server`·`cli` 베이스다. **목표 토폴로지(M4–M5 및 선행 추출)**는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에만 정의한다. 예정 브릭은 위 표의 활성 배치나 핵심 계약에 포함하지 않는다.
 
 서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용한다. `log`와 `cli`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
 
@@ -28,7 +38,7 @@
 
 세부 데이터 및 HTTP 규약은 [핵심 계약](contracts.md)을 따른다.
 
-- 시스템 공간은 `/q/*`(순수 조회, `GET`), `/cmd/*`(상태 전이, `POST`), `/sys/*`(관측·진단, `GET`)로 나눈다. 사용자 공간은 `DEFAULT_USER = "user"`로 고정한 `/home/user/*`에 격리하고 M5에서 활성화한다.
+- 시스템 공간은 `/q/*`(순수 조회, `GET`), `/cmd/*`(상태 전이, `POST`), `/sys/*`(관측·진단, `GET`)로 나눈다. 진화하는 노트·프로젝트·작업대·아카이브를 `/notes/` 같은 고정 도메인 경로에 묶지 않고 `/home/user/*`로 격리한다. M0–M3은 `DEFAULT_USER = "user"` 단일 사용자만 전제하며 다중 사용자 테이블·소유자 ACL·테넌트 분기를 도입하지 않는다. 사용자 공간의 활성화 시점은 [마일스톤](milestones.md)을 따른다.
 - `:log/id`는 `:db.type/uuid` 단일 타입이다. 실시간·오프라인 기록은 UUIDv7, 과거 마이그레이션은 결정론적 UUIDv5를 사용하고 `:log/props`에 `:import/key`를 보존한다.
 
 ### 길 2와 몸체 기준 3층 시간 모델
@@ -38,6 +48,20 @@
 1. **UTC 절대 시점:** `:log/at`은 사건 발생 시각(Valid Time), `:log/sys-at`은 적재 시각(System Time)이다. 둘 다 UTC 절대 시점으로 보존한다. 일반 쓰기의 적재 시각은 서버가 정하고, 기존 적재 시각은 명시적 복원에서만 보존한다.
 2. **기록자의 시간대:** 당시 기록자의 몸체가 있던 곳의 IANA 시간대를 정규화된 `:log/tz`에 보존한다. 입력의 `:log/tz` → 옵션의 `:zone-id` → `"Asia/Seoul"` 순으로 결정한다.
 3. **현지 날짜와 표시:** 확정된 `:log/tz`로 `:log/at`을 해석해 `:log/day`(`YYYY-MM-DD`)와 현지 시각(`HH:mm`)을 산출한다. 홈서버의 시간대나 적재 시각이 바뀌어도 사건의 현지 날짜와 시각은 바뀌지 않는다.
+
+## 메타 속성 채택과 점진적 형식화
+
+| 속성 | 판정 | 채택·보류 이유 |
+|---|---|---|
+| `:log/kind`와 연산 종류 | 필수, 용도 한정 | 로그는 `:entry`·`:checkpoint`, 연산은 `:query`·`:command`로만 나눈다. VFS식 `:dir`·`:item` 구분이나 파일식 `read`/`write` 분류를 강제하지 않는다. |
+| `:log/at`·`:log/sys-at` | 필수, 1급 시간축 | 소급 입력·오프라인 지연 동기화·과거 이관도 발생 시각과 적재 시각을 함께 보존한다. `:log/day`는 발생 시각에서 산출한다. |
+| `:tx-id`·`:etag` | 조건부 권장 | 현재는 응답 메타의 `:tx-id`를 제공한다. `GET /q/*`의 `ETag: "tx-{tx-id}"`는 후보이며 아직 노출하지 않는다. 추가 전용 로그의 ID 멱등 적재에는 초기 쓰기 충돌 검사가 불필요하다. `If-Match` 강제 검증은 가변 자원에 충돌 검사가 필요한 시점까지 보류한다. |
+| `:caps` | 보류, M5 | 단일 고정 사용자 단계에서 리소스별 동적 권한 교차 검증은 과잉 설계다. M3는 `:read`·`:append`·`:admin` 토큰 관문으로 제한하고, 세밀한 OCap은 M5 다중 에이전트 시점에 검토한다. |
+| `:media-type` | 코어 제외, 관문 위임 | 도메인 코어와 DB는 EDN 값을 다룬다. 콘텐츠 협상은 Reitit·Muuntaja에 위임한다. 활성 포맷은 [HTTP 계약](contracts.md#41-콘텐츠-협상)을 따르며 `text/plain`은 현재 계약이 아니다. `:blob/media-type`은 바이너리(`:blob`) 저장을 도입할 때만 추가한다. |
+
+1. **하이브리드 속성 승격:** 처음에는 모든 확장 필드를 `:log/props`에 둔다. `inspect-props`로 실제 데이터의 키 빈도와 타입 분포를 확인해 반복 조회가 입증된 상위 키만 Datalevin 1급 속성 및 Malli 스키마로 승격하고 한 번 백필한다.
+2. **단일 EDN 계약 레지스트리:** 연산이 10개를 초과하거나 M5에서 MCP 서버를 연결할 때, 한 정의에서 CLI·REST·MCP로 자동 투영하는 중앙 레지스트리를 도입한다. 그 전까지는 [핵심 계약](contracts.md)과 [`components/log` Malli 스키마](../components/log/src/quicksilver/log/schema.cljc)를 정본으로 유지한다.
+3. **인프라 보류:** NixOS 선언적 배포 모듈과 `sops-nix`는 M1–M3 안정화까지 보류한다. 영구 배포·시크릿 자동화가 실제로 필요해지면 별도 TX에서 검토한다.
 
 ## 도구 채택 매트릭스
 
@@ -69,10 +93,8 @@
 | DataScript | 보류. 클라이언트에 로컬 구조화 조회가 필요해질 때 검토한다. 현 단계에서 Datalevin과 별도의 정본 저장소를 두지 않는다. |
 | Kaocha | 보류. Polylith와 `clojure.test`로 현재 테스트를 실행할 수 있다. 필터링·감시·리포팅 등 기존 러너로 해결하기 어려운 요구가 생기면 검토한다. |
 | Cloverage | 보류. 커버리지 보고나 임계치가 실제로 필요해질 때 검토한다. 현재 게이트에서는 계약과 불변식의 동작을 직접 검증한다. |
-| NixOS 선언적 배포 모듈과 `sops-nix` | M1–M3 안정화까지 보류한다. 이후 영구 배포·시크릿 자동화가 필요해지면 별도 TX로 검토한다. |
-| Radicale, `vdirsyncer`, DAVx5 | M4 캘린더 브리지 단계에 `/cal/*`를 활성화할 때 검토한다. |
-| tldraw, `nextjournal/beholder`, `latacora/mcp-sdk`(대안 `plumcp`), 세밀한 OCap | M5 사용자 공간·시각 워크벤치 및 `/mcp` 연동 단계에서 검토한다. M3에서는 `:read`/`:append`/`:admin` 3등급 Opaque 토큰만 사용한다. |
-| 단일 EDN 계약 레지스트리 | 연산이 10개를 초과하거나 M5에서 MCP 서버를 연결할 때까지 보류한다. |
+| Radicale, `vdirsyncer`, DAVx5 | `/cal/*` 활성화를 별도 TX로 승인할 때 검토한다. |
+| tldraw, `nextjournal/beholder`, `latacora/mcp-sdk`(대안 `plumcp`) | 사용자 공간·시각 워크벤치 및 `/mcp` 연동을 검토할 때 후보로 둔다. |
 | 커스텀 경로 AST 파서 | M0–M3에 포함하지 않는다. 시스템·사용자 공간 경계는 기존 경로 계약으로 표현한다. |
 | Pathom 3 | 데이터 백엔드가 3개 이상으로 분화될 때 경계 쿼리 도입을 검토한다. |
 | SCI, Cognitect Transit 직접 도입, Missionary | 필요성이 확인될 때 별도 검토한다. Muuntaja 콘텐츠 협상은 별도 Transit 계층 도입을 뜻하지 않는다. |

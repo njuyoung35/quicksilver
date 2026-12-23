@@ -1,9 +1,9 @@
 # ADR-0007 | 2026-12-22 | Opaque Bearer 다중 토큰과 3등급 권한 관문
 
 - **상태:** `Active`
-- **관련 TX:** [TX-018](../tx/2026-12.md)
+- **관련 TX:** [TX-018](../tx/2026-12.md), [TX-020](../tx/2026-12.md#tx-020)
 - **관련 결정:** [ADR-0001](ADR-0001-epistemology-and-mutability.md), [ADR-0004](ADR-0004-server-base-and-http-gateway.md), [ADR-0006](ADR-0006-babashka-cli-client-layer.md)
-- **관련 계약:** [인증 및 권한 계약](../contracts.md#8-인증-및-권한-계약-m3), [운영 런북](../operations.md)
+- **관련 계약:** [HTTP 인증 헤더 및 권한 등급](../contracts.md#43-인증-헤더-및-권한-등급), [운영 런북](../operations.md)
 
 ## 맥락
 
@@ -29,13 +29,17 @@ JWT, 쿠키 세션, 자동 발급·회전 CLI는 이번 결정에 포함하지 �
 
 토큰 설정은 `QS_AUTH_TOKENS_FILE`(파일 경로)을 `QS_AUTH_TOKENS_EDN`(인라인 EDN)보다 우선한다. 두 환경변수와 코드 주입 설정이 모두 없을 때만 무인증 개발 모드(`:auth/mode :disabled`)로 기동하고, 서버 기동 로그에 루프백 외 노출 금지 `WARN`을 남긴다.
 
-파일·인라인 EDN은 토큰 엔트리 벡터다. 엔트리는 고유한 `:token/id`, `:token/role`, 그리고 `:token/secret` 또는 `:token/sha256` 중 정확히 하나를 가진다. 빈 벡터·손상된 EDN·중복 ID·XOR 위반·파일 누락·읽기 실패처럼 설정이 하나라도 주어졌는데 유효하지 않으면 예외를 던져 서버 기동을 중단한다. 설정 오타가 무인증 노출로 이어지지 않게 한다.
+선택된 설정이 유효하지 않으면 예외를 던져 기동을 중단한다. 하위 우선순위 소스나 무인증 모드로 폴백하지 않아, 설정 오타가 무인증 노출로 이어지지 않는다. 운영자가 입력하는 [토큰 설정 스키마](../operations.md#토큰-설정-스키마)와 [기동 중단 조건](../operations.md#fail-closed와-무인증-개발-모드)은 런북에 둔다.
 
-`system/build-config`/`system/start!` 및 Integrant 핸들러의 `:auth`에는 토큰 벡터나 `{:tokens ...}`·`{:tokens-file ...}`·`{:tokens-edn ...}`를 코드로 직접 주입할 수 있다. 신뢰할 수 있는 코드가 주입한 설정은 환경변수보다 우선한다. `:disabled`는 주입 가능한 설정이 아니라 환경변수와 주입 설정이 모두 없을 때만 도출되는 실행 모드다.
+#### 2.1 `:auth` 주입 불변식
+
+- 신뢰된 코드가 `system/build-config`·`system/start!`의 `:auth`, 또는 Integrant 설정의 `[:qs.server/handler :auth]`에 값을 주입할 수 있다. 주입이 있으면 환경변수보다 우선한다.
+- 주입 값은 토큰 벡터, `{:tokens [...]}`, `{:tokens-file "..."}`, `{:tokens-edn "..."}` 중 하나다. 파일·인라인·벡터는 운영 입력과 동일한 검증과 정규화를 거친다.
+- 내부에서 이미 해석한 런타임은 `{:auth/mode :enabled :auth/entries [...]}` 형태로만 전달할 수 있다. 엔트리는 유효한 ID·역할과 32바이트 `:token/digest`만 보유한다. `:disabled` 주입은 거부한다. 무인증 모드는 양쪽 환경변수와 주입 값이 모두 없을 때만 도출된다.
 
 ### 3. SHA-256 정규화와 상수 시간 전 항목 비교로 통일한다
 
-기동 시 `:token/secret`은 UTF-8 바이트의 SHA-256 32바이트 다이제스트로 정규화하고, `:token/sha256`은 소문자 64자 hex를 32바이트로 디코드한다. 요청 토큰도 SHA-256한 뒤 각 엔트리에 대해 `java.security.MessageDigest/isEqual`로 비교하고, 일치 항목이 있어도 벡터의 모든 엔트리를 순회한다. 비교 단계가 저장된 토큰의 원문 길이나 일치 위치에 의존하지 않게 하기 위해서다.
+기동 시 `:token/secret`의 UTF-8 바이트를 SHA-256한 32바이트 다이제스트로 정규화하고, `:token/sha256`은 소문자 hex 64자를 32바이트로 디코드한다. 요청 토큰의 UTF-8 바이트도 SHA-256으로 한 번 정규화한다. 각 저장 엔트리의 고정 길이 다이제스트와 `java.security.MessageDigest/isEqual`로 상수 시간 비교하고, 일치를 찾은 뒤에도 나머지 엔트리를 비교한다. 원문 길이가 아닌 고정 길이 비교이며 일치 위치에 따른 조기 종료가 없다.
 
 운영 서버는 평문 `:token/secret` 대신 `:token/sha256`만 보관할 수 있다. 서버 로그·오류 응답·`whoami` 어디에도 토큰 원문과 SHA-256 해시를 출력하지 않으며, 해시 비교는 JVM 내장 `MessageDigest`만 사용해 외부 의존성을 추가하지 않는다.
 
