@@ -164,6 +164,10 @@
 | 인증 오류 안내 | `401`은 누락·불일치, `403`은 요구 역할·현재 역할을 안내한다. `QS_TOKEN`·`config.edn` 확인 메시지를 `stderr`에 출력 |
 | `qs export` | `GET /sys/export`에 `Accept: application/edn`을 강제한다. 출력 포맷 설정과 관계없이 `:data`만 UTF-8 EDN으로 stdout에 출력한다. |
 | `qs export -o` / `--out` | 출력과 `<파일>.sha256`을 각각 같은 디렉터리에서 원자적으로 게시한다(둘 다 권한 `600`). 기존 파일/사이드카는 `--force` 없이는 덮어쓰지 않으며, 지정해도 일반 파일만 교체한다. 파일 모드 성공 요약은 stderr에만 출력한다. |
-| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) |
+| `qs add` 사전 값 | HTTP 전송 전에 `:log/id`(UUIDv7, 명시 `--id` 우선)와 `:log/at`(명시 `--at` 또는 현재 시각), `:log/tz`·`:log/kind`·`:log/body`를 확정한다. |
+| 오프라인 스풀 | `QS_SPOOL_FILE` → `$XDG_STATE_HOME/quicksilver/spool.ednl` → `$HOME/.local/state/quicksilver/spool.ednl`. 줄마다 `LogEntryInput` EDN 1건, `#uuid`/`#inst` 보존, 파일 권한 `600`. 불변 `qs add`의 연결 실패·HTTP `5xx`에만 기록하고 종료 코드 `3`; `4xx`와 `qs focus`는 기록하지 않는다. |
+| `qs sync` | `--status`는 네트워크 없이 스풀 경로와 대기 건수(`{:path ... :pending N}`)를 출력한다. 일반 실행은 모든 줄을 먼저 검증해 손상 시 파일을 보존하고 종료 `1`한다. 정상 스풀은 최대 100건씩 `POST /cmd/logs`(Bearer)로 보내고, 성공한 배치의 엔트리를 제거해 남은 미전송 엔트리만 원자적으로 재기록한다. 일부 실패 시 미확정 엔트리를 보존한다. 성공 출력은 `{:inserted N :skipped M :pending 0}`이다. |
+| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) · `3` `qs add` 연결 실패/`5xx`로 오프라인 스풀에 적재 |
 
 - 체크섬 사이드카의 한 줄은 `<소문자 64자리 SHA-256>  <파일 basename>\n`이다(공백 두 개, UTF-8, `sha256sum -c` 호환). 해시는 파일에 쓰인 정확한 바이트를 대상으로 한다. 복원은 사이드카가 있으면 항상 검증하며, `--require-checksum`으로 존재까지 요구할 수 있다. [백업·복원 절차](operations.md#6-라이브-백업과-복원)를 참고한다.
+- 스풀은 append-only `.ednl`이지만 `qs sync`가 성공 배치를 확인한 뒤 남은 미확정 엔트리만 원자적으로 재기록한다. 이때 같은 `:log/id`를 재전송하므로 서버가 이미 커밋한 기록은 `:skipped`로 처리된다. 손상 라인은 자동 삭제·보정하지 않으며 [운영 런북](operations.md#7-오프라인-스풀과-qs-sync)의 수동 복구 절차를 따른다.

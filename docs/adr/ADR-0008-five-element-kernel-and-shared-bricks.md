@@ -1,7 +1,7 @@
 # ADR-0008 | 2026-12-23 | 5원소 커널과 공통 바닥 브릭의 수요 시점 추출
 
 - **상태:** `Active` (설계 결정; 구현은 후속 TX)
-- **관련 TX:** [TX-020](../tx/2026-12.md#tx-020), [M3–M5 순서 및 예정 TX](../milestones.md#2-마일스톤별-트랜잭션-매핑)
+- **관련 TX:** [TX-020](../tx/2026-12.md#tx-020), [TX-022](../tx/2026-12.md#tx-022), [M3–M5 순서 및 예정 TX](../milestones.md#2-마일스톤별-트랜잭션-매핑)
 - **관련 결정:** [ADR-0001: 불변 사건과 가변 실체의 분리](ADR-0001-epistemology-and-mutability.md), [ADR-0007: 인증 관문](ADR-0007-bearer-token-auth-and-capabilities.md)
 
 ## 맥락
@@ -52,7 +52,7 @@
 
 | 예정 브릭 | 추출 시점 | 포함·제외 경계 |
 |---|---|---|
-| `components/id` | `TX-022`: `bases/cli` 오프라인 스풀도 ID를 생성해야 할 때 | UUIDv7/v5만 담는 외부 의존성 0의 순수 `.cljc`. CLI는 소스 경로로 공유하고 [Babashka 설정](../../projects/cli/bb.edn)의 `:deps {}`를 유지한다. |
+| `components/id` | `TX-022` (완료): `bases/cli` 오프라인 스풀도 ID를 생성해야 할 때 | UUIDv7/v5만 담는 외부 의존성 0의 순수 `.cljc`. CLI는 소스 경로로 공유하고 [Babashka 설정](../../projects/cli/bb.edn)의 `:deps {}`를 유지한다. |
 | `components/proto` | `TX-024`: 두 번째 도메인 브릭 `components/entity` 착수 시 | Malli만 의존하는 결과 봉투, IANA 시간대·시간, 공통 스키마와 `props` 프로토콜. 첫 도메인만 쓸 때는 미리 추출하지 않는다. |
 
 [`format.cljc`](../../components/log/src/quicksilver/log/format.cljc)의 `day->view-model`·`render-md`는 로그 도메인 지식을 소비하는 상위 렌즈다. ID나 프로토콜 바닥으로 내리지 않는다.

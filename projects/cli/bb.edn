@@ -1,15 +1,19 @@
-{:paths ["../../bases/cli/src"]
+{:paths ["../../bases/cli/src" "../../components/id/src"]
  :deps {}
  :tasks
  {test {:doc "Run the Babashka CLI unit tests"
-        :extra-paths ["../../bases/cli/test"]
+        :extra-paths ["../../bases/cli/test" "../../components/id/test"]
         :task (do (require 'clojure.test)
                   (require 'quicksilver.cli.main-test
                            'quicksilver.cli.config-test
-                           'quicksilver.cli.pipe-test)
+                           'quicksilver.cli.pipe-test
+                           'quicksilver.cli.spool-test
+                           'quicksilver.id.api-test)
                   (let [{:keys [fail error]}
                         (clojure.test/run-tests 'quicksilver.cli.main-test
                                                 'quicksilver.cli.config-test
-                                                'quicksilver.cli.pipe-test)]
+                                                'quicksilver.cli.pipe-test
+                                                'quicksilver.cli.spool-test
+                                                'quicksilver.id.api-test)]
                     (when (pos? (+ fail error))
                       (System/exit 1))))}}}

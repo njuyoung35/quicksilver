@@ -1,2 +1,3 @@
 {:paths []
- :deps {quicksilver/cli {:local/root "../../bases/cli"}}}
+ :deps {quicksilver/id {:local/root "../../components/id"}
+        quicksilver/cli {:local/root "../../bases/cli"}}}

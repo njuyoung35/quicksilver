@@ -75,6 +75,13 @@
         (cond-> {:ok false :kind kind :status status :error error}
           (map? parsed) (assoc :envelope parsed))))))
 
+(defn retryable-failure?
+  "Return true for transport failures and HTTP 5xx responses eligible for spooling."
+  [result]
+  (or (= :connection (:kind result))
+      (let [status (:status result)]
+        (and (integer? status) (<= 500 status 599)))))
+
 (defn request
   "Perform an EDN HTTP request and return a normalized result map.
 

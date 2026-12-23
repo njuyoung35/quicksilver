@@ -1,5 +1,6 @@
 {:paths []
  :deps {org.clojure/clojure {:mvn/version "1.12.3"}
+        quicksilver/id {:local/root "../../components/id"}
         quicksilver/log {:local/root "../../components/log"}
         quicksilver/store {:local/root "../../components/store"}
         quicksilver/server {:local/root "../../bases/server"}}

@@ -196,3 +196,23 @@ mise x -- just -- restore "$backup" /absolute/path/quicksilver-restored --requir
 - 복원 대상의 상위 디렉터리는 미리 준비한다. 대상 자체는 새 경로 또는 빈 디렉터리여야 하며, 비어 있지 않거나 체크섬이 불일치하면 복원 전에 중단한다. **어떤 플래그로도 기존 비빈 DB를 덮어쓰지 않는다.** 사이드카가 있으면 플래그 없이도 항상 검증한다. `--require-checksum`은 드릴에서도 사용 가능하고, 지정하면 없는 사이드카 역시 실패다. 성공은 종료 `0`, 검증·복원 실패는 `1`, 인자 오류는 `2`다.
 - 전환 순서: **새 빈 디렉터리에 복원 → 해당 경로로 임시 서버를 루프백에 기동해 `qs stats`, `qs logs --format edn`, `qs day <일자>`로 확인 → 두 서버를 종료하고 운영 DB 경로를 검증된 디렉터리로 교체**. 전환 전 원본 디렉터리는 롤백용으로 별도 보관한다.
 - 백업 타이머와 토큰 생성기는 이 절차에 포함하지 않는다.
+
+## 7. 오프라인 스풀과 qs sync
+
+스풀 경로는 `QS_SPOOL_FILE` 환경변수 > `$XDG_STATE_HOME/quicksilver/spool.ednl` > `$HOME/.local/state/quicksilver/spool.ednl` 순이다. 부모 디렉터리는 자동으로 만들고 파일 권한은 `600`이다. 한 줄에 `LogEntryInput` EDN 맵 1건을 기록하며 `#uuid`·`#inst` 타입을 보존한다.
+
+```sh
+export QS_SPOOL_FILE="$HOME/.local/state/quicksilver/spool.ednl"
+qs add "오프라인 포착" -t offline
+# 서버에 연결할 수 없거나 HTTP 5xx면 위 명령은 스풀에 적재하고 종료 코드 3을 반환한다.
+qs sync --status   # 네트워크 없이 경로와 대기 건수 확인
+export QS_TOKEN="$APPEND_TOKEN"
+qs sync            # :append 권한으로 최대 100건씩 POST /cmd/logs
+qs sync --format edn
+```
+
+- `qs add`는 요청 전에 UUIDv7과 `:log/at`을 확정하므로, 서버가 커밋했지만 응답을 받지 못한 경우에도 같은 `:log/id`를 다시 보낸다. `400`/`401`/`403`/`404`와 `qs focus`는 스풀 대상이 아니다.
+- `qs sync`는 성공한 배치마다 확인된 항목을 제거해 부분 진행을 보존한다. `401`/`403`/`400`·`5xx`·연결 실패에서는 미확정 항목을 남기고 종료 `1`로 끝난다. 성공 출력은 `inserted N, skipped M, pending 0`이고, `--format edn`은 같은 내용을 맵으로 출력한다.
+- 스풀 파일이 없거나 비어 있으면 `qs sync`는 요청 없이 `inserted 0, skipped 0, pending 0`으로 성공한다. `--status`는 파일을 만들지 않는다.
+- 손상된 EDN 줄이 하나라도 있으면 `qs sync`는 파일을 수정하지 않고 해당 줄 번호를 `stderr`에 출력한 뒤 종료 `1`한다. 이 상태에서는 서버에 요청하지 않는다.
+- 수동 복구는 `qs sync --status`로 줄 번호를 확인하고 파일을 먼저 백업한 뒤, 손상된 줄만 고치거나 제거해 다시 `qs sync --status`로 검증한 다음 `qs sync`한다. 파일 권한이 바뀌지 않았는지 `stat`으로 확인한다. 스풀을 삭제하면 해당 오프라인 기록은 유실되므로 복구 전에 별도 보관한다.

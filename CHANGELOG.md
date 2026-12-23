@@ -4,6 +4,18 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-23
+
+### Added
+
+- 외부 의존성 0의 하단 브릭 `components/id`에 UUIDv7/v5 식별자 계약을 추출했습니다. `components/log`의 `log.id`와 공개 API는 이를 위임해 하위 호환을 유지합니다.
+- `qs add`가 HTTP 전송 전에 `:log/id`(UUIDv7)와 `:log/at`을 확정하고, 서버 연결 실패·HTTP `5xx` 시 권한 `600` `spool.ednl`에 적재한 뒤 종료 코드 `3`을 반환합니다. `qs sync`와 `qs sync --status`가 스풀을 검증·배치 전송·부분 보존하며 멱등 재전송을 지원합니다.
+- [CLI 경계 계약](docs/contracts.md#5-cli-경계-계약-basescli)과 [운영 런북](docs/operations.md#7-오프라인-스풀과-qs-sync)에 오프라인 스풀·동기화·손상 복구 규약을 추가했습니다.
+
+### Changed
+
+- `projects/cli`·`projects/server`·development 별칭이 `components/id`를 조립하고, `projects/cli/bb.edn`은 `:deps {}`와 `components/id` 테스트 경로를 유지합니다. `.clj-depend`에 `id` 격리와 `log`/`cli`의 `id` 참조 경계를 추가했습니다.
+
 ## [0.0.10] - 2026-12-23
 
 ### Added

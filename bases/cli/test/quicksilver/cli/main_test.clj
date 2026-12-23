@@ -5,7 +5,8 @@
             [clojure.test :refer [deftest is testing]]
             [quicksilver.cli.format :as fmt]
             [quicksilver.cli.http :as http]
-            [quicksilver.cli.main :as main])
+            [quicksilver.cli.main :as main]
+            [quicksilver.cli.spool :as spool])
   (:import [java.io StringReader StringWriter]
            [java.nio.file Files]
            [java.security MessageDigest]
@@ -297,7 +298,7 @@
       (is (= #{:qs :m2} (get-in request [:body :log/tags])))
       (is (= sample-id (get-in request [:body :log/id])))
       (is (= "Asia/Seoul" (get-in request [:body :log/tz])))
-      (is (not (contains? (:body request) :log/kind)))
+      (is (= :entry (get-in request [:body :log/kind])))
       (is (= {:source :cli} (get-in request [:body :log/props])))
       (is (= (inst-ms #inst "2026-12-21T00:30:00Z")
              (inst-ms (get-in request [:body :log/at]))))))
@@ -868,3 +869,185 @@
       (is (str/includes? (:err result) "config.edn"))
       (is (not (str/includes? (:err result) token)))
       (is (= token (:token (first (:requests result))))))))
+
+(defn- spool-env [dir]
+  {"QS_CONFIG" (str dir "/missing-config.edn")
+   "QS_SPOOL_FILE" (str dir "/spool.ednl")})
+
+(defn- spool-entry [index]
+  {:log/id (java.util.UUID/randomUUID)
+   :log/at #inst "2026-12-24T00:30:00Z"
+   :log/tz "Asia/Seoul"
+   :log/kind :entry
+   :log/body (str "spool " index)
+   :log/tags #{:offline}})
+
+(deftest add-preissues-id-and-time-test
+  (testing "default add sends UUIDv7 and event time before the HTTP request"
+    (let [{:keys [code requests]}
+          (run-cli ["add" "now"] {:request (constantly append-success)})
+          body (get-in requests [0 :body])]
+      (is (zero? code))
+      (is (uuid? (:log/id body)))
+      (is (= \7 (nth (str (:log/id body)) 14)))
+      (is (inst? (:log/at body)))
+      (is (= :entry (:log/kind body))))))
+
+(deftest offline-spool-test
+  (fs/with-temp-dir [dir {}]
+    (let [env (spool-env dir)
+          spool-path (get env "QS_SPOOL_FILE")
+          connection-failure {:ok false :kind :connection :error "Connection refused"}]
+      (testing "connection failure spools one private line and exits 3"
+        (let [{:keys [code out err]}
+              (run-cli ["add" "offline capture" "-t" "offline"
+                        "--at" "2024-05-01T00:15:00Z" "--tz" "Asia/Seoul"]
+                       {:env env
+                        :request (constantly connection-failure)})
+              loaded (spool/read-spool env)
+              entry (first (:entries loaded))]
+          (is (= 3 code))
+          (is (= "" out))
+          (is (str/includes? err "Spooled log entry"))
+          (is (str/includes? err "qs sync"))
+          (is (= 1 (count (:entries loaded))))
+          (is (= "offline capture" (:log/body entry)))
+          (is (= #inst "2024-05-01T00:15:00Z" (:log/at entry)))
+          (is (= "Asia/Seoul" (:log/tz entry)))
+          (is (= :entry (:log/kind entry)))
+          (is (= #{:offline} (:log/tags entry)))
+          (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions spool-path))))))
+      (testing "HTTP 5xx also spools"
+        (let [{:keys [code err]}
+              (run-cli ["add" "server error"]
+                       {:env env
+                        :request (constantly {:ok false :kind :http :status 503
+                                              :error "Service unavailable"})})]
+          (is (= 3 code))
+          (is (str/includes? err "Spooled"))
+          (is (= 2 (count (:entries (spool/read-spool env)))))))
+      (testing "4xx responses never write to the spool and exit 1"
+        (let [before (slurp spool-path)]
+          (doseq [[status error] [[400 {:code :qs/invalid-input
+                                        :message "Bad request"
+                                        :details {:index 0 :entry-error {:code :qs/invalid-input}}}]
+                                  [401 {:code :qs/unauthorized
+                                        :message "Authentication required"
+                                        :details {:reason :missing-token}}]
+                                  [403 {:code :qs/unauthorized
+                                        :message "Insufficient role"
+                                        :details {:reason :insufficient-role
+                                                  :required-role :append
+                                                  :current-role :read}}]]]
+            (let [{:keys [code out err requests]}
+                  (run-cli ["add" "must not spool"]
+                           {:env env
+                            :request (constantly {:ok false :kind :http :status status
+                                                  :error error})})]
+              (is (= 1 code))
+              (is (= "" out))
+              (is (= 1 (count requests)))
+              (is (str/includes? err (str "HTTP " status)))))
+          (is (= before (slurp spool-path)))))
+      (testing "mutable commands are never spooled"
+        (let [before (slurp spool-path)
+              {:keys [code requests]}
+              (run-cli ["focus" "blocked" "--day" "2026-12-24"]
+                       {:env env
+                        :request (constantly connection-failure)})]
+          (is (= 1 code))
+          (is (= 1 (count requests)))
+          (is (= before (slurp spool-path))))))))
+
+(deftest sync-test
+  (fs/with-temp-dir [dir {}]
+    (let [env (assoc (spool-env dir) "QS_TOKEN" "append-token-0123456789")
+          spool-path (get env "QS_SPOOL_FILE")
+          entries (vec (map spool-entry (range 1 3)))]
+      (testing "status reports the path and pending count without a request"
+        (spool/rewrite! env entries)
+        (let [{:keys [code out requests]}
+              (run-cli ["sync" "--status"]
+                       {:env env
+                        :request (fn [_] (throw (AssertionError. "status made a request")))})]
+          (is (zero? code))
+          (is (str/includes? out (str "spool: " spool-path)))
+          (is (str/includes? out "pending: 2"))
+          (is (empty? requests))))
+      (testing "status supports EDN output"
+        (let [{:keys [code out]}
+              (run-cli ["sync" "--status" "--format" "edn"]
+                       {:env env
+                        :request (fn [_] (throw (AssertionError. "status made a request")))})]
+          (is (zero? code))
+          (is (= {:path spool-path :pending 2} (edn/read-string out)))))
+      (testing "sync posts one batch and removes the confirmed spool"
+        (let [{:keys [code out requests]}
+              (run-cli ["sync"]
+                       {:env env
+                        :request (constantly {:ok true
+                                              :status 201
+                                              :data {:inserted 2 :skipped 0 :entries []}
+                                              :meta {:tx-id 1}})})]
+          (is (zero? code))
+          (is (= "inserted 2, skipped 0, pending 0\n" out))
+          (is (= 1 (count requests)))
+          (is (= :post (get-in requests [0 :method])))
+          (is (= "/cmd/logs" (get-in requests [0 :path])))
+          (is (= "append-token-0123456789" (get-in requests [0 :token])))
+          (is (= entries (get-in requests [0 :body])))
+          (is (not (fs/exists? spool-path)))))
+      (testing "malformed spool is preserved and reports the offending line"
+        (spit spool-path "{:log/body \"ok\"}\n{:log/body\n")
+        (let [before (slurp spool-path)
+              sync-result (run-cli ["sync"] {:env env :request (fn [_] (throw (AssertionError. "invalid spool sent a request")))})
+              status-result (run-cli ["sync" "--status"] {:env env :request (fn [_] (throw (AssertionError. "invalid status sent a request")))})
+              entry-result (run-cli ["add" "x"] {:env env :request (constantly {:ok false :kind :connection :error "down"})})]
+          (is (= 1 (:code sync-result)))
+          (is (str/includes? (:err sync-result) "spool line 2"))
+          (is (empty? (:requests sync-result)))
+          (is (= 1 (:code status-result)))
+          (is (str/includes? (:err status-result) "spool line 2"))
+          (is (= 1 (:code entry-result)))
+          (is (= before (slurp spool-path)))))
+      (testing "a failed batch preserves every unconfirmed entry"
+        (spool/rewrite! env entries)
+        (let [before (slurp spool-path)
+              {:keys [code err requests]}
+              (run-cli ["sync"]
+                       {:env env
+                        :request (constantly {:ok false :kind :http :status 500
+                                              :error {:code :qs/internal-error
+                                                      :message "boom"}})})]
+          (is (= 1 code))
+          (is (str/includes? err "HTTP 500"))
+          (is (str/includes? err "preserved"))
+          (is (= 1 (count requests)))
+          (is (= before (slurp spool-path)))))
+      (testing "a later failed chunk leaves only the remaining entries"
+        (let [many (vec (map spool-entry (range 1 102)))
+              calls (atom [])]
+          (spool/rewrite! env many)
+          (let [{:keys [code requests]}
+                (run-cli ["sync"]
+                         {:env env
+                          :request (fn [request]
+                                     (swap! calls conj request)
+                                     (if (= 1 (count @calls))
+                                       {:ok true :status 201
+                                        :data {:inserted 100 :skipped 0 :entries []}
+                                        :meta {:tx-id 1}}
+                                       {:ok false :kind :http :status 500
+                                        :error {:code :qs/internal-error :message "later failure"}}))})]
+            (is (= 1 code))
+            (is (= 2 (count requests)))
+            (is (= 100 (count (get-in @calls [0 :body]))))
+            (is (= 1 (count (get-in @calls [1 :body]))))
+            (is (= ["spool 101"] (mapv :log/body (:entries (spool/read-spool env))))))))
+      (testing "missing and empty spools finish with zero pending"
+        (spool/rewrite! env [])
+        (let [{:keys [code out requests]}
+              (run-cli ["sync"] {:env env :request (fn [_] (throw (AssertionError. "empty sync made a request")))})]
+          (is (zero? code))
+          (is (= "inserted 0, skipped 0, pending 0\n" out))
+          (is (empty? requests)))))))

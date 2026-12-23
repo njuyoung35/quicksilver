@@ -7,7 +7,9 @@
             [quicksilver.cli.config :as config]
             [quicksilver.cli.format :as fmt]
             [quicksilver.cli.http :as http]
-            [quicksilver.cli.pipe :as pipe])
+            [quicksilver.cli.pipe :as pipe]
+            [quicksilver.cli.spool :as spool]
+            [quicksilver.id.api :as qid])
   (:import [java.time Instant LocalDate LocalDateTime LocalTime OffsetDateTime ZoneId ZonedDateTime]
            [java.time.format DateTimeParseException]
            [java.util Date UUID]))
@@ -334,6 +336,17 @@
       (println "If the server is not running, start it with: just server")
       1)))
 
+(defn- spool-add-failure [entry result]
+  (let [outcome (spool/append! *env* entry)]
+    (binding [*out* *err*]
+      (println (str "Server unavailable: " (error-detail (:error result))))
+      (if (:ok outcome)
+        (do
+          (println (str "Spooled log entry " (:log/id entry) " at " (:path outcome)))
+          (println "Run \"qs sync\" when the server is available."))
+        (println (str "Error: could not write spool: " (:error outcome)))))
+    (if (:ok outcome) 3 1)))
+
 (defn- print-output [args settings data]
   (let [format-key (output-format settings)
         text (case format-key
@@ -432,24 +445,92 @@
         tags (parse-tags (:tag opts))
         kind (if (= ["checkpoint"] dispatch)
                :checkpoint
-               (parse-kind (:kind opts) dispatch))
-        at (when (:at opts)
-             (parse-at (:at opts) zone))
-        id (parse-id (:id opts) dispatch)
+               (or (parse-kind (:kind opts) dispatch) :entry))
+        at (if (:at opts) (parse-at (:at opts) zone) (Instant/now))
+        explicit-id (parse-id (:id opts) dispatch)
+        log-id (or explicit-id (qid/uuid-v7))
         props (when (contains? opts :props)
                 (parse-props (:props opts)))
-        entry (cond-> {:log/body body
-                       :log/tz tz}
+        entry (cond-> {:log/id log-id
+                       :log/at (Date/from at)
+                       :log/tz tz
+                       :log/kind kind
+                       :log/body body}
                 (seq tags) (assoc :log/tags tags)
-                kind (assoc :log/kind kind)
-                at (assoc :log/at (Date/from at))
-                id (assoc :log/id id)
                 props (assoc :log/props props))
         result (request! settings :post "/cmd/log" nil entry)]
-    (handle-result args settings result)))
+    (if (and (not (:ok result)) (http/retryable-failure? result))
+      (spool-add-failure entry result)
+      (handle-result args settings result))))
 
 (defn- checkpoint-command [args]
   (add-command args))
+
+(def ^:private sync-batch-size 100)
+
+(defn- print-spool-load-error [outcome]
+  (binding [*out* *err*]
+    (if-let [line (:line outcome)]
+      (println (str "Error: spool line " line ": " (:error outcome)))
+      (println (str "Error: " (:error outcome)))))
+  1)
+
+(defn- print-sync-failure [settings result]
+  (cond
+    (= :connection (:kind result))
+    (binding [*out* *err*]
+      (println (str "Error: sync failed: could not reach " (base-url settings) ": "
+                    (error-detail (:error result))))
+      (println "Remaining spool entries were preserved. Run \"qs sync\" again."))
+
+    (contains? #{401 403} (:status result))
+    (do
+      (print-auth-error result)
+      (binding [*out* *err*]
+        (println "Remaining spool entries were preserved. Run \"qs sync\" again.")))
+
+    :else
+    (binding [*out* *err*]
+      (println (str "Error: sync failed (HTTP " (:status result) "): "
+                    (error-detail (:error result))))
+      (when-let [details (some-> (:error result) :details)]
+        (when (seq details)
+          (println (str "Details: " (pr-str details)))))
+      (println "Remaining spool entries were preserved. Run \"qs sync\" again.")))
+  1)
+
+(defn- sync-command [args]
+  (let [settings (resolve-settings args)
+        status? (boolean (get-in args [:opts :status]))
+        loaded (spool/read-spool *env*)]
+    (cond
+      (not (:ok loaded))
+      (print-spool-load-error loaded)
+
+      status?
+      (print-output args settings {:path (:path loaded)
+                                   :pending (count (:entries loaded))})
+
+      :else
+      (let [entries (:entries loaded)]
+        (if (empty? entries)
+          (print-output args settings {:inserted 0 :skipped 0 :pending 0})
+          (loop [remaining (vec entries) inserted 0 skipped 0]
+            (let [batch (vec (take sync-batch-size remaining))
+                  result (request! settings :post "/cmd/logs" nil batch)
+                  data (:data result)]
+              (if-not (:ok result)
+                (print-sync-failure settings result)
+                (let [inserted (+ inserted (or (:inserted data) 0))
+                      skipped (+ skipped (or (:skipped data) 0))
+                      remaining (vec (drop (count batch) remaining))
+                      rewrite (spool/rewrite! *env* remaining)]
+                  (if-not (:ok rewrite)
+                    (print-spool-load-error rewrite)
+                    (if (empty? remaining)
+                      (print-output args settings
+                                    {:inserted inserted :skipped skipped :pending 0})
+                      (recur remaining inserted skipped))))))))))))
 
 (defn- focus-command [args]
   (let [settings (resolve-settings args)
@@ -671,6 +752,7 @@
              "  qs whoami"
              "  qs export -o backup.edn"
              "  qs add \"first log\" -t qs,m2"
+             "  qs sync --status"
              "  qs config init"
              "  qs grep \"부분일치\""
              "  qs browse --format edn"]}
@@ -700,6 +782,13 @@
                  :ref "<path>"}
            :force {:coerce :boolean
                    :desc "Overwrite existing regular files when using --out"}}}
+   {:cmds ["sync"]
+    :doc "Flush spooled log entries to the server"
+    :fn sync-command
+    :restrict true
+    :restrict-args true
+    :spec {:status {:coerce :boolean
+                    :desc "Show the spool path and pending count without sending"}}}
    {:cmds ["add"]
     :doc "Append a log entry"
     :fn add-command

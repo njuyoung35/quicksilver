@@ -9,7 +9,7 @@
 | **M0** | 규약 문서화 및 이중 시간 Log 도메인 계약 고정 | `docs/`, `components/log` | Polylith, Malli, `clj-kondo`, `mise`, `just` | `just check` 무경고 + UUIDv7/v5·소급·마이그레이션 케이스 포함 단위 테스트 통과 | 완료 |
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
 | **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `bases/cli`, `projects/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
-| **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id`(예정) | Tailscale, Bearer 토큰, Datalevin EDN 백업, Babashka | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 진행중 |
+| **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id` | Tailscale, Bearer 토큰, `components/id`, EDN Lines 스풀, Datalevin EDN 백업, Babashka | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 진행중 |
 | **M4** | 정체성·지칭, 생명주기, Human/Machine 평면 분리 | `components/proto`, `components/entity`, `components/life`, `components/machine`(예정) | Malli, Datalevin, AVET 큐, 정책 EDN, `epoch` | 지칭 역추적, 가상·확정 전이 분리, 기계 계층 정리 뒤 인간 정본 복원 유지 | 예정 |
 | **M5** | 사용자 문서 핸들, 파생 검색 캐시, 후속 클라이언트 | `/home/user/*`, `:doc/*`, 벡터 캐시, 모바일·MCP 진입점(예정) | `.md`, CAS, Datalevin HNSW, PWA/Android, MCP | 외부 파일 저장 충돌 확인, 캐시 재구축, 모바일·MCP 경계 연동 | 예정 |
 
@@ -47,7 +47,7 @@
 - [x] **`TX-019`**: CLI 소스·테스트를 `bases/cli`로, 무의존 Babashka 구성을 `projects/cli`로 이관. `qs` 동작·계약과 서버 경계 유지
 - [x] **`TX-020`**: [현행 계약](contracts.md)을 5장 경계 기판으로 재편하고, 설계·운영 세칙을 이관. [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md) 고정(코드 무변경).
 - [x] **`TX-021`**: 관리자용 `GET /sys/export`·`qs export`·SHA-256 사이드카와 빈 DB 복원·재추출 동치 드릴. 변조·비빈 DB 거부와 실제 재기동 후 로그·일일 실체 보존 검증.
-- [ ] **`TX-022`**: 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.edn`)과 `qs sync`. 기존 배치 적재의 멱등성을 이용해 최초 UUIDv7을 재사용하고, 이 시점에 외부 의존성 0 순수 `.cljc` `components/id`(UUIDv7/v5)를 추출한다. Babashka `:deps {}` 유지.
+- [x] **`TX-022`**: 데스크톱 오프라인 스풀(`~/.local/state/quicksilver/spool.ednl`)과 `qs sync`. 기존 배치 적재의 멱등성을 이용해 최초 UUIDv7을 재사용하고, 외부 의존성 0 순수 `.cljc` `components/id`(UUIDv7/v5)를 추출. Babashka `:deps {}` 유지.
 - [ ] **`TX-023`**: 상주 운영·토큰 위생. 루프백과 Tailscale HTTPS, 파일 권한·교체·회수, Fail-Closed 및 운영 장애 대응을 검증.
 
 ### M4 — 지칭·생명주기와 인간/기계 평면 분리

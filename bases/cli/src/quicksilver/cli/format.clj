@@ -101,6 +101,17 @@
        (contains? data :logs)
        (contains? data :days)))
 
+(defn- sync-data? [data]
+  (and (map? data)
+       (contains? data :inserted)
+       (contains? data :skipped)
+       (contains? data :pending)))
+
+(defn- spool-status? [data]
+  (and (map? data)
+       (contains? data :path)
+       (contains? data :pending)))
+
 (defn- log-entry? [data]
   (and (map? data)
        (contains? data :log/body)
@@ -166,6 +177,15 @@
 
 (defn- pretty-stats [{:keys [logs days]}]
   (str "logs: " (or logs 0) ", days: " (or days 0)))
+
+(defn- pretty-sync [{:keys [inserted skipped pending]}]
+  (str "inserted " (or inserted 0)
+       ", skipped " (or skipped 0)
+       ", pending " (or pending 0)))
+
+(defn- pretty-spool-status [{:keys [path pending]}]
+  (str "spool: " path "\n"
+       "pending: " (or pending 0)))
 
 (defn- pretty-props [data]
   (if (empty? data)
@@ -238,6 +258,8 @@
     (resolved-config? data) (format-config-pretty data)
     (whoami-data? data) (pretty-whoami data)
     (day-view? data) (pretty-day-view data)
+    (sync-data? data) (pretty-sync data)
+    (spool-status? data) (pretty-spool-status data)
     (append-data? data) (pretty-append data)
     (health-data? data) (pretty-health data)
     (stats-data? data) (pretty-stats data)
