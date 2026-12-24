@@ -1,11 +1,15 @@
 {:source-paths #{"components" "bases"}
  :layers {:id     {:defined-by "^quicksilver\\.id\\..*"
+                    :accesses-layers #{}}
+          :proto  {:defined-by "^quicksilver\\.proto\\..*"
                    :accesses-layers #{}}
           :log    {:defined-by "^quicksilver\\.log\\..*"
-                   :accesses-layers #{:id}}
+                   :accesses-layers #{:id :proto}}
+          :entity {:defined-by "^quicksilver\\.entity\\..*"
+                   :accesses-layers #{:id :proto}}
           :store  {:defined-by "^quicksilver\\.store\\..*"
-                   :accesses-layers #{:log}}
+                   :accesses-layers #{:id :proto :log :entity}}
           :server {:defined-by "^quicksilver\\.server\\..*"
-                   :accesses-layers #{:log :store}}
+                   :accesses-layers #{:id :proto :log :entity :store}}
           :cli    {:defined-by "^quicksilver\\.cli\\..*"
                    :accesses-layers #{:id}}}}

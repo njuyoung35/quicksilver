@@ -160,7 +160,9 @@
                   (is (true? (deref logs-read 10000 ::timeout)))
                   (append! conn (random-uuid) late-sys-at late-sys-at {:log/body "after snapshot read began"})
                   (is (:ok (store/set-day-focus! conn {:day/key "2026-12-19" :day/focus "새 집중"})))
-                  ;; Warm the newer day state before the pinned reader continues.
+                  (is (:ok (store/create-anchor! conn {:desigs [{:desig/scheme :code :desig/value "QS-NEW"}]})))
+                   ;; Warm the newer day and anchor state before the pinned reader continues.
+                  (is (= 1 (count (store/list-anchors conn))))
                   (is (= "새 집중" (:day/focus (first (db/all-days conn)))))
                   (finally (deliver release true)))
                 (let [captured (deref snapshot 10000 ::timeout)]
@@ -170,6 +172,8 @@
               (is (< (get-in before [:meta :tx-id]) (get-in after [:meta :tx-id])))
               (is (= {:tx-id (store/tx-id conn)} (:meta after)))
               (is (= 5 (count (get-in after [:data :logs]))))
+              (is (= :active (get-in after [:data :anchors 0 :anchor/status])))
+              (is (= "QS-NEW" (get-in after [:data :desigs 0 :desig/norm])))
               (is (= "새 집중" (get-in after [:data :days 0 :day/focus]))))))))))
 
 (deftest initially-unsafe-targets-never-open-datalevin
@@ -286,3 +290,95 @@
               (is (str/includes? (get-in result [:error :message]) "not equivalent"))))
           (is (= 2 (count @opened)))
           (is (not-any? (fn [^Path path] (Files/exists (Path/.getParent path) no-follow-links)) @opened)))))))
+
+(def ^:private source-anchor #uuid "019b0000-0000-7000-8000-000000000021")
+(def ^:private target-anchor #uuid "019b0000-0000-7000-8000-000000000022")
+(def ^:private retired-handle #uuid "019b0000-0000-7000-8000-000000000031")
+(def ^:private retired-code #uuid "019b0000-0000-7000-8000-000000000032")
+(def ^:private active-handle #uuid "019b0000-0000-7000-8000-000000000033")
+
+(defn- seed-entity-history! [conn]
+  (let [old-time #inst "2026-12-22T00:00:00Z"]
+    (is (:ok (store/create-anchor! conn {:anchor/id target-anchor :anchor/tags #{} :anchor/props {:keep "그대로"}}
+                                   {:now late-sys-at})))
+    (is (:ok (store/create-anchor! conn {:anchor/id source-anchor
+                                         :desigs [{:desig/id retired-code :desig/scheme :code :desig/value " QS-CORE "}
+                                                  {:desig/id retired-handle :desig/scheme :handle :desig/value "@OLD"}]}
+                                   {:now old-time})))
+    (is (:ok (store/merge-anchor! conn source-anchor target-anchor {:now late-sys-at})))
+    (is (:ok (store/add-desig! conn {:desig/id active-handle :desig/target target-anchor
+                                     :desig/scheme :handle :desig/value "@old" :desig/primary? true}
+                               {:now late-sys-at})))))
+
+(deftest primary-entity-snapshot-round-trip-and-rebuild-of-unique-keys
+  (with-temp-dir
+    (fn [^Path root]
+      (with-conn (Path/.resolve root "source")
+        (fn [conn]
+          (seed-ledger! conn)
+          (seed-entity-history! conn)
+          (let [snapshot (store/export-snapshot conn)
+                file (Path/.resolve root "extended.edn")
+                target (Path/.resolve root "restored")]
+            (is (= [source-anchor target-anchor] (mapv :anchor/id (:anchors snapshot))))
+            (is (= [retired-handle retired-code active-handle] (mapv :desig/id (:desigs snapshot))))
+            (is (= [source-anchor source-anchor target-anchor] (mapv :desig/target (:desigs snapshot))))
+            (is (valid-snapshot? snapshot))
+            (is (:ok (store/export-all->edn! conn file)))
+            (is (not (str/includes? (read-text file) "unique-key")))
+            (is (store/snapshots-equivalent? snapshot (edn/read-string (read-text file))))
+            (is (not (store/snapshots-equivalent? snapshot (update snapshot :anchors (comp vec reverse)))))
+            (is (not (store/snapshots-equivalent? snapshot (update snapshot :desigs (comp vec reverse)))))
+            (let [hex (write-checksum! file)
+                  options {:require-checksum? true}
+                  drill (store/drill-backup-edn! file options)
+                  restore (store/restore-edn-to-empty-dir! file target options)]
+              (is (:ok drill) (pr-str drill))
+              (is (:ok restore) (pr-str restore))
+              (is (= {:logs 4 :days 2 :sha256 hex} (:data drill) (:data restore))))
+            (with-conn target
+              (fn [restored]
+                (let [view (d/db restored)
+                      stored-key (fn [id]
+                                   (:desig/unique-key (d/pull view [:desig/unique-key] [:desig/id id])))
+                      round-trip (store/export-snapshot restored)]
+                  (is (store/snapshots-equivalent? snapshot round-trip))
+                  (is (= "code:QS-CORE" (stored-key retired-code)))
+                  (is (= "handle:old" (stored-key active-handle)))
+                  (is (nil? (stored-key retired-handle)))
+                  (is (= target-anchor (get-in (store/resolve-sign restored "@OLD") [:anchor :anchor/id])))
+                  (is (= :redirected (:status (store/resolve-sign restored "QS-CORE"))))
+                  (is (= :qs/conflict
+                         (get-in (store/add-desig! restored {:desig/target target-anchor :desig/scheme :code
+                                                             :desig/value "qs-core"}) [:error :code])))
+                  (is (:ok (store/import-edn! restored file)))
+                  (is (store/snapshots-equivalent? snapshot (store/export-snapshot restored))))))))))))
+
+(deftest legacy-v1-without-entity-vectors-remains-lossless
+  (with-temp-dir
+    (fn [^Path root]
+      (with-conn (Path/.resolve root "source")
+        (fn [conn]
+          (seed-ledger! conn)
+          (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs)
+                file (Path/.resolve root "tx-021.edn")
+                target (Path/.resolve root "legacy-restore")]
+            (write-text! file (pr-str legacy))
+            (let [hex (write-checksum! file)
+                  options {:require-checksum? true}
+                  drill (store/drill-backup-edn! file options)
+                  restore (store/restore-edn-to-empty-dir! file target options)]
+              (is (:ok drill) (pr-str drill))
+              (is (:ok restore) (pr-str restore))
+              (is (= {:logs 4 :days 2 :sha256 hex} (:data drill) (:data restore))))
+            (with-conn target
+              (fn [restored]
+                (let [after (store/export-snapshot restored)]
+                  (is (store/snapshots-equivalent? legacy after))
+                  (is (= [] (:anchors after) (:desigs after)))
+                  (is (= late-sys-at (get-in after [:logs 0 :log/sys-at])))
+                  (is (= [focused-day unfocused-day] (:days after)))
+                  (let [imported (store/import-edn! restored file)]
+                    (is (:ok imported))
+                    (is (= {:inserted 0 :skipped 4} (get-in imported [:data :logs])))
+                    (is (store/snapshots-equivalent? legacy (store/export-snapshot restored)))))))))))))

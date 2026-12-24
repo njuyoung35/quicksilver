@@ -11,7 +11,7 @@
 
 | 문서 | 책임 | 범위 |
 |---|---|---|
-| [핵심 계약](contracts.md) | 경계 계약 기판 | 현재 구현된 M0–M3의 데이터 형태·경로·응답·CLI 경계만 정본으로 기록 |
+| [핵심 계약](contracts.md) | 경계 계약 기판 | 구현된 M0–M4 범위의 데이터·저장소와 현행 HTTP·CLI 경계만 정본으로 기록 |
 | 이 문서와 [ADR 디렉터리](adr/) | 설계 정책·결정 근거 | 채택·보류 기준, 브릭·호스트 경계와 선택의 이유 |
 | [운영 런북](operations.md) | 기동·운영 세칙 | 인증 설정, 파일 권한, 배포·검증·장애 대응 |
 
@@ -20,16 +20,18 @@
 | 계층 | 구조 대상 | 호스트와 책임 | 상태 |
 |---|---|---|---|
 | 0. 기반 | `components/id` | JVM·JS에서 공유하는 외부 의존성 0의 순수 `.cljc` UUIDv7/v5 식별자. `log`와 `cli`가 공유한다. | M3 완료 (`TX-022`) |
-| 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), JS 분기는 정적 린트 범위 |
-| 2. 저장소 | `components/store` | JVM에서 Datalevin을 단일 정본으로 사용한다. 불변 `:log/*` 원장과 가변 `:day/*` 실체의 스키마, 저장·조회, 마크다운/EDN 백업·복원을 맡는다. | M1 완료 (`TX-011`) |
+| 0. 기반 | `components/proto` | Malli만 의존하는 순수 `.cljc` 시간·시간대, 공통 스키마, 결과 봉투, `props` 규약. `log`와 `entity`가 공유하며 포매터는 포함하지 않는다. | M4 (`TX-025`) |
+| 1. 도메인 | `components/log` | JVM·JS에서 공유하는 순수 `.cljc` 로그 계약, 정규화, EDN 중간 표현과 렌더링. DB·HTTP·CLI 어댑터를 포함하지 않는다. | M0 완료 (`TX-008`), 공통 규약 추출 (`TX-025`), JS 분기는 정적 린트 범위 |
+| 1. 도메인 | `components/entity` | 위치나 이름과 독립된 `:anchor/*` 정체성, `:desig/*` 기호의 정규화와 순수 해석·병합 추적. DB나 로그 도메인에 의존하지 않는다. | M4 (`TX-025`), HTTP·CLI 노출은 `TX-026` |
+| 2. 저장소 | `components/store` | Datalevin에 `:log/*`, `:day/*`, `:anchor/*`, `:desig/*` 정본을 저장한다. 파생 유일 키를 별도로 관리하며 Primary 스냅샷에 포함하지 않는다. | M1 (`TX-011`), M4 앵커·지칭 및 백업 확장 (`TX-025`) |
 | 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문과 SHA-256 전용 토큰 엔트리 생성, `SIGTERM` 안전 종료를 포함하며 요청을 공개 브릭 API에 위임한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`), 상주 운영 완료 (`TX-023`) |
 | 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`) 및 구조 이관 (`TX-019`) 완료 |
 
-**활성 토폴로지**는 위 표의 `id`·`log`·`store` 컴포넌트와 `server`·`cli` 베이스다. [M4–M5 예정 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에 따른다. 예정 브릭과 저장 경계는 현재 배치나 핵심 계약에 포함하지 않는다.
+**활성 토폴로지**는 위 표의 `id`·`proto`·`log`·`entity`·`store` 컴포넌트와 `server`·`cli` 베이스다. [M4–M5 예정 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에 따른다. 예정 브릭은 현재 배치나 핵심 계약에 포함하지 않는다.
 
-서버 측 브릭에는 `server` → `store`/`log`, `store` → `log` 방향만 허용하고, `log`와 `cli`는 `id`만 참조한다. `components/id`는 다른 브릭에 의존하지 않는다. 클라이언트의 HTTP 호출은 브릭 간 네임스페이스 의존성이 아니다.
+`id`와 `proto`는 브릭 간 의존성이 없고, 동위의 `log`와 `entity`는 서로 참조하지 않는다. `store`에 `id`·`proto`·`log`·`entity`를, `server`에는 이 브릭들과 `store` 참조를 허용한다. `cli`의 유일한 브릭 의존성은 `id`이며 HTTP 호출은 네임스페이스 의존성이 아니다.
 
-`projects/server`는 `components/id`, `components/log`, `components/store`, `bases/server`를 조립하는 프로덕션 배포 단위다. nREPL·`integrant.repl`·Portal·`test.check`·`matcher-combinators`는 이 프로젝트에 포함하지 않는다. 서버 측 개발 도구와 JVM 테스트는 `development` 프로젝트 문맥에서만 실행한다.
+`projects/server`는 `components/id`, `components/proto`, `components/log`, `components/entity`, `components/store`, `bases/server`를 조립하는 프로덕션 배포 단위다. nREPL·`integrant.repl`·Portal·`test.check`·`matcher-combinators`는 이 프로젝트에 포함하지 않는다. 서버 측 개발 도구와 JVM 테스트는 `development` 프로젝트 문맥에서만 실행한다.
 
 개발 진입점은 `just dev`다. 앱 HTTP 관문은 기본 `18081`이며, 개발 전용 nREPL `8001`·헤드리스 Portal `8002`와 분리한다. 두 개발 포트는 SSH 터널 전용이고 Tailscale 등 외부 노출 경로에 포함하지 않는다.
 
@@ -42,11 +44,11 @@
 화살표는 **소비자 → 공급자** 방향의 의존성을 뜻한다. 예정 화살표는 현재 Polylith 설정이나 `clj-depend` 규칙이 아니다.
 
 ```text
-활성 (M0–M3)
-  server → store, log
-  store  → log
-  log    → id
-  cli    → id
+활성 (M0–M4, TX-025까지의 실제 의존)
+  server      → store, log
+  store       → log, entity, proto
+  log, entity → id, proto
+  cli         → id
 
 예정 (M4–M5, 위 활성 경계 유지)
   server·상위 읽기 어댑터 → store     (확정 사실 조회)
@@ -56,13 +58,13 @@
     horizon     → entity, ttt의 공개 사실 계약
     format.cljc → log 도메인 지식 (log 내부)
 
-  store                 → entity, ttt, evt의 공개 도메인 계약
-  log, entity, ttt, evt → proto (공통 계약)
-  entity, evt           → id    (공통 식별자)
+  store    → ttt, evt의 공개 도메인 계약
+  ttt, evt → proto (공통 계약)
+  evt      → id    (공통 식별자)
   store ─╳→ horizon             (저장소의 렌즈 의존 금지)
 ```
 
-- 바닥의 `components/id`는 이미 추출했다(`TX-022`). `components/proto`는 두 번째 도메인 `components/entity`가 착수하는 `TX-025`에만 추출한다. Malli만 의존하며 결과 봉투, 시간대·시간, 공통 스키마와 `props` 프로토콜을 공유한다.
+- `components/id`는 `TX-022`, `components/proto`는 두 번째 도메인 `components/entity`가 착수한 `TX-025`에 추출했다. `proto`는 Malli만 의존하며 ID나 도메인 브릭에는 의존하지 않는다.
 - 도메인 1계층의 `components/ttt`는 확정 상태와 전이 규칙을 다룬다. `components/store`는 확정 사실을 저장하고 계산 마감 `:ttt/due-at`을 AVET 글로벌 큐로 조회한다. 큐에서 읽은 대상을 확정하는 Janitor의 쓰기와 비인간 보조 원장 `components/evt`의 실행 기록은 읽기 투영과 별개다.
 - `components/horizon`은 [`format.cljc`](../components/log/src/quicksilver/log/format.cljc)와 같은 위상의 **상위 읽기 투영 렌즈**다. 상위 호출자가 `store`에서 읽은 사실을 값으로 넘겨주면 순수 `.cljc` 함수가 시야와 플래그를 계산한다. `components/store`는 `horizon`에 의존하지 않으며, 렌즈도 저장소에 직접 접근하거나 결과를 DB에 쓰지 않는다. 두 렌즈는 공통 바닥 추출 대상이 아니다.
 
@@ -70,9 +72,9 @@
 
 | 계층 | 저장·백업·GC 원칙 |
 |---|---|
-| **Primary** | `:log/*`·`:day/*`·`:anchor/*`·`:desig/*`·`:term/*`, `:doc/*` 핸들, `:ttt/*` 사실부와 정책 EDN은 재계산할 수 없는 정본이다. DB 정본은 단일 평문 `.edn` 스냅샷과 무손실 복원 드릴이 필수이며 자동 삭제하지 않는다. 정책 EDN은 Git으로 관리한다. 물리 `.md` 본문은 External Primary(Git/FS), 동기화 확정 전 `spool.ednl`은 In-flight Primary로 보존한다. |
+| **Primary** | `:log/*`·`:day/*`·`:anchor/*`·`:desig/*`를 현재 단일 평문 `.edn` 스냅샷에 담는다. 이어서 `:term/*`, `:doc/*` 핸들, `:ttt/*` 사실부를 후속 TX에서 다룬다. 정본은 무손실 복원 드릴이 필수이며 자동 삭제하지 않는다. 정책 EDN은 Git으로 관리하고 물리 `.md` 본문은 External Primary(Git/FS), 동기화 확정 전 `spool.ednl`은 In-flight Primary로 보존한다. |
 | **Aux** | `:evt/*`는 Primary 백업과 분리된 `.edn.zst` 아카이브와 종류별 보존 정책으로 관리한다. Primary의 참조가 있거나 `:evt/pinned? true`인 이벤트는 만료 GC에서 제외한다. 초고빈도 원본은 External Aux로 남기고 요약 이벤트에 URI만 둔다. |
-| **Derived** | `:ttt/due-at`·AVET, 메모리 전용 `horizon`, 언급 역추적, 인출 단서 후보와 FTS·HNSW는 정본 백업에 넣지 않는다. `gen`(GC 세대) 또는 `run`(생성 실행 UUIDv7 포인터) 단위로 폐기·재구축할 수 있다. `:cue/*` 또는 `:hint/*` 스키마는 M5 실제 소비자가 생길 때까지 보류한다. |
+| **Derived** | `:desig/unique-key`는 스냅샷에서 제외하고 복원 시 다시 만든다. 향후 `:ttt/due-at`·AVET, 메모리 전용 `horizon`, 언급 역추적과 검색 캐시도 정본 백업과 분리한다. 파생 캐시는 `gen`(GC 세대) 또는 `run`(생성 실행 UUIDv7 포인터) 단위로 폐기·재구축할 수 있다. `:cue/*` 또는 `:hint/*` 스키마는 M5 실제 소비자가 생길 때까지 보류한다. |
 
 ## 공간·데이터 경계
 

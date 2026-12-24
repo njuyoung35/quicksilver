@@ -1,7 +1,9 @@
 {:paths []
  :deps {org.clojure/clojure {:mvn/version "1.12.3"}
         quicksilver/id {:local/root "../../components/id"}
-        quicksilver/log {:local/root "../../components/log"}
+        quicksilver/proto {:local/root "../../components/proto"}
+         quicksilver/log {:local/root "../../components/log"}
+         quicksilver/entity {:local/root "../../components/entity"}
         quicksilver/store {:local/root "../../components/store"}
         quicksilver/server {:local/root "../../bases/server"}}
  :aliases {:server {:jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"

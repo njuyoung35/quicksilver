@@ -1,6 +1,7 @@
 (ns quicksilver.store.api
   (:require [malli.core :as m]
             [quicksilver.store.db :as db]
+            [quicksilver.store.entity :as entity]
             [quicksilver.store.export :as export]
             [quicksilver.store.nav :as nav]
             [quicksilver.store.schema :as schema]))
@@ -82,11 +83,86 @@
   ([conn-or-db day out-path] (export/export-day->md! conn-or-db day out-path))
   ([conn-or-db day out-path options] (export/export-day->md! conn-or-db day out-path options)))
 
+;; Raw input stays :any so normalization failures return the domain error envelope.
+(m/=> create-anchor!
+      [:function
+       [:=> [:cat schema/conn :any] schema/anchor-result]
+       [:=> [:cat schema/conn :any schema/entity-write-options] schema/anchor-result]])
+(defn create-anchor!
+  "Create an anchor and all optional :desigs atomically."
+  ([conn input] (create-anchor! conn input {}))
+  ([conn input options] (entity/create-anchor! conn input options)))
+
+;; Raw input stays :any so normalization failures return the domain error envelope.
+(m/=> add-desig!
+      [:function
+       [:=> [:cat schema/conn :any] schema/desig-result]
+       [:=> [:cat schema/conn :any schema/entity-write-options] schema/desig-result]])
+(defn add-desig!
+  "Attach a designation to its :desig/target."
+  ([conn input] (add-desig! conn input {}))
+  ([conn input options] (entity/add-desig! conn input options)))
+
+(m/=> retire-desig!
+      [:function
+       [:=> [:cat schema/conn :uuid] schema/desig-result]
+       [:=> [:cat schema/conn :uuid schema/entity-write-options] schema/desig-result]])
+(defn retire-desig!
+  ([conn id] (retire-desig! conn id {}))
+  ([conn id options] (entity/retire-desig! conn id options)))
+
+(m/=> set-primary-desig! [:=> [:cat schema/conn :uuid] schema/desig-result])
+(defn set-primary-desig! [conn id]
+  (entity/set-primary-desig! conn id))
+
+(m/=> archive-anchor!
+      [:function
+       [:=> [:cat schema/conn :uuid] schema/anchor-result]
+       [:=> [:cat schema/conn :uuid schema/entity-write-options] schema/anchor-result]])
+(defn archive-anchor!
+  ([conn id] (archive-anchor! conn id {}))
+  ([conn id options] (entity/change-archive-status! conn id :archived options)))
+
+(m/=> unarchive-anchor!
+      [:function
+       [:=> [:cat schema/conn :uuid] schema/anchor-result]
+       [:=> [:cat schema/conn :uuid schema/entity-write-options] schema/anchor-result]])
+(defn unarchive-anchor!
+  ([conn id] (unarchive-anchor! conn id {}))
+  ([conn id options] (entity/change-archive-status! conn id :active options)))
+
+(m/=> merge-anchor!
+      [:function
+       [:=> [:cat schema/conn :uuid :uuid] schema/anchor-result]
+       [:=> [:cat schema/conn :uuid :uuid schema/entity-write-options] schema/anchor-result]])
+(defn merge-anchor!
+  "Merge active anchors by retiring the source's designations without changing their owner."
+  ([conn source-id target-id] (merge-anchor! conn source-id target-id {}))
+  ([conn source-id target-id options] (entity/merge-anchor! conn source-id target-id options)))
+
+(m/=> get-anchor [:=> [:cat schema/conn-or-db :uuid] [:maybe schema/anchor]])
+(defn get-anchor [conn-or-db id]
+  (entity/get-anchor conn-or-db id))
+
+(m/=> get-anchor-with-desigs [:=> [:cat schema/conn-or-db :uuid] [:maybe schema/anchor-with-desigs]])
+(defn get-anchor-with-desigs
+  "Read the named anchor's designations separately from those of its merged predecessors."
+  [conn-or-db id]
+  (entity/get-anchor-with-desigs conn-or-db id))
+
+(m/=> list-anchors [:=> [:cat schema/conn-or-db] [:vector schema/anchor]])
+(defn list-anchors [conn-or-db]
+  (entity/list-anchors conn-or-db))
+
+(m/=> resolve-sign [:=> [:cat schema/conn-or-db schema/sign] schema/resolve-result])
+(defn resolve-sign [conn-or-db sign]
+  (entity/resolve-sign conn-or-db sign))
+
 (def snapshot-schema schema/log-dump)
 
 (m/=> export-snapshot [:=> [:cat schema/conn-or-db] schema/log-dump])
 (defn export-snapshot
-  "Return a bare v1 snapshot of the logs and days in one consistent read view."
+  "Return a bare v1 Primary snapshot in one consistent read view."
   [conn-or-db]
   (export/export-snapshot conn-or-db))
 
@@ -115,7 +191,7 @@
 
 (m/=> snapshots-equivalent? [:=> [:cat schema/log-dump schema/log-dump] :boolean])
 (defn snapshots-equivalent?
-  "Compare snapshots exactly, ignoring only their :exported-at timestamps."
+  "Ignore :exported-at; compare everything else, treating absent v1 entity vectors as empty."
   [left right]
   (export/snapshots-equivalent? left right))
 

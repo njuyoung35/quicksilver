@@ -90,9 +90,7 @@
   (core/sort-timeline entries))
 
 (m/=> summarize-prop-keys
-      [:=>
-       [:cat [:seqable [:map [:log/props {:optional true} [:maybe [:map-of :keyword :any]]]]]]
-       [:map-of :keyword [:map [:count pos-int?] [:types [:map-of :keyword pos-int?]]]]])
+      [:=> [:cat [:seqable schema/prop-summary-entry]] schema/prop-summary])
 (defn summarize-prop-keys
   "Return {:count n :types {type n}} for each observed property key."
   [entries]

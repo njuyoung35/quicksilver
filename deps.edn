@@ -11,7 +11,9 @@
  :aliases
  {:dev {:extra-paths ["development/src"]
         :extra-deps {quicksilver/id {:local/root "components/id"}
-                     quicksilver/log {:local/root "components/log"}
+                     quicksilver/proto {:local/root "components/proto"}
+                      quicksilver/log {:local/root "components/log"}
+                      quicksilver/entity {:local/root "components/entity"}
                      quicksilver/store {:local/root "components/store"}
                      quicksilver/server {:local/root "bases/server"}
                      quicksilver/cli {:local/root "bases/cli"}
@@ -22,7 +24,8 @@
         :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
                    "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
   :nrepl {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}}}
-  :test {:extra-paths ["components/id/test" "components/log/test" "components/store/test" "bases/server/test"]
+  :test {:extra-paths ["components/id/test" "components/proto/test" "components/log/test"
+                        "components/entity/test" "components/store/test" "bases/server/test"]
          :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
                     "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
   :fmt {:extra-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}

@@ -1,28 +1,22 @@
 (ns quicksilver.log.schema
-  (:require [clojure.string :as str]
-            [malli.core :as m]
-            [malli.error :as me]))
+  (:require [malli.core :as m]
+            [malli.error :as me]
+            [quicksilver.proto.api :as proto]))
 
 (def log-kind [:enum :entry :checkpoint])
 
 (defn valid-instant? [value]
-  (and (inst? value)
-       #?(:clj (try
-                 (integer? (inst-ms value))
-                 (catch ArithmeticException _ false))
-          :cljs (js/Number.isFinite (inst-ms value)))))
+  (proto/valid-instant? value))
 
-(def timestamp
-  [:fn {:error/message "must be a valid instant"} valid-instant?])
+(def timestamp proto/timestamp)
+(def day proto/iso-day)
+(def ^:private day-validator (m/validator day))
 
-(def day [:re #"^\d{4}-\d{2}-\d{2}$"])
+(defn valid-day? [value]
+  (day-validator value))
+
+;; Keep the legacy schema permissive; normalization reports invalid IANA zones.
 (def ^:private zone-identifier [:string {:min 1}])
-(def ^:private body-schema
-  [:and :string
-   [:fn {:error/message "must not be blank"}
-    (fn [body] (and (string? body) (not (str/blank? body))))]])
-(def ^:private tags [:set :keyword])
-(def ^:private props [:map-of :keyword :any])
 
 (def log-entry-input
   [:map
@@ -32,9 +26,9 @@
    [:log/tz {:optional true} zone-identifier]
    [:log/day {:optional true} day]
    [:log/kind {:optional true :default :entry} log-kind]
-   [:log/body body-schema]
-   [:log/tags {:optional true} tags]
-   [:log/props {:optional true} props]])
+   [:log/body proto/non-blank-string]
+   [:log/tags {:optional true} proto/tags]
+   [:log/props {:optional true} proto/props-schema]])
 
 (def log-entry
   [:map
@@ -44,9 +38,14 @@
    [:log/tz zone-identifier]
    [:log/day day]
    [:log/kind log-kind]
-   [:log/body body-schema]
-   [:log/tags {:optional true} tags]
-   [:log/props {:optional true} props]])
+   [:log/body proto/non-blank-string]
+   [:log/tags {:optional true} proto/tags]
+   [:log/props {:optional true} proto/props-schema]])
+
+(def prop-summary-entry
+  [:map [:log/props {:optional true} [:maybe proto/props-schema]]])
+
+(def prop-summary proto/prop-summary)
 
 (def ^:private input-validator (m/validator log-entry-input))
 (def ^:private input-explainer (m/explainer log-entry-input))

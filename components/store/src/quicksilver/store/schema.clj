@@ -2,7 +2,9 @@
   (:require [datalevin.core :as d]
             [malli.core :as m]
             [malli.error :as me]
-            [quicksilver.log.api :as log])
+            [quicksilver.entity.api :as entity]
+            [quicksilver.log.api :as log]
+            [quicksilver.proto.api :as proto])
   (:import [java.io File]
            [java.nio.file Path]))
 
@@ -23,9 +25,31 @@
              :db/unique :db.unique/identity}
    :day/focus {:db/valueType :db.type/string}
    :day/updated-at {:db/valueType :db.type/instant}
-   :day/tz {:db/valueType :db.type/string}})
+   :day/tz {:db/valueType :db.type/string}
+   :anchor/id {:db/valueType :db.type/uuid
+               :db/unique :db.unique/identity}
+   :anchor/status {:db/valueType :db.type/keyword}
+   :anchor/created-at {:db/valueType :db.type/instant}
+   :anchor/updated-at {:db/valueType :db.type/instant}
+   :anchor/merged-into {:db/valueType :db.type/uuid}
+   ;; A scalar EDN set preserves the distinction between absent and empty tags.
+   :anchor/tags {}
+   :anchor/props {}
+   :desig/id {:db/valueType :db.type/uuid
+              :db/unique :db.unique/identity}
+   :desig/target {:db/valueType :db.type/uuid}
+   :desig/scheme {:db/valueType :db.type/keyword}
+   :desig/value {:db/valueType :db.type/string
+                 :db/fulltext true}
+   :desig/norm {:db/valueType :db.type/string}
+   :desig/primary? {:db/valueType :db.type/boolean}
+   :desig/valid-from {:db/valueType :db.type/instant}
+   :desig/retired-at {:db/valueType :db.type/instant}
+   :desig/props {}
+   :desig/unique-key {:db/valueType :db.type/string
+                      :db/unique :db.unique/value}})
 
-(def day-key [:re #"^\d{4}-\d{2}-\d{2}$"])
+(def day-key proto/iso-day)
 
 (def path-like
   [:or
@@ -89,7 +113,7 @@
   [:map
    [:ok [:= false]]
    [:error [:map
-            [:code [:enum :qs/invalid-input :qs/unauthorized :qs/not-found :qs/internal]]
+            [:code [:enum :qs/invalid-input :qs/unauthorized :qs/not-found :qs/conflict :qs/internal]]
             [:message :string]
             [:details :map]]]])
 
@@ -128,11 +152,7 @@
    [:checkpoints [:vector stored-log-entry]]
    [:retroactive-recorded [:vector stored-log-entry]]])
 
-(def prop-summary
-  [:map-of :keyword
-   [:map
-    [:count pos-int?]
-    [:types [:map-of :keyword pos-int?]]]])
+(def prop-summary proto/prop-summary)
 
 (def export-day-result
   [:map
@@ -168,7 +188,27 @@
    [:version [:= 1]]
    [:exported-at inst?]
    [:logs [:vector stored-log-entry]]
-   [:days [:vector day-entity]]])
+   [:days [:vector day-entity]]
+   [:anchors {:optional true} [:vector entity/anchor]]
+   [:desigs {:optional true} [:vector entity/desig]]])
+
+(def entity-write-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]])
+
+(def anchor entity/anchor)
+(def desig entity/desig)
+(def anchor-result (proto/result-envelope anchor [:map [:tx-id :int]]))
+(def desig-result (proto/result-envelope desig [:map [:tx-id :int]]))
+
+(def anchor-with-desigs
+  [:map
+   [:anchor anchor]
+   [:desigs [:vector desig]]
+   [:absorbed-desigs [:vector desig]]])
+
+(def sign [:or :uuid :string])
+(def resolve-result [:or entity/resolve-result proto/error-envelope])
 
 (def export-snapshot-result
   [:map

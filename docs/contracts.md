@@ -1,4 +1,4 @@
-# Quicksilver Core Contracts (M0–M3)
+# Quicksilver Core Contracts (M0–M4)
 
 도메인·저장소·HTTP·CLI 경계를 오가는 **현재 구현의 계약**이다. 설계 정책은 [아키텍처](architecture.md), 인증 결정은 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md), 기동·운영 세칙은 [운영 런북](operations.md)을 따른다.
 
@@ -15,8 +15,9 @@
 실제 등록 경로와 메서드는 [4.4 엔드포인트 일람](#44-엔드포인트-일람)을 따른다. 스냅샷 추출은 HTTP로도 제공하지만 복원은 로컬 저장소 도구에서만 수행한다.
 
 <a name="2-이중-시간축-bitemporal-및-log-계약"></a>
+<a name="2-도메인-계약-componentslog"></a>
 
-## 2. 도메인 계약 (`components/log`)
+## 2. 도메인 계약
 
 `:log/*`는 추가 전용 사건 원장이다. 변경 가능한 일일 상태는 저장소의 `:day/*` 실체로 분리한다.
 
@@ -61,6 +62,34 @@
 - `day->view-model`의 EDN IR은 `:entries`·`:checkpoints`를 나누고 현지 시각(`HH:mm` 또는 `:day`), 기록 시간대·뷰와의 차이, 정렬된 태그, 소급 여부·적재 날짜를 보존한다. 소급 여부는 기록 시간대에서 발생일과 적재일이 다른지로 판정한다.
 - `render-md`는 `- HH:mm 본문` 또는 `- [day] 본문`으로 렌더링하고 다른 시간대는 `(<tz>)`, 소급은 `(recorded YYYY-MM-DD)`를 붙인다. `format-day->md`는 위 두 단계를 합성한다.
 
+### 2.4 공통 규약 (`components/proto`)
+
+[`quicksilver.proto.api`](../components/proto/src/quicksilver/proto/api.cljc)는 Malli만 의존하는 `.cljc` 경계다. `non-blank-string`, `iso-day`, `iana-tz`, `timestamp`, `tags`, `props-schema`는 각각 비공백 문자열, `YYYY-MM-DD` 형태, IANA 시간대, 유효 시점, 키워드 집합, 키워드 기반 자유 속성 맵의 스키마다. `iana-tz?`, `zoned-day`, `local-hm`은 호스트의 기본 시간대에 의존하지 않는다. 기존 로그의 공개 API와 일일 IR/렌더링 위치는 그대로 유지한다.
+
+- `ok`는 `{:ok true :data ...}`(선택 `:meta`), `err`는 `{:ok false :error {:code ... :message ... :details {...}}}`를 만든다. `result-envelope`는 데이터 스키마를 받아 봉투 스키마를 조립한다. 도메인 `error-code`는 `:qs/invalid-input`, `:qs/not-found`, `:qs/conflict`, `:qs/internal`이며 HTTP의 오류 코드와는 별개다.
+- `normalize-props`는 `nil`을 빈 맵으로 바꾸고 유효한 맵의 값을 그대로 보존한다. 잘못된 값의 `:error :details :validation`에는 Malli 메시지가 담긴다. `summarize-props`는 맵 모음에서 키별 `{:count N :types {...}}`를 계산한다.
+
+### 2.5 지시체와 지칭 (`components/entity`)
+
+[`quicksilver.entity.api`](../components/entity/src/quicksilver/entity/api.cljc)의 `anchor`(`Anchor`)와 `desig`(`Desig`)는 정체성과 이름을 분리한다. 정체성은 RFC 9562 UUIDv7이며 여러 기호가 같은 지시체를 가리킬 수 있다. `:anchor/kind`는 1급 속성으로 도입하지 않는다.
+
+| 형식 | 필수 및 선택 필드 |
+|---|---|
+| `Anchor` | `:anchor/id`, `:anchor/status`(`:active`/`:merged`/`:archived`), `:anchor/created-at`, `:anchor/updated-at`. `:anchor/merged-into`는 `:merged`일 때만 필수이며 자기 ID와 달라야 한다. `:anchor/tags`, `:anchor/props`는 선택. |
+| `AnchorInput` | 선택 `:anchor/id`, `:anchor/tags`, `:anchor/props`. `normalize-anchor`는 받은 `now`로 두 시점을 설정하고 `:active`에서 시작한다. ID는 생략 시 생성한다. |
+| `Desig` | `:desig/id`·`:desig/target`(UUIDv7), `:desig/scheme`, `:desig/value`(원문), `:desig/norm`(정규화 비교 키), `:desig/primary?`, `:desig/valid-from`. `:desig/retired-at`, `:desig/props`는 선택이며, 퇴역 지칭은 대표일 수 없다. |
+| `DesigInput` | 필수 `:desig/target`, `:desig/scheme`, `:desig/value`; 선택 `:desig/id`, `:desig/primary?`(기본 `false`), `:desig/props`. `normalize-desig`는 비교 키와 `now` 기준 유효 시작 시각을 확정한다. ID는 생략 시 생성한다. |
+
+| 스킴 | `:desig/norm` | 유일성 |
+|---|---|---|
+| `:code` | `trim` → 대문자. 2~64자, `^[A-Z][A-Z0-9]*(?:[-_][A-Z0-9]+)*$`이며 숫자나 `-`/`_`가 하나 이상 필요하다. `AL-0014`, `QS-1`, `ROBO-2027-A1`, `Q42`, `P101`, `QS-CORE`는 허용하고, 일반 영문 단어·표준 UUID·내부 공백은 거부한다. | 활성·퇴역 모두 전역 유일 |
+| `:handle` | `trim` → 선행 `@` 하나 제거 → 소문자. `^[a-z0-9][a-z0-9._-]{0,62}$` | 활성만 전역 유일 |
+| `:uri` | `trim` → 스킴·호스트만 소문자. `^[a-z][a-z0-9+.-]*://\S+$`; 경로·쿼리는 원문을 유지한다. 외부 약포인터로만 취급한다. | 활성만 전역 유일 |
+| `:label`, `:nick` | `trim` → 연속 공백 축약 → 소문자, 비공백 필수 | 비유일 |
+
+- UUID는 직접 ID, `@...`는 핸들, `scheme://...`는 URI로 해석한다. 구분자가 있는 코드 또는 영문자+숫자는 코드 → 핸들 → 레이블 → 별명 순서, 나머지는 핸들 → 코드 → 레이블 → 별명 순서로 찾는다. 각 스킴에서 활성 매칭이 먼저이고, 없으면 최신 퇴역 매칭을 사용한다. 동시각 다중 매칭이나 선택 범위 내 다중 레이블·별명은 `:ambiguous`다.
+- `resolve-sign`의 `ResolveResult`는 `{:status ... :anchor ... :matched-desig ... :redirect-chain [...] :via ...}`다. `:resolved`/`:redirected`의 체인은 원소속에서 최종 비병합 앵커까지의 UUID들을 담는다. `:via`는 `:direct-id`, `:active`, `:retired-desig`, `:merged-anchor` 중 하나다. `:ambiguous`/`:not-found`에는 빈 체인과 `nil` 필드를 반환한다. 순환·끊어진 병합·16홉 초과는 `:qs/internal`이다.
+
 ## 3. 저장소 계약 (`components/store`)
 
 | 속성 | Datalevin 타입 / 인덱스 | 규약 |
@@ -87,16 +116,37 @@
 {:day "YYYY-MM-DD" :zone-id tz :focus str-or-nil :day-entity map-or-nil
  :entries [...] :checkpoints [...] :retroactive-recorded [...]}
 ;; export-snapshot / export-all->edn! 파일 — 열린 최상위 맵
-{:version 1 :exported-at inst :logs [...] :days [...]}
-;; import-edn!
+{:version 1 :exported-at inst :logs [...] :days [...] :anchors [...] :desigs [...]}
+;; import-edn! — 기존 로그/일일 실체 처리 요약 유지
 {:ok true :data {:logs {:inserted N :skipped M} :days {:restored K}} :meta {:tx-id tx}}
 ```
 
 - 적재는 기존 ID와 같은 배치의 중복 ID를 덮어쓰지 않고 `:skipped`로 센다. `:entries`는 이번에 새로 적재한 정규화 로그만 담는다. 배치 검증 실패의 `:details`에는 첫 실패의 `:index`와 `:entry-error`가 들어간다.
 - `set-day-focus!`는 `:day/key` 기준으로 제자리 갱신한다. 철회는 `:day/focus`만 제거하며 갱신을 `:log/*`에 기록하지 않는다.
 - `get-day-view`는 해당 `:log/day`의 로그를 타임라인 순서로 나눈다. `:day-entity`는 해당 일자 실체 또는 `nil`이다. `:include-retroactive?`가 참이면 뷰 시간대 기준 적재일은 조회일과 같지만 `:log/day`는 다른 로그를 `:retroactive-recorded`에 담는다(기본 `[]`).
-- 버전 `1` 스냅샷은 열린 최상위 EDN 맵이다. 현재 내보내는 정본은 정규화 로그와 일일 실체 전체이며, 기계 원장·신호·벡터 캐시는 포함하지 않는다. `:logs`는 §2.1 타임라인 순서, `:days`는 `:day/key` 오름차순이다.
-- `import-edn!`은 `:log/sys-at`을 보존하고 이미 존재하는 `:log/id`를 덮어쓰지 않는다. 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`만 제외하고 원본과 재추출 맵을 비교한다.
+
+### 3.1 앵커·지칭 영속과 전이
+
+| 속성 | Datalevin 타입·규약 |
+|---|---|
+| `:anchor/id`, `:desig/id` | `:db.type/uuid`, `:db.unique/identity` |
+| `:anchor/merged-into`, `:desig/target` | `:db.type/uuid` 값(비-ref). 복원은 참조의 적재 순서에 의존하지 않는다. |
+| `:anchor/status`, `:desig/scheme` | `:db.type/keyword`; 도메인 열거형 준수 |
+| `:anchor/created-at`, `:anchor/updated-at`, `:desig/valid-from`, `:desig/retired-at` | `:db.type/instant` |
+| `:anchor/tags`, `:anchor/props`, `:desig/props` | EDN 값. 태그가 없을 때와 명시된 빈 집합을 구분한다. |
+| `:desig/value`, `:desig/norm`, `:desig/primary?` | 원문·비교 키는 문자열(`:desig/value`는 `:db/fulltext true`), 대표 속성은 불리언. |
+| `:desig/unique-key` | `:db.type/string`, `:db.unique/value`. `code:<norm>`은 퇴역 뒤에도 유지하고 `handle:<norm>`·`uri:<norm>`은 활성일 때만 둔다. 레이블·별명에는 없다. |
+
+- `create-anchor!`는 `AnchorInput`에 선택 `:desigs` 벡터를 받아 한 트랜잭션에서 원자 생성한다. 초기 지칭의 대상은 새 앵커다. 유효성·유일성 실패 시 앵커와 모든 초기 지칭을 남기지 않는다. 스킴별 첫 지칭은 대표를 명시하지 않으면 자동 승격하며, 명시 `false`는 유지한다.
+- `add-desig!`에 `DesigInput`을 넘긴다. 대상이 없으면 `:qs/not-found`, 병합된 앵커이거나 예약 키가 충돌하면 `:qs/conflict`다. `:desig/primary? true` 추가 및 `set-primary-desig!`는 같은 `(target, scheme)`의 기존 활성 대표를 원자적으로 강등한다. `retire-desig!`는 퇴역 시각을 기록하고 대표를 해제하며 핸들·URI 예약만 철회한다. 퇴역 지칭을 재승격할 수 없다.
+- `archive-anchor!` / `unarchive-anchor!`는 `:active` ↔ `:archived`만 전이한다. 보관된 앵커의 지칭은 **활성**을 유지한다. `merge-anchor!`는 서로 다른 두 활성 앵커만 받으며, 소스 상태·병합 포인터 갱신과 소스의 활성 지칭 퇴역을 한 트랜잭션에 묶는다. 지칭의 원래 `:desig/target`, 기존 퇴역 이력, 대상 앵커의 태그·속성은 그대로 보존한다.
+- 쓰기 성공은 해당 앵커 또는 지칭을 `:data`에, `:tx-id`를 `:meta`에 담는다. `get-anchor`는 원본 앵커 또는 `nil`, `list-anchors`는 생성 시각·ID 순 벡터를 반환한다. `get-anchor-with-desigs`는 `{:anchor ... :desigs [...] :absorbed-desigs [...]}`로 원소속과 직접·간접 흡수 이력을 구분한다. `resolve-sign`은 §2.5 규칙을 적용한다. 파생 유일 키는 공개 레코드에 포함하지 않는다.
+
+### 3.2 Primary 스냅샷과 복원
+
+- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 파생 `:desig/unique-key`, 검색 인덱스, 보조 원장은 포함하지 않는다.
+- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. 지칭 적재 시 원본 사실에서 `:desig/unique-key`를 재계산한다.
+- 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`을 제외한 맵 전체를 비교한다. 단, `TX-021` 버전 `1` 스냅샷에 없는 `:anchors`·`:desigs`는 `[]`로 복원하고 동치 비교에서도 빈 벡터로 취급한다.
 
 <a name="7-http-관문-계약-basesserver"></a>
 

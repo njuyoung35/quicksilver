@@ -10,7 +10,7 @@
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
 | **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `bases/cli`, `projects/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
 | **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id` | Tailscale, Bearer 토큰, `components/id`, EDN Lines 스풀, Datalevin EDN 백업, Babashka, SecureRandom, systemd | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 완료 |
-| **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`, `components/entity`, `components/ttt`, `components/horizon`, `components/evt`(예정) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 예정 |
+| **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`·`components/entity`(활성), `components/ttt`·`components/horizon`·`components/evt`(예정) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 진행중 |
 | **M5** | 사용자 문서 핸들, 파생 검색 캐시, 후속 인터페이스 | `/home/user/*`, `:doc/*`, 벡터 캐시, 모바일·`/mcp`·`/cal/*` 진입점(예정) | `.md`, CAS, Datalevin HNSW, PWA/Android, MCP, 캘린더 어댑터 후보 | 외부 파일 저장 충돌 확인, 정본과 독립된 캐시 재구축, 후속 인터페이스 경계 연동 | 예정 |
 
 등록된 M0–M3 경로는 `/q/*`, `/cmd/*`, `/sys/*`다. `DEFAULT_USER = "user"`인 `/home/user/*`와 후속 어댑터 경로는 예약 상태이며 활성화는 각각의 후속 TX에서 결정한다.
@@ -56,7 +56,7 @@
 
 ### M4 — 정체성·지칭·전이와 보조 원장
 
-- [ ] **`TX-025`**: 두 번째 도메인 `components/entity` 및 저장소 착수. 고정 UUID 정체성·`day` 좌표 위에 `:anchor/*`·`:desig/*`를 두고, 이 시점에 공통 봉투·시간대/시간·공통 스키마·`props`의 `components/proto`(Malli만 의존)를 추출.
+- [x] **`TX-025`**: 두 번째 도메인 `components/entity`(`:anchor/*`·`:desig/*`)와 저장소 연동. `components/proto`(Malli만 의존)로 공통 봉투·시간·스키마·`props`를 추출하고 유일성·병합·구버전 스냅샷 복원까지 검증([TX 원장](tx/2026-12.md#tx-025)).
 - [ ] **`TX-026`**: HTTP·CLI 지칭 해석과 언급 역추적. 여러 이름, 외부 약포인터, 리다이렉트·병합을 정체성과 분리.
 - [ ] **`TX-027`**: `components/ttt`의 `:ttt/due-at` AVET 글로벌 큐와 Janitor 확정 전이, `components/horizon`의 순수 읽기 시야 투영. 실행 결과 `:ops/ttt-tick`은 후속 Aux 원장에 기록할 이벤트로 정의.
 - [ ] **`TX-028`**: `components/evt`의 단일 비인간 `:evt/*` 원장, 종류별 `retain-days` 정책표, 별도 `.edn.zst` 아카이브 및 GC. 참조되거나 고정된 이벤트를 보호하고 Primary 백업을 분리.
