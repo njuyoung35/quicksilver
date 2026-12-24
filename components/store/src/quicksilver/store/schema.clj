@@ -4,7 +4,8 @@
             [malli.error :as me]
             [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
-            [quicksilver.proto.api :as proto])
+            [quicksilver.proto.api :as proto]
+            [quicksilver.ttt.api :as ttt])
   (:import [java.io File]
            [java.nio.file Path]))
 
@@ -49,7 +50,14 @@
    :desig/retired-at {:db/valueType :db.type/instant}
    :desig/props {}
    :desig/unique-key {:db/valueType :db.type/string
-                      :db/unique :db.unique/value}})
+                      :db/unique :db.unique/value}
+   :ttt/state {:db/valueType :db.type/keyword}
+   :ttt/rule {:db/valueType :db.type/keyword}
+   :ttt/entered-at {:db/valueType :db.type/instant}
+   :ttt/touched-at {:db/valueType :db.type/instant}
+   :ttt/until {:db/valueType :db.type/instant}
+   :ttt/due-at {:db/valueType :db.type/instant}
+   :ttt/props {}})
 
 (def day-key proto/iso-day)
 
@@ -198,7 +206,8 @@
    [:logs [:vector stored-log-entry]]
    [:days [:vector day-entity]]
    [:anchors {:optional true} [:vector entity/anchor]]
-   [:desigs {:optional true} [:vector entity/desig]]])
+   [:desigs {:optional true} [:vector entity/desig]]
+   [:ttts {:optional true} [:vector ttt/ttt-fact]]])
 
 (def entity-write-options
   [:map {:closed true}
@@ -245,6 +254,64 @@
    [:scanned nat-int?]
    [:updated nat-int?]])
 
+(def ttt-write-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:rules {:optional true} ttt/ttt-rule-set]])
+
+(def ttt-rules-options
+  [:map {:closed true}
+   [:rules {:optional true} ttt/ttt-rule-set]])
+
+(def ttt-record ttt/ttt-record)
+(def ttt-write-result (proto/result-envelope ttt-record [:map [:tx-id :int]]))
+
+(def ttt-queue-options
+  [:map {:closed true}
+   [:as-of {:optional true} proto/timestamp]
+   [:limit {:optional true} pos-int?]])
+
+(def ttt-tick-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:rules {:optional true} ttt/ttt-rule-set]
+   [:dry-run? {:optional true} :boolean]
+   [:limit {:optional true} pos-int?]])
+
+(def ttt-tick-report
+  [:map {:closed true}
+   [:mode [:enum :dry-run :apply]]
+   [:now proto/timestamp]
+   [:checked nat-int?]
+   [:transitioned nat-int?]
+   [:extended nat-int?]
+   [:items [:vector ttt/janitor-item]]])
+
+(def due-recompute-report
+  [:map {:closed true}
+   [:scanned nat-int?]
+   [:updated nat-int?]])
+
+(def collect-entity-facts-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:include-archived? {:optional true} :boolean]])
+
+;; This value boundary deliberately does not import any Horizon contract.
+(def entity-facts
+  [:map {:closed true}
+   [:entity/id :uuid]
+   [:ttt/state ttt/ttt-state]
+   [:ttt/entered-at proto/timestamp]
+   [:ttt/touched-at proto/timestamp]
+   [:ttt/rule {:optional true} :keyword]
+   [:ttt/until {:optional true} proto/timestamp]
+   [:ttt/due-at {:optional true} proto/timestamp]
+   [:facts/tags proto/tags]
+   [:facts/last-mention-at {:optional true} proto/timestamp]
+   [:facts/mention-count-30d nat-int?]
+   [:facts/display-sign proto/non-blank-string]])
+
 (def export-snapshot-result
   [:map
    [:ok [:= true]]
@@ -253,7 +320,8 @@
 
 (def backup-options
   [:map
-   [:require-checksum? {:optional true} :boolean]])
+   [:require-checksum? {:optional true} :boolean]
+   [:rules {:optional true} ttt/ttt-rule-set]])
 
 (def backup-result
   [:or

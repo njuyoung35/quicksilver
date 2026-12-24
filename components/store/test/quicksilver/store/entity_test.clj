@@ -294,12 +294,15 @@
       (append! conn log-4 fifth-time "@shared during B")
       (let [a-refs (store/find-refs-for-anchor conn {:id anchor-a})
             b-refs (store/find-refs-for-anchor conn {:sign "@shared"})
-            code-refs (store/find-refs-for-anchor conn {:sign "QS-A"})]
+            code-refs (store/find-refs-for-anchor conn {:sign "QS-A"})
+            facts (store/collect-entity-facts conn {:now fifth-time})]
         (is (= [log-1 log-2] (ref-log-ids a-refs)))
         (is (= [log-1 log-2] (ref-log-ids code-refs)))
         (is (= [log-4] (ref-log-ids b-refs)))
         (is (= :resolved (get-in a-refs [:resolution :status])))
         (is (= :resolved (get-in b-refs [:resolution :status])))
+        (is (= [second-time fifth-time] (mapv :facts/last-mention-at facts)))
+        (is (= [2 1] (mapv :facts/mention-count-30d facts)))
         (is (not-any? #(= log-3 %)
                       (concat (ref-log-ids a-refs) (ref-log-ids b-refs))))))))
 
@@ -345,3 +348,45 @@
       (is (= #{"code:QS-4"} (stored-mention-keys conn log-4)))
       (is (= {:scanned 4 :updated 0} (store/rebuild-mentions! conn)))
       (is (= {:scanned 4 :updated 0} (store/rebuild-mentions! (d/db conn)))))))
+
+(deftest anchor-archive-unarchive-and-merge-synchronize-the-ttt-row
+  (with-db
+    (fn [conn]
+      (create! conn anchor-a [(name-input :handle "@source")])
+      (create! conn anchor-b [(name-input :handle "@target")])
+      (let [snooze {:state :snoozed :rule :rule/effort :until next-day-time :props {:keep true}}
+            stored-attrs (fn [id] (d/pull (d/db conn) [:ttt/state :ttt/due-at :ttt/until] [:anchor/id id]))
+            raw-queue (fn [] (d/index-range (d/db conn) :ttt/due-at nil nil))]
+        (is (:ok (store/set-ttt! conn anchor-a snooze {:now first-time})))
+        (is (= {:ttt/state :snoozed :ttt/due-at next-day-time :ttt/until next-day-time}
+               (stored-attrs anchor-a)))
+        (is (= 1 (count (raw-queue))))
+        (is (:ok (store/archive-anchor! conn anchor-a {:now second-time})))
+        (is (= :archived (:anchor/status (store/get-anchor conn anchor-a))))
+        (is (= {:ttt/state :archived} (stored-attrs anchor-a)))
+        (is (empty? (raw-queue)))
+        (is (= {:ttt/target anchor-a :ttt/state :archived :ttt/rule :rule/effort
+                :ttt/entered-at second-time :ttt/touched-at second-time :ttt/props {:keep true}}
+               (store/get-ttt conn anchor-a)))
+        (is (= :resolved (:status (store/resolve-sign conn "@source"))))
+        (is (:ok (store/unarchive-anchor! conn anchor-a {:now third-time})))
+        (let [{:ttt/keys [state entered-at touched-at due-at]} (store/get-ttt conn anchor-a)]
+          (is (= :active state (:anchor/status (store/get-anchor conn anchor-a))))
+          (is (= third-time entered-at touched-at))
+          (is (= #inst "2027-03-24T02:00:00Z" due-at))
+          (is (= 1 (count (raw-queue)))))
+        (is (:ok (store/set-ttt! conn anchor-a (assoc snooze :until fourth-time) {:now third-time})))
+        (let [target-result (store/set-ttt! conn anchor-b (assoc snooze :until fifth-time) {:now second-time})]
+          (is (:ok target-result))
+          (is (= 2 (count (raw-queue))))
+          (is (:ok (store/merge-anchor! conn anchor-a anchor-b {:now fourth-time})))
+          (is (= :merged (:anchor/status (store/get-anchor conn anchor-a))))
+          (is (= {:ttt/state :archived} (stored-attrs anchor-a)))
+          (is (= (:data target-result) (store/get-ttt conn anchor-b)))
+          (is (= [anchor-b] (mapv :ttt/target (store/query-ttt-queue conn))))
+          (is (= 1 (count (raw-queue))))
+          (let [before (store/tx-id conn)]
+            (is (= :qs/conflict (error-code (store/set-ttt! conn anchor-a snooze))))
+            (is (= :qs/conflict (error-code (store/transition-ttt! conn anchor-a {:to :active}))))
+            (is (= :qs/conflict (error-code (store/touch-ttt! conn anchor-a))))
+            (is (= before (store/tx-id conn)))))))))

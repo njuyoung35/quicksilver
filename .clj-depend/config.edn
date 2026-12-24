@@ -7,9 +7,13 @@
                    :accesses-layers #{:id :proto}}
           :entity {:defined-by "^quicksilver\\.entity\\..*"
                    :accesses-layers #{:id :proto}}
+          :ttt    {:defined-by "^quicksilver\\.ttt\\..*"
+                   :accesses-layers #{:proto}}
+          :horizon {:defined-by "^quicksilver\\.horizon\\..*"
+                    :accesses-layers #{:proto :ttt}}
           :store  {:defined-by "^quicksilver\\.store\\..*"
-                   :accesses-layers #{:id :proto :log :entity}}
+                   :accesses-layers #{:id :proto :log :entity :ttt}}
           :server {:defined-by "^quicksilver\\.server\\..*"
-                   :accesses-layers #{:id :proto :log :entity :store}}
+                   :accesses-layers #{:id :proto :log :entity :ttt :horizon :store}}
           :cli    {:defined-by "^quicksilver\\.cli\\..*"
                    :accesses-layers #{:id}}}}

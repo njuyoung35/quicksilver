@@ -91,6 +91,30 @@
 - `resolve-sign`의 `ResolveResult`는 `{:status ... :anchor ... :matched-desig ... :redirect-chain [...] :via ...}`다. `:resolved`/`:redirected`의 체인은 원소속에서 최종 비병합 앵커까지의 UUID들을 담는다. `:via`는 `:direct-id`, `:active`, `:retired-desig`, `:merged-anchor` 중 하나다. `:ambiguous`/`:not-found`에는 빈 체인과 `nil` 필드를 반환한다. 순환·끊어진 병합·16홉 초과는 `:qs/internal`이다.
 - `extract-mentions`는 본문 문자열에서 파생 언급 키 집합을 계산하는 순수 함수다. URL을 먼저 마스킹하고 이메일을 배제하며, 활성 `@handle`과 **원문 대문자**의 유연한 `:code`만 `"handle:<norm>"`·`"code:<norm>"`으로 수집한다. 한국어 조사와 문장부호는 경계에서 분리하고 소문자 산문·UUID는 수집하지 않는다. 이 결과는 저장소의 Derived 인덱스이며 로그 입력 계약·Primary 스냅샷의 필드가 아니다.
 
+### 2.6 확정 시간 전이 (`components/ttt`)
+
+[`quicksilver.ttt.api`](../components/ttt/src/quicksilver/ttt/api.cljc)는 `proto`만 참조하는 순수 `.cljc` 계약이다. 모든 계획 함수에 `now`와 규칙표를 주입하며 전역 시각 호출이나 I/O를 하지 않는다.
+
+- `TttState`는 `:inbox`, `:active`, `:snoozed`, `:sealed`, `:archived`다. `TttFact`의 필수 필드는 `:ttt/target`(UUID), `:ttt/state`, `:ttt/rule`(키워드), `:ttt/entered-at`, `:ttt/touched-at`이다. 선택 필드는 `:ttt/props`(`proto/Props`)와 `:ttt/until`(시점)이다. `:snoozed`에는 `:ttt/until`이 필수이고 두 종단 상태에는 금지된다. `TttRecord`만 선택 Derived `:ttt/due-at`을 더 가질 수 있다. `:paused`와 `:dwell-ms`는 보류한다.
+- `TttRuleSet`은 `{rule-id {state StateRule}}`이다. `StateRule`은 선택 `:on-idle-days`·`:on-age-days`(1–3650), `:on-until?`·`:immutable?`(불리언), `:to`(활성 트리거가 있으면 필수)를 갖는다. `compute-due-at`은 `touched-at + idle`, `entered-at + age`, 명시 `until` 중 적용 가능한 최솟값을 계산한다(1일 = 24시간). 후보나 목적 상태가 없거나 종단 상태이면 `nil`이다.
+
+| 기본 규칙 | `:inbox` | `:active` | `:snoozed` | `:sealed` | `:archived` |
+|---|---|---|---|---|---|
+| `:rule/effort` | 30일 유휴 → `:archived` | 90일 유휴 → `:archived` | `until` → `:active` | `:immutable? true` | 전이 없음 |
+| `:rule/manual` | 전이 없음 | 전이 없음 | `until` → `:active` | `:immutable? true` | 전이 없음 |
+
+- `plan-set`은 `{:state ... :rule ... :until ... :props ...}`를 검증하고 정본 시각 두 개를 `now`로 초기화한다. `plan-transition`은 `{:to ... :rule ... :until ... :unseal? ... :props ...}`를 받으며 생략한 규칙과 속성은 보존한다. `:sealed`에서 `:unseal? true` 없이 전이하면 `:qs/conflict`; 종단 진입은 `:ttt/until`을 제거한다. 신규·전이 `:snoozed`는 `until > now`가 필수지만 복원하는 정본의 만료된 스누즈는 유효하다. `plan-touch`는 `:inbox`·`:active`에서만 `:ttt/touched-at`을 바꾼다. 세 계획 함수는 `proto/ok`로 감싼 `TttRecord` 또는 `proto/err`를 반환한다.
+- `plan-janitor-tick`은 각 `{:record TttRecord :last-mention-at ...}`의 현재 규칙을 다시 평가해 0 또는 1홉을 계획한다. 동일 마감의 우선순위는 `until` → `age` → `idle`이다. 유휴 만료가 원인이고 최신 언급이 더 최근이며 언급 기준 유휴 만료가 `now`를 넘으면 `:extend`(`:recent-mention`)로 `touched-at`만 끌어올린다. 다른 트리거의 마감은 움직이지 않는다. 일반 전이는 `:transition`, `:from`, `:to`, `:reason`(`:idle-expired`/`:age-expired`/`:until-reached`)을 담는다. 두 계획 모두 `:next-record`가 있다.
+
+### 2.7 읽기 시야 투영 (`components/horizon`)
+
+[`quicksilver.horizon.api`](../components/horizon/src/quicksilver/horizon/api.cljc)는 저장소에 쓰지 않는 순수 `.cljc` 렌즈다. `EntityFacts`에는 `:entity/id`, `:ttt/state`·`:ttt/entered-at`·`:ttt/touched-at`이 필수이고, `:ttt/rule`·`:ttt/until`·`:ttt/due-at`, `:facts/tags`·`:facts/last-mention-at`·`:facts/mention-count-30d`·`:facts/display-sign`은 선택이다.
+
+- `project-entity facts now policy`는 `effective-touched-at = max(touched-at, last-mention-at)`을 사용한다. `idle-days`와 `age-days`는 24시간 단위의 경과 일수(소수점 버림, 최소 0)이고 `due-in-days`는 부호 있는 소수 일수(마감 없음은 `nil`)이다. 산출 행은 사실과 이 메트릭에 `:tier`, `:rank`, `:visible?`, `:flags`를 더한다. 순위는 `:focus` → `:surface` → `:horizon` → `:reference` → `:deep`(1–5)이다.
+- `LensPolicy`는 `:lens/id`, `:lens/desc`, `:lens/rules`, `:lens/default`, `:lens/show`, 선택 `:lens/wip-max`를 갖는다. `LensRule`의 `:when`은 `:states`, `:rule`, `:tags-all`, 그리고 `:idle-days`·`:age-days`·`:due-in-days`·`:mention-count-30d`의 양 끝 포함 `{:min n :max n}` 범위를 AND로 결합한다. 처음 일치한 규칙의 `:tier`·`:flags`를 사용하며, 불일치 시 기본 tier·빈 플래그 집합을 쓴다. `:lens/show`가 가시성을 정한다.
+- 내장 `:lens/work`는 WIP 3, 활성 14일 유휴 `:cooling`, 최근 30일 언급 0건인 유휴 활성 `:zombie`, 3일 이상 머무른 inbox `:stale`을 제공한다. `:lens/review`는 지금부터 7일 이내 마감 `:expiring-soon`을 우선하고 inbox `:needs-triage`와 활성 10일 유휴 `:cooling`/`:zombie`를 표시한다. `:lens/all`은 다섯 계층을 모두 보여 준다.
+- `project-horizon`은 `{:items [...] :summary {...}}`를 반환한다. 항목은 `[rank idle-days (str entity-id)]` 오름차순이다. 기본은 가시 항목만 반환하며 `:include-hidden? true`는 숨겨진 행도 보인다. 요약(`:lens-id`, `:total`, `:visible`, `:counts-by-tier`, `:focus-wip`, `:wip-max`, `:wip-overflow?`, `:flagged-count`)은 항상 전체 투영을 센다. WIP 한도를 초과할 때만 `:wip-overflow?`가 참이다.
+
 ## 3. 저장소 계약 (`components/store`)
 
 | 속성 | Datalevin 타입 / 인덱스 | 규약 |
@@ -118,7 +142,7 @@
 {:day "YYYY-MM-DD" :zone-id tz :focus str-or-nil :day-entity map-or-nil
  :entries [...] :checkpoints [...] :retroactive-recorded [...]}
 ;; export-snapshot / export-all->edn! 파일 — 열린 최상위 맵
-{:version 1 :exported-at inst :logs [...] :days [...] :anchors [...] :desigs [...]}
+{:version 1 :exported-at inst :logs [...] :days [...] :anchors [...] :desigs [...] :ttts [...]}
 ;; import-edn! — 기존 로그/일일 실체 처리 요약 유지
 {:ok true :data {:logs {:inserted N :skipped M} :days {:restored K}} :meta {:tx-id tx}}
 ```
@@ -146,9 +170,9 @@
 
 ### 3.2 Primary 스냅샷과 복원
 
-- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 파생 `:desig/unique-key`·`:log/mention-keys`, 검색 인덱스, 보조 원장은 포함하지 않는다.
-- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. 지칭 적재 시 원본 사실에서 `:desig/unique-key`를 재계산하고, 로그 적재 시 본문에서 `:log/mention-keys`를 재계산한다.
-- 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`을 제외한 맵 전체를 비교한다. 단, `TX-021` 버전 `1` 스냅샷에 없는 `:anchors`·`:desigs`는 `[]`로 복원하고 동치 비교에서도 빈 벡터로 취급한다.
+- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭·확정 시간 전이 사실을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 최상위 `:ttts`는 `(str :ttt/target)` 순의 `TttFact` 벡터다. 파생 `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`, 검색 인덱스, 보조 원장은 포함하지 않는다.
+- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭·TTT 사실은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. `:ttts`는 대상 존재와 상태 정합성을 확인한 후 동일 트랜잭션에 적재한다. `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`은 원본 사실에서 재계산한다. 큐 복원에는 기본 규칙을 쓰며, 별도 정책은 `import-edn!`·`restore-edn-to-empty-dir!`·`drill-backup-edn!`의 `:rules` 옵션으로 주입할 수 있다. 해당 규칙이 없더라도 사실은 보존되며, 정책을 확보한 뒤 마감만 재계산할 수 있다.
+- 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`을 제외한 맵 전체를 비교한다. `TX-021`의 미포함 `:anchors`·`:desigs`와 `TX-021`~`TX-026`의 미포함 `:ttts`는 빈 벡터 `[]`로 복원하고 동치 비교에서도 빈 벡터로 취급한다.
 
 ### 3.3 언급 역추적과 Derived 재구축
 
@@ -156,6 +180,15 @@
 - `rebuild-mentions!`는 전체 로그를 스캔해 기존 인덱스와 현재 계산 결과의 차분만 트랜잭션으로 반영하고 `{:scanned N :updated M}`을 반환한다. 변경이 없으면 M은 0이다.
 - `find-refs-for-anchor`는 `id` 또는 `sign`·`scheme`으로 최종 정본 앵커를 찾고, `include-absorbed?`가 기본 `true`일 때 흡수된 과거 앵커의 `:code`·`:handle` 지칭도 수집한다. `:not-found`는 `:qs/not-found`, 모호함은 후보를 `:details :candidates`에 담은 `:qs/conflict`다. 성공 반환은 `{:resolution ResolveResult :keys [...] :logs [...] :count N}`이다.
 - `:code` 키는 영구 유일하므로 전 기간 매칭한다. `:handle` 키의 역사적 소유 앵커가 하나이면 전 기간 매칭하고, 둘 이상이면 소유 구간(최초 소유자 `(-∞, retired-at)`, 후속 소유자 `[valid-from, retired-at 또는 +∞)`)으로 `:log/at`을 필터링한다. 결과는 타임라인 순 중복 제거 뒤 선택적 `:day`·`:limit`을 적용한다.
+
+### 3.4 TTT 영속·AVET 글로벌 큐·Janitor
+
+- TTT는 별도 자원 ID를 만들지 않고 기존 앵커 행에 직교 부착된다. `:ttt/state`·`:ttt/rule`은 키워드, `:ttt/entered-at`·`:ttt/touched-at`·`:ttt/until`·`:ttt/due-at`은 Datalevin 시점, `:ttt/props`는 EDN 값이다. `:ttt/target`은 해당 앵커 UUID를 값으로 읽어 구성한다. 앵커 공개 레코드에는 TTT 필드가 섞이지 않는다.
+- `set-ttt!`·`transition-ttt!`·`touch-ttt!` 성공은 `TttRecord`와 `:meta :tx-id`를 반환한다. 대상 앵커가 없으면 `:qs/not-found`, 병합된 앵커는 `:qs/conflict`이고, 부착 사실이 없는 전이·터치도 `:qs/not-found`다. 봉인된 사실은 `set-ttt!`로 덮어쓰지 못하고 명시 전이해야 한다. `get-ttt`는 해당 `TttRecord` 또는 `nil`을 반환한다.
+- 앵커 보관은 부착 TTT를 `:archived`로 바꾸고, 보관 해제는 `:active`로 되돌린다. 양쪽 모두 두 TTT 시각을 갱신하고 마감을 철회하거나 다시 계산한다. 병합은 대상 행을 건드리지 않고 소스 지칭 전이와 함께 소스의 부착 일정을 종단화하여 `:ttt/until`·`:ttt/due-at`을 물리 철회한다. 역방향으로 TTT가 `:archived`에 진입하면 앵커를 보관하고, `:inbox`·`:active`·`:snoozed`로 재개하면 앵커를 활성화한다. `:sealed` 자체는 앵커 보관 여부를 바꾸지 않는다. 상태 전이와 `:anchor/updated-at`은 같은 트랜잭션에 들어간다.
+- `query-ttt-queue`는 `:ttt/due-at`의 AVET 범위를 사용한다. `:as-of`가 있으면 그 시점까지(동일 시각 포함), 없으면 예정된 마감 전체를 조회한다. 마감·문자열 대상 UUID 순서로 정렬한 뒤 선택적 `:limit`을 적용한다. 종단·병합 상태는 마감 다톰을 남기지 않는다. `recompute-due-at!`은 `{:rules ...}`로 전체 부착 사실의 마감 차분만 쓰거나 철회하고 `{:scanned N :updated M}`을 반환한다.
+- `run-ttt-tick!`은 `{:now ... :rules ... :dry-run? ... :limit ...}`를 받는다. 기본 `:dry-run? true`는 읽기만 하며 **명시 `false`만** 도래 조회·언급 보호 평가·전이/연장 커밋을 한 쓰기 트랜잭션에서 수행한다. `TickReport`는 `{:mode :dry-run|:apply :now ... :checked N :transitioned M :extended K :items [...]}`이며 미리보기에서도 계획 수를 센다. 추출된 언급의 `:log/at`을 기준으로 보호하되 `now` 이후는 제외한다. 로그 적재는 `:ttt/touched-at`을 쓰지 않는다.
+- `collect-entity-facts`는 `{:now ... :include-archived? ...}`로 비병합 앵커의 순수 EDN 벡터를 읽는다. 보관 포함은 명시 `true`이며, 미부착 앵커는 상태·생성/갱신 시각으로 대체한다. 표시 기호는 활성 `@handle` → `:code` → `:label` → UUID 순이고 스킴 내 대표가 우선이다. 태그와 TX-026 역추적(흡수 이력·핸들 소유 구간)을 사용한 최신 언급 및 `[now−30일, now]`의 중복 없는 로그 건수를 담는다. 저장소는 이 값을 투영하지 않으며 `components/horizon`을 참조하지 않는다.
 
 <a name="7-http-관문-계약-basesserver"></a>
 

@@ -7,7 +7,8 @@
             [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
             [quicksilver.proto.api :as proto]
-            [quicksilver.store.db :as db])
+            [quicksilver.store.db :as db]
+            [quicksilver.ttt.api :as ttt])
   (:import [datalevin.storage Store]
            [java.util Date]))
 
@@ -26,6 +27,32 @@
       (d/with-transaction [tx (if (d/conn? conn-or-db) conn-or-db (atom view))]
         (f tx)))))
 
+(def ^:private anchor-attrs
+  [:anchor/id :anchor/status :anchor/created-at :anchor/updated-at
+   :anchor/merged-into :anchor/tags :anchor/props])
+
+(def ^:private ttt-attrs
+  [:ttt/state :ttt/rule :ttt/entered-at :ttt/touched-at :ttt/until :ttt/due-at :ttt/props])
+
+(defn ttt-at-eid
+  "Read only the orthogonal TTT slice of an anchor row."
+  [view eid]
+  (let [{id :anchor/id :as row} (d/pull view (conj ttt-attrs :anchor/id) eid)]
+    (when (and id (:ttt/state row))
+      (assoc (dissoc row :anchor/id) :ttt/target id))))
+
+(defn attached-ttt [conn-or-db id]
+  (let [view (as-db conn-or-db)]
+    (when-let [eid (d/entid view [:anchor/id id])]
+      (ttt-at-eid view eid))))
+
+(defn ttt-tx-data [{:ttt/keys [target] :as record}]
+  (let [lookup [:anchor/id target]]
+    (into [(assoc (dissoc record :ttt/target) :db/id lookup)]
+          (keep (fn [attr]
+                  (when-not (contains? record attr) [:db/retract lookup attr])))
+          [:ttt/until :ttt/due-at :ttt/props])))
+
 (defn- domain-record [pulled]
   (some-> pulled (dissoc :db/id :desig/unique-key)))
 
@@ -40,7 +67,7 @@
   ([conn-or-db {:keys [status tag limit]}]
    (let [ordered (->> (d/q '[:find [(pull ?e [*]) ...] :where [?e :anchor/id]]
                            (as-db conn-or-db))
-                      (map domain-record)
+                      (map #(select-keys % anchor-attrs))
                       order-anchors)
          filtered (into []
                         (comp (filter (fn [anchor]
@@ -60,8 +87,9 @@
        order-desigs))
 
 (defn get-anchor [conn-or-db id]
-  (domain-record (d/q '[:find (pull ?e [*]) . :in $ ?id :where [?e :anchor/id ?id]]
-                      (as-db conn-or-db) id)))
+  (let [view (as-db conn-or-db)]
+    (when-let [eid (d/entid view [:anchor/id id])]
+      (d/pull view anchor-attrs eid))))
 
 (defn- get-desig [view id]
   (domain-record (d/q '[:find (pull ?e [*]) . :in $ ?id :where [?e :desig/id ?id]] view id)))
@@ -176,29 +204,45 @@
     (and (or (nil? from) (<= (inst-ms from) at-ms))
          (or (nil? to) (< at-ms (inst-ms to))))))
 
-(defn- log-allowed? [mentions key-info handle-rules entry]
-  (boolean
-   (some (fn [mention-key]
-           (let [{:keys [scheme]} (get key-info mention-key)]
-             (if (= :code scheme)
-               true
-               (let [rule (get handle-rules mention-key)]
-                 (or (= :all rule)
-                     (some #(within-owner-interval? (:log/at entry) %) rule))))))
-         (get mentions (:log/id entry)))))
+(defn- mention-index [view target-ids]
+  (let [signs (into {}
+                    (keep (fn [{:desig/keys [scheme norm]}]
+                            (when (#{:code :handle} scheme)
+                              [(str (name scheme) ":" norm) [scheme norm]])))
+                    (mapcat #(target-desigs view %) target-ids))]
+    {:keys (vec (sort (keys signs)))
+     :times-by-id
+     (reduce-kv
+      (fn [matches mention-key [scheme norm]]
+        (let [ownership (if (= :handle scheme) (historical-owner-rule view norm target-ids) :all)
+              candidates (d/q '[:find ?id ?at
+                                :in $ ?mention
+                                :where [?e :log/mention-keys ?mention]
+                                [?e :log/id ?id]
+                                [?e :log/at ?at]]
+                              view mention-key)]
+          (into matches
+                (filter (fn [[_ at]]
+                          (or (= :all ownership) (some #(within-owner-interval? at %) ownership))))
+                candidates)))
+      {} signs)}))
 
-(defn- log-mentions [view mention-keys]
-  (reduce (fn [acc mention-key]
-            (reduce (fn [acc id]
-                      (update acc id (fnil conj #{}) mention-key))
-                    acc
-                    (d/q '[:find [?id ...]
-                           :in $ ?key
-                           :where [?e :log/mention-keys ?key]
-                           [?e :log/id ?id]]
-                         view mention-key)))
-          {}
-          mention-keys))
+(defn mention-times
+  "Valid times from the TX-026 backtrace, one per matching log (including absorbed anchors)."
+  [conn-or-db id]
+  (let [view (as-db conn-or-db)]
+    (vals (:times-by-id (mention-index view (conj (absorbed-ids view id) id))))))
+
+(defn display-sign [conn-or-db id]
+  (let [active (->> (target-desigs (as-db conn-or-db) id)
+                    order-desigs
+                    (remove :desig/retired-at)
+                    (sort-by (complement :desig/primary?))
+                    (group-by :desig/scheme))]
+    (or (some-> (:handle active) first :desig/norm (->> (str "@")))
+        (some-> (:code active) first :desig/norm)
+        (some-> (:label active) first :desig/value)
+        (str id))))
 
 (defn- ref-resolution [view {:keys [id sign scheme]}]
   (cond
@@ -235,32 +279,30 @@
                 target-ids (if (not= false include-absorbed?)
                              (into #{canonical-id} (absorbed-ids view canonical-id))
                              #{canonical-id})
-                key-info (into {}
-                               (keep (fn [{:desig/keys [scheme norm]}]
-                                       (when (#{:code :handle} scheme)
-                                         [(str (name scheme) ":" norm)
-                                          {:scheme scheme :norm norm}])))
-                               (mapcat #(target-desigs view %) target-ids))
-                mention-keys (vec (sort (keys key-info)))
-                handle-rules (into {}
-                                   (for [[mention-key {:keys [scheme norm]}] key-info
-                                         :when (= :handle scheme)]
-                                     [mention-key (historical-owner-rule view norm target-ids)]))
-                mentions (log-mentions view mention-keys)
-                matched (filter #(contains? mentions (:log/id %)) (db/all-logs view))
-                temporal (filter #(log-allowed? mentions key-info handle-rules %) matched)
-                by-day (if day
-                         (filter #(= day (:log/day %)) temporal)
-                         temporal)
-                sorted (log/sort-timeline by-day)
+                {mention-keys :keys :keys [times-by-id]} (mention-index view target-ids)
+                matched (filter #(and (contains? times-by-id (:log/id %))
+                                      (or (nil? day) (= day (:log/day %))))
+                                (db/all-logs view))
+                sorted (log/sort-timeline matched)
                 limited (if limit (vec (take limit sorted)) sorted)]
             {:resolution outcome
              :keys mention-keys
              :logs limited
              :count (count limited)}))))))
 
-(defn- write-time [options]
+(defn write-time [options]
   (if-let [now (:now options)] (proto/->date now) (Date.)))
+
+(defn with-due-at [record rules]
+  (let [fact (dissoc record :ttt/due-at)
+        due-at (ttt/compute-due-at fact rules)]
+    (cond-> fact due-at (assoc :ttt/due-at due-at))))
+
+(defn- reset-ttt-state [record state now rules]
+  (-> record
+      (dissoc :ttt/until)
+      (assoc :ttt/state state :ttt/entered-at now :ttt/touched-at now)
+      (with-due-at rules)))
 
 (defn- written [tx record]
   (proto/ok record {:tx-id (:max-tx (d/db tx))}))
@@ -421,15 +463,28 @@
 
 (defn change-archive-status! [conn id status options]
   (d/with-transaction [tx conn]
-    (if-let [anchor (get-anchor (d/db tx) id)]
-      (case (:anchor/status anchor)
-        :merged (proto/err :qs/conflict "Cannot archive or unarchive a merged anchor" {:anchor/id id})
-        (if (= status (:anchor/status anchor))
-          (written tx anchor)
-          (let [updated (transition anchor status (write-time options))]
-            (d/transact! tx [(anchor-status-data updated)])
-            (written tx updated))))
-      (not-found :anchor id))))
+    (let [view (d/db tx)]
+      (if-let [anchor (get-anchor view id)]
+        (let [current-status (:anchor/status anchor)
+              schedule (attached-ttt view id)
+              archive-schedule? (and (= :archived status) schedule
+                                     (or (not= :archived (:ttt/state schedule))
+                                         (:ttt/due-at schedule) (:ttt/until schedule)))]
+          (cond
+            (= :merged current-status)
+            (proto/err :qs/conflict "Cannot archive or unarchive a merged anchor" {:anchor/id id})
+
+            (and (= status current-status) (not archive-schedule?))
+            (written tx anchor)
+
+            :else
+            (let [now (write-time options)
+                  updated (transition anchor status now)
+                  rules (:rules options ttt/default-rules)
+                  changes (when schedule (ttt-tx-data (reset-ttt-state schedule status now rules)))]
+              (d/transact! tx (into [(anchor-status-data updated)] changes))
+              (written tx updated))))
+        (not-found :anchor id)))))
 
 (defn merge-anchor! [conn source-id target-id options]
   (if (= source-id target-id)
@@ -449,10 +504,17 @@
           (let [now (write-time options)
                 merged (assoc (transition source :merged now) :anchor/merged-into target-id)
                 change (assoc (anchor-status-data merged) :anchor/merged-into target-id)
-                retirements (mapcat #(retire-data % now) (filter active? (target-desigs view source-id)))]
+                retirements (mapcat #(retire-data % now) (filter active? (target-desigs view source-id)))
+                schedule (attached-ttt view source-id)
+                ;; A snoozed fact cannot survive losing its required :until.
+                ;; Keep the source fact, but close its schedule with the merge.
+                ttt-changes (if schedule
+                              (ttt-tx-data (reset-ttt-state schedule :archived now ttt/default-rules))
+                              [[:db/retract [:anchor/id source-id] :ttt/due-at]
+                               [:db/retract [:anchor/id source-id] :ttt/until]])]
             ;; Only the source and its live names are written; do not transfer
             ;; ownership, update the target, or rewrite already-retired names.
-            (d/transact! tx (into [change] retirements))
+            (d/transact! tx (into (into [change] ttt-changes) retirements))
             (written tx merged)))))))
 
 (defn- changed-id [existing key-fn incoming]

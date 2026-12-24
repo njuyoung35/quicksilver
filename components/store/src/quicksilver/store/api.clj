@@ -4,7 +4,8 @@
             [quicksilver.store.entity :as entity]
             [quicksilver.store.export :as export]
             [quicksilver.store.nav :as nav]
-            [quicksilver.store.schema :as schema]))
+            [quicksilver.store.schema :as schema]
+            [quicksilver.store.ttt :as ttt]))
 
 (m/=> open-conn [:=> [:cat schema/path-like] schema/conn])
 (defn open-conn [dir]
@@ -118,7 +119,7 @@
 (m/=> archive-anchor!
       [:function
        [:=> [:cat schema/conn :uuid] schema/anchor-result]
-       [:=> [:cat schema/conn :uuid schema/entity-write-options] schema/anchor-result]])
+       [:=> [:cat schema/conn :uuid schema/ttt-write-options] schema/anchor-result]])
 (defn archive-anchor!
   ([conn id] (archive-anchor! conn id {}))
   ([conn id options] (entity/change-archive-status! conn id :archived options)))
@@ -126,7 +127,7 @@
 (m/=> unarchive-anchor!
       [:function
        [:=> [:cat schema/conn :uuid] schema/anchor-result]
-       [:=> [:cat schema/conn :uuid schema/entity-write-options] schema/anchor-result]])
+       [:=> [:cat schema/conn :uuid schema/ttt-write-options] schema/anchor-result]])
 (defn unarchive-anchor!
   ([conn id] (unarchive-anchor! conn id {}))
   ([conn id options] (entity/change-archive-status! conn id :active options)))
@@ -177,6 +178,67 @@
 (defn rebuild-mentions! [conn-or-db]
   (db/rebuild-mentions! conn-or-db))
 
+(m/=> get-ttt [:=> [:cat schema/conn-or-db :uuid] [:maybe schema/ttt-record]])
+(defn get-ttt
+  "Return the attached TTT record, including its derived deadline if scheduled."
+  [conn-or-db target]
+  (ttt/get-ttt conn-or-db target))
+
+;; The planner checks raw command payloads so they can return domain errors.
+(m/=> set-ttt!
+      [:function
+       [:=> [:cat schema/conn :uuid :any] schema/ttt-write-result]
+       [:=> [:cat schema/conn :uuid :any schema/ttt-write-options] schema/ttt-write-result]])
+(defn set-ttt!
+  "Initialize or replace an anchor's TTT fact; sealed facts require an explicit transition."
+  ([conn target input] (set-ttt! conn target input {}))
+  ([conn target input options] (ttt/set-ttt! conn target input options)))
+
+;; Keep the transition payload raw to return :qs/invalid-input on an invalid command.
+(m/=> transition-ttt!
+      [:function
+       [:=> [:cat schema/conn :uuid :any] schema/ttt-write-result]
+       [:=> [:cat schema/conn :uuid :any schema/ttt-write-options] schema/ttt-write-result]])
+(defn transition-ttt!
+  ([conn target input] (transition-ttt! conn target input {}))
+  ([conn target input options] (ttt/transition-ttt! conn target input options)))
+
+(m/=> touch-ttt!
+      [:function
+       [:=> [:cat schema/conn :uuid] schema/ttt-write-result]
+       [:=> [:cat schema/conn :uuid schema/ttt-write-options] schema/ttt-write-result]])
+(defn touch-ttt!
+  ([conn target] (touch-ttt! conn target {}))
+  ([conn target options] (ttt/touch-ttt! conn target options)))
+
+(m/=> query-ttt-queue
+      [:function
+       [:=> [:cat schema/conn-or-db] [:vector schema/ttt-record]]
+       [:=> [:cat schema/conn-or-db schema/ttt-queue-options] [:vector schema/ttt-record]]])
+(defn query-ttt-queue
+  "Read the global deadline queue, optionally bounded by inclusive :as-of and :limit."
+  ([conn-or-db] (query-ttt-queue conn-or-db {}))
+  ([conn-or-db options] (ttt/query-ttt-queue conn-or-db options)))
+
+(m/=> run-ttt-tick! [:=> [:cat schema/conn schema/ttt-tick-options] schema/ttt-tick-report])
+(defn run-ttt-tick!
+  "Evaluate one hop per due schedule. Only :dry-run? false commits the plan."
+  [conn options]
+  (ttt/run-ttt-tick! conn options))
+
+(m/=> recompute-due-at! [:=> [:cat schema/conn schema/ttt-rules-options] schema/due-recompute-report])
+(defn recompute-due-at!
+  "Refresh only differing derived deadlines under the supplied or built-in rules."
+  [conn options]
+  (ttt/recompute-due-at! conn options))
+
+(m/=> collect-entity-facts
+      [:=> [:cat schema/conn-or-db schema/collect-entity-facts-options] [:vector schema/entity-facts]])
+(defn collect-entity-facts
+  "Read inert EDN facts for an upper-layer projection, not the projection itself."
+  [conn-or-db options]
+  (ttt/collect-entity-facts conn-or-db options))
+
 (def snapshot-schema schema/log-dump)
 
 (m/=> export-snapshot [:=> [:cat schema/conn-or-db] schema/log-dump])
@@ -195,9 +257,13 @@
 (defn export-all->edn! [conn-or-db out-path]
   (export/export-all->edn! conn-or-db out-path))
 
-(m/=> import-edn! [:=> [:cat schema/conn schema/path-like] schema/import-edn-result])
-(defn import-edn! [conn in-path]
-  (export/import-edn! conn in-path))
+(m/=> import-edn!
+      [:function
+       [:=> [:cat schema/conn schema/path-like] schema/import-edn-result]
+       [:=> [:cat schema/conn schema/path-like schema/ttt-rules-options] schema/import-edn-result]])
+(defn import-edn!
+  ([conn in-path] (import-edn! conn in-path {}))
+  ([conn in-path options] (export/import-edn! conn in-path options)))
 
 (m/=> restore-edn-to-empty-dir!
       [:function

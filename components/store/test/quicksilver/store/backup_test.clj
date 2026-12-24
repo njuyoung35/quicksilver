@@ -160,8 +160,11 @@
                   (is (true? (deref logs-read 10000 ::timeout)))
                   (append! conn (random-uuid) late-sys-at late-sys-at {:log/body "after snapshot read began"})
                   (is (:ok (store/set-day-focus! conn {:day/key "2026-12-19" :day/focus "새 집중"})))
-                  (is (:ok (store/create-anchor! conn {:desigs [{:desig/scheme :code :desig/value "QS-NEW"}]})))
-                   ;; Warm the newer day and anchor state before the pinned reader continues.
+                  (let [created (store/create-anchor! conn {:desigs [{:desig/scheme :code :desig/value "QS-NEW"}]})]
+                    (is (:ok created))
+                    (is (:ok (store/set-ttt! conn (get-in created [:data :anchor/id])
+                                             {:state :inbox :rule :rule/effort} {:now late-sys-at}))))
+                  ;; Warm the newer day and anchor state before the pinned reader continues.
                   (is (= 1 (count (store/list-anchors conn))))
                   (is (= "새 집중" (:day/focus (first (db/all-days conn)))))
                   (finally (deliver release true)))
@@ -174,6 +177,7 @@
               (is (= 5 (count (get-in after [:data :logs]))))
               (is (= :active (get-in after [:data :anchors 0 :anchor/status])))
               (is (= "QS-NEW" (get-in after [:data :desigs 0 :desig/norm])))
+              (is (= :inbox (get-in after [:data :ttts 0 :ttt/state])))
               (is (= "새 집중" (get-in after [:data :days 0 :day/focus]))))))))))
 
 (deftest initially-unsafe-targets-never-open-datalevin
@@ -360,7 +364,7 @@
       (with-conn (Path/.resolve root "source")
         (fn [conn]
           (seed-ledger! conn)
-          (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs)
+          (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs :ttts)
                 file (Path/.resolve root "tx-021.edn")
                 target (Path/.resolve root "legacy-restore")]
             (write-text! file (pr-str legacy))
@@ -440,7 +444,7 @@
           (fn [conn]
             (append! conn uuid-1 #inst "2026-12-22T00:00:00Z" late-sys-at
                      {:log/body "오늘 @aidlab에서 AL-0014 점검"})
-            (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs)]
+            (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs :ttts)]
               (write-text! file (pr-str legacy))
               (is (:ok (store/restore-edn-to-empty-dir! file target))))))
         (with-conn target
@@ -457,3 +461,111 @@
             (is (= [uuid-1] (mapv :log/id
                                   (:logs (store/find-refs-for-anchor restored {:sign "@aidlab"})))))
             (is (= {:scanned 1 :updated 0} (store/rebuild-mentions! restored)))))))))
+
+(deftest ttt-primary-facts-round-trip-and-rebuild-the-global-queue
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "ttt.edn")
+            restored-target (Path/.resolve root "ttt-restored")
+            imported-target (Path/.resolve root "ttt-imported")
+            until #inst "2026-12-23T15:00:00Z"
+            snooze {:state :snoozed :rule :rule/manual :until until :props {:context ["유지" :tag]}}
+            snapshot (with-conn (Path/.resolve root "ttt-source")
+                       (fn [conn]
+                         (seed-ledger! conn)
+                         (doseq [id [mention-anchor target-anchor source-anchor]]
+                           (is (:ok (store/create-anchor! conn {:anchor/id id} {:now late-sys-at}))))
+                         (is (:ok (store/set-ttt! conn source-anchor snooze {:now late-sys-at})))
+                         (is (:ok (store/set-ttt! conn mention-anchor snooze {:now late-sys-at})))
+                         (is (:ok (store/set-ttt! conn target-anchor {:state :inbox :rule :rule/effort}
+                                                  {:now late-sys-at})))
+                         (is (:ok (store/merge-anchor! conn source-anchor target-anchor {:now late-sys-at})))
+                         (is (= [mention-anchor target-anchor]
+                                (mapv :ttt/target (store/query-ttt-queue conn))))
+                         (is (:ok (store/export-all->edn! conn file)))
+                         (store/export-snapshot conn)))
+            text (read-text file)
+            facts (:ttts (edn/read-string text))]
+        (is (valid-snapshot? snapshot))
+        (is (= [source-anchor target-anchor mention-anchor] (mapv :ttt/target facts)))
+        (is (= [:archived :inbox :snoozed] (mapv :ttt/state facts)))
+        (is (= [nil nil until] (mapv :ttt/until facts)))
+        (is (= (:props snooze) (:ttt/props (peek facts))))
+        (is (every? #(not (contains? % :ttt/due-at)) facts))
+        (is (not (str/includes? text "due-at")))
+        (is (not (store/snapshots-equivalent? snapshot (dissoc snapshot :ttts))))
+        (is (not (store/snapshots-equivalent? snapshot (assoc-in snapshot [:ttts 2 :ttt/props] {}))))
+        (let [hex (write-checksum! file)
+              options {:require-checksum? true}
+              restored (store/restore-edn-to-empty-dir! file restored-target options)
+              drill (store/drill-backup-edn! file options)]
+          (is (:ok restored) (pr-str restored))
+          (is (:ok drill) (pr-str drill))
+          (is (= {:logs 4 :days 2 :sha256 hex} (:data restored) (:data drill))))
+        (with-conn imported-target
+          (fn [conn]
+            (is (:ok (store/import-edn! conn file)))
+            (is (:ok (store/import-edn! conn file)))))
+        (doseq [target [restored-target imported-target]]
+          (with-conn target
+            (fn [conn]
+              (is (store/snapshots-equivalent? snapshot (store/export-snapshot conn)))
+              (is (= [until #inst "2027-01-22T12:00:00.123Z"]
+                     (mapv :v (d/index-range (d/db conn) :ttt/due-at nil nil))))
+              (is (= [mention-anchor] (mapv :ttt/target (store/query-ttt-queue conn {:as-of until}))))
+              (is (= :merged (:anchor/status (store/get-anchor conn source-anchor))))
+              (is (= :archived (:ttt/state (store/get-ttt conn source-anchor))))
+              (is (not (contains? (store/get-ttt conn source-anchor) :ttt/due-at))))))))))
+
+(deftest legacy-ttt-less-snapshot-preserves-entity-history
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "tx-026.edn")
+            target (Path/.resolve root "legacy-restored")
+            legacy (with-conn (Path/.resolve root "legacy-source")
+                     (fn [conn]
+                       (seed-entity-history! conn)
+                       (append! conn uuid-1 late-sys-at late-sys-at {:log/body "QS-CORE 검토"})
+                       (dissoc (store/export-snapshot conn) :ttts)))]
+        (write-text! file (pr-str legacy))
+        (is (not (contains? legacy :ttts)))
+        (is (:ok (store/drill-backup-edn! file)))
+        (is (:ok (store/restore-edn-to-empty-dir! file target)))
+        (with-conn target
+          (fn [conn]
+            (let [after (store/export-snapshot conn)]
+              (is (= [] (:ttts after) (store/query-ttt-queue conn)))
+              (is (= legacy (dissoc (assoc after :exported-at (:exported-at legacy)) :ttts)))
+              (is (store/snapshots-equivalent? legacy after))
+              (is (= [uuid-1] (mapv :log/id (:logs (store/find-refs-for-anchor conn {:id target-anchor}))))))))))))
+
+(deftest ttt-import-validates-attachment-before-writing-any-primary-facts
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "invalid-ttt.edn")
+            anchor {:anchor/id target-anchor :anchor/status :active
+                    :anchor/created-at late-sys-at :anchor/updated-at late-sys-at}
+            fact {:ttt/target target-anchor :ttt/state :active :ttt/rule :rule/custom
+                  :ttt/entered-at late-sys-at :ttt/touched-at late-sys-at}
+            snapshot (assoc empty-snapshot :days [focused-day] :anchors [anchor] :ttts [fact])
+            rules {:rule/custom {:active {:on-idle-days 2 :to :archived}}}]
+        (with-conn (Path/.resolve root "target")
+          (fn [conn]
+            (let [before (store/tx-id conn)]
+              (doseq [[invalid code]
+                      [[(assoc snapshot :anchors []) :qs/invalid-input]
+                       [(assoc snapshot :ttts [(assoc fact :ttt/state :archived)]) :qs/invalid-input]
+                       [(assoc snapshot :ttts [(assoc fact :ttt/due-at late-sys-at)]) :qs/invalid-input]
+                       [(assoc snapshot :ttts [fact fact]) :qs/conflict]]]
+                (write-text! file (pr-str invalid))
+                (is (= code (get-in (store/import-edn! conn file) [:error :code])))
+                (is (= before (store/tx-id conn)))
+                (is (= {:anchors [] :days [] :ttts []}
+                       (select-keys (store/export-snapshot conn) [:anchors :days :ttts])))))
+            (write-text! file (pr-str snapshot))
+            (is (:ok (store/import-edn! conn file {:rules rules})))
+            (is (= #inst "2026-12-25T12:00:00.123Z" (:ttt/due-at (store/get-ttt conn target-anchor))))
+            (is (store/snapshots-equivalent? snapshot (store/export-snapshot conn)))
+            (write-text! file (pr-str (assoc snapshot :ttts [(assoc fact :ttt/props {:different true})])))
+            (is (= :qs/conflict (get-in (store/import-edn! conn file {:rules rules}) [:error :code])))
+            (is (store/snapshots-equivalent? snapshot (store/export-snapshot conn)))))))))

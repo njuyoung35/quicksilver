@@ -1,5 +1,6 @@
 {:paths ["src"]
  :deps {datalevin/datalevin {:mvn/version "1.2.13"}
          quicksilver/proto {:local/root "../proto"}
-         quicksilver/entity {:local/root "../entity"}}
+         quicksilver/entity {:local/root "../entity"}
+         quicksilver/ttt {:local/root "../ttt"}}
  :aliases {:test {:extra-paths ["test"]}}}

@@ -6,7 +6,8 @@
             [quicksilver.proto.api :as proto]
             [quicksilver.store.db :as db]
             [quicksilver.store.entity :as entity]
-            [quicksilver.store.schema :as schema])
+            [quicksilver.store.schema :as schema]
+            [quicksilver.store.ttt :as ttt])
   (:import [java.io IOException InputStream PushbackReader StringReader]
            [java.nio ByteBuffer]
            [java.nio.charset Charset CharsetDecoder StandardCharsets]
@@ -54,7 +55,8 @@
                    :logs (log/sort-timeline logs)
                    :days days
                    :anchors (entity/list-anchors view)
-                   :desigs (entity/all-desigs view)}
+                   :desigs (entity/all-desigs view)
+                   :ttts (ttt/export-facts view)}
                   {:tx-id tx-id})))))
 
 (defn export-snapshot [conn-or-db]
@@ -72,30 +74,36 @@
     ;; Keep the existing import/backup summary shape; entity facts live in the snapshot.
     (proto/ok {:logs restored-logs :days restored-days} {:tx-id tx-id})))
 
-(defn- restore-records! [conn logs days anchors desigs]
-  (if (or (seq anchors) (seq desigs))
+(defn- restore-records! [conn rules logs days anchors desigs ttts]
+  (if (or (seq anchors) (seq desigs) (seq ttts))
     (d/with-transaction [tx conn]
-      (let [{:keys [ok data] :as plan} (entity/restore-data (d/db tx) anchors desigs)]
-        (if ok
-          (do (when (seq data) (d/transact! tx data))
-              ;; The log/day importer joins this transaction, including on failure.
-              (restore-log-days! tx logs days))
-          plan)))
+      (let [view (d/db tx)
+            entities (entity/restore-data view anchors desigs)]
+        (if-not (:ok entities)
+          entities
+          (let [schedules (ttt/restore-data view anchors ttts rules)]
+            (if-not (:ok schedules)
+              schedules
+              (do
+                (when (seq (:data entities)) (d/transact! tx (:data entities)))
+                (when (seq (:data schedules)) (d/transact! tx (:data schedules)))
+                ;; The log/day importer joins the same transaction, including on failure.
+                (restore-log-days! tx logs days)))))))
     (restore-log-days! conn logs days)))
 
-(def ^:private entity-vector-defaults {:anchors [] :desigs []})
+(def ^:private entity-vector-defaults {:anchors [] :desigs [] :ttts []})
 
 (defn- import-parsed-dump! [dump write-dump!]
   (if-not (schema/valid-log-dump? dump)
     (invalid-input "Invalid EDN backup"
                    {:validation (schema/explain-log-dump dump)})
-    (let [{:keys [logs days anchors desigs]} (merge entity-vector-defaults dump)
+    (let [{:keys [logs days anchors desigs ttts]} (merge entity-vector-defaults dump)
           normalized (db/normalize-entries logs {:preserve-sys-at? true})]
       (if (:ok normalized)
-        (write-dump! (:entries normalized) days anchors desigs)
+        (write-dump! (:entries normalized) days anchors desigs ttts)
         normalized))))
 
-(defn import-edn! [conn in-path]
+(defn import-edn! [conn in-path {:keys [rules]}]
   (let [read-result (try
                       {:ok true
                        :dump (edn/read-string (slurp (str in-path) :encoding "UTF-8"))}
@@ -104,7 +112,7 @@
     (if-not (:ok read-result)
       (invalid-input "Unable to read EDN backup"
                      {:path (str in-path) :error (:message read-result)})
-      (import-parsed-dump! (:dump read-result) (partial restore-records! conn)))))
+      (import-parsed-dump! (:dump read-result) (partial restore-records! conn rules)))))
 
 (defn snapshots-equivalent? [left right]
   (let [comparable (fn [snapshot]
@@ -210,13 +218,13 @@
     (doseq [path (reverse (iterator-seq (Stream/.iterator paths)))]
       (Files/delete path))))
 
-(defn- publish-dump! [^Path target logs days anchors desigs]
+(defn- publish-dump! [^Path target rules logs days anchors desigs ttts]
   (let [stage (Files/createTempDirectory (Path/.getParent target) ".quicksilver-restore-" temp-attributes)
         published? (volatile! false)]
     (try
       (let [conn (db/open-conn stage)
             report (try
-                     (restore-records! conn logs days anchors desigs)
+                     (restore-records! conn rules logs days anchors desigs ttts)
                      (finally (db/close-conn conn)))]
         (when (:ok report)
           ;; On POSIX a directory rename cannot replace a nonempty directory or a
@@ -229,8 +237,8 @@
         (when-not @published?
           (delete-tree! stage))))))
 
-(defn- restore-verified! [target {:keys [dump] hex :sha256}]
-  (let [result (import-parsed-dump! dump (partial publish-dump! target))]
+(defn- restore-verified! [target {:keys [dump] hex :sha256} {:keys [rules]}]
+  (let [result (import-parsed-dump! dump (partial publish-dump! target rules))]
     (if (:ok result)
       (update result :data (fn [{:keys [logs days]}]
                              {:logs (:inserted logs) :days (:restored days) :sha256 hex}))
@@ -240,7 +248,7 @@
   (try
     (let [target (target-path! target-dir)]
       (ensure-empty-target! target)
-      (restore-verified! target (verified-dump! in-path options)))
+      (restore-verified! target (verified-dump! in-path options) options))
     (catch Exception e
       (backup-failure e "Unable to restore EDN backup" {:path (str in-path) :target-dir (str target-dir)}))))
 
@@ -257,7 +265,7 @@
           root (Files/createTempDirectory "quicksilver-backup-drill-" temp-attributes)]
       (try
         (let [target (Path/.resolve root "store")
-              result (restore-verified! target backup)]
+              result (restore-verified! target backup options)]
           (when (:ok result)
             (verify-restored! target (:dump backup) in-path))
           result)
