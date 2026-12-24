@@ -1,5 +1,6 @@
 (ns quicksilver.store.ttt-test
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [datalevin.core :as d]
             [malli.instrument :as mi]
@@ -188,18 +189,38 @@
                  (get-in results [b :next-record])))
           (is (= before-tx (store/tx-id conn)))
           (is (store/snapshots-equivalent? before (store/export-snapshot conn)))
+          (is (empty? (store/query-evts conn {:kind :ops/ttt-tick})))
           (is (= #{a b c} (avet-targets conn)))
-          (is (= (assoc report :mode :apply) (store/run-ttt-tick! conn {:now now :dry-run? false})))
-          (is (< before-tx (store/tx-id conn)))
-          (is (= :archived (status conn a)))
-          (is (= now (:anchor/updated-at (store/get-anchor conn a))))
-          (is (= {:ttt/state :archived} (raw-schedule conn a)))
-          (is (= :active (status conn b) (status conn c)))
-          (is (= (day 0) (:anchor/updated-at (store/get-anchor conn b))))
-          (is (= (get-in results [b :next-record]) (store/get-ttt conn b)))
-          (is (= {:ttt/state :active} (raw-schedule conn c)))
-          (is (= #{b} (avet-targets conn)))
-          (is (zero? (:checked (store/run-ttt-tick! conn {:now now :dry-run? false})))))))))
+          (let [applied (store/run-ttt-tick! conn {:now now :dry-run? false})
+                events (store/query-evts conn {:kind :ops/ttt-tick})
+                audit (first events)]
+            (is (uuid? (:evt-id applied)))
+            (is (= (assoc report :mode :apply) (dissoc applied :evt-id)))
+            (is (= 1 (count events)))
+            (is (= (:evt-id applied) (:evt/id audit)))
+            (is (= :ops/ttt-tick (:evt/kind audit)))
+            (is (= "quicksilver/janitor" (:evt/source audit)))
+            (is (not (str/includes? (:evt/summary audit) "\n")))
+            (is (= #{a b c} (:evt/refs audit)))
+            (is (= {:checked 3 :transitioned 2 :extended 1
+                    :items (:items report)}
+                   (:evt/props audit)))
+            (is (< before-tx (store/tx-id conn)))
+            (is (= :archived (status conn a)))
+            (is (= now (:anchor/updated-at (store/get-anchor conn a))))
+            (is (= {:ttt/state :archived} (raw-schedule conn a)))
+            (is (= :active (status conn b) (status conn c)))
+            (is (= (day 0) (:anchor/updated-at (store/get-anchor conn b))))
+            (is (= (get-in results [b :next-record]) (store/get-ttt conn b)))
+            (is (= {:ttt/state :active} (raw-schedule conn c)))
+            (is (= #{b} (avet-targets conn)))
+            (let [before-noop (store/tx-id conn)
+                  noop (store/run-ttt-tick! conn {:now now :dry-run? false})]
+              (is (zero? (:checked noop)))
+              (is (not (contains? noop :evt-id)))
+              (is (= before-noop (store/tx-id conn)))
+              (is (= 1 (count (store/query-evts conn {:kind :ops/ttt-tick})))))
+            (is (not (contains? report :evt-id)))))))))
 
 (deftest recompute-changes-only-derived-deadlines-even-with-garbage-queue-entries
   (with-db

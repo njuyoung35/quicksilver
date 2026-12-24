@@ -16,6 +16,7 @@
                       quicksilver/entity {:local/root "components/entity"}
                      quicksilver/ttt {:local/root "components/ttt"}
                      quicksilver/horizon {:local/root "components/horizon"}
+                     quicksilver/evt {:local/root "components/evt"}
                      quicksilver/store {:local/root "components/store"}
                      quicksilver/server {:local/root "bases/server"}
                      quicksilver/cli {:local/root "bases/cli"}

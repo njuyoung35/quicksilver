@@ -302,7 +302,8 @@
               day-map (cond-> {:day/key day-key
                                :day/updated-at (:day/updated-at day)
                                :day/tz (:day/tz day)}
-                        keep-focus? (assoc :day/focus focus))]
+                        keep-focus? (assoc :day/focus focus)
+                        (contains? day :day/props) (assoc :day/props (:day/props day)))]
           (d/transact! tx (cond-> [day-map]
                             (not keep-focus?) (conj [:db/retract [:day/key day-key] :day/focus])))))
       {:logs {:inserted (count to-insert) :skipped skipped}

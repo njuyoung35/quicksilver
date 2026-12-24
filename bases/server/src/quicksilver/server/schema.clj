@@ -254,7 +254,8 @@
    [:checked nat-int?]
    [:transitioned nat-int?]
    [:extended nat-int?]
-   [:items [:vector ttt/janitor-item]]])
+   [:items [:vector ttt/janitor-item]]
+   [:evt-id {:optional true} :uuid]])
 
 (def ttt-recompute-data rebuild-mentions-data)
 

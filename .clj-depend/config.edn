@@ -11,8 +11,10 @@
                    :accesses-layers #{:proto}}
           :horizon {:defined-by "^quicksilver\\.horizon\\..*"
                     :accesses-layers #{:proto :ttt}}
+          :evt    {:defined-by "^quicksilver\\.evt\\..*"
+                   :accesses-layers #{:id :proto}}
           :store  {:defined-by "^quicksilver\\.store\\..*"
-                   :accesses-layers #{:id :proto :log :entity :ttt}}
+                   :accesses-layers #{:id :proto :log :entity :ttt :evt}}
           :server {:defined-by "^quicksilver\\.server\\..*"
                    :accesses-layers #{:id :proto :log :entity :ttt :horizon :store}}
           :cli    {:defined-by "^quicksilver\\.cli\\..*"

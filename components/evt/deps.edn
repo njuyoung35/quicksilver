@@ -1,0 +1,4 @@
+{:paths ["src"]
+ :deps {quicksilver/id {:local/root "../id"}
+        quicksilver/proto {:local/root "../proto"}}
+ :aliases {:test {:extra-paths ["test"]}}}

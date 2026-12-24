@@ -2,6 +2,8 @@
   (:require [malli.core :as m]
             [quicksilver.store.db :as db]
             [quicksilver.store.entity :as entity]
+            [quicksilver.store.evt :as evt-store]
+            [quicksilver.store.evt-archive :as evt-archive]
             [quicksilver.store.export :as export]
             [quicksilver.store.nav :as nav]
             [quicksilver.store.schema :as schema]
@@ -238,6 +240,79 @@
   "Read inert EDN facts for an upper-layer projection, not the projection itself."
   [conn-or-db options]
   (ttt/collect-entity-facts conn-or-db options))
+
+(m/=> append-evt!
+      [:function
+       [:=> [:cat schema/conn :any] schema/evt-append-result]
+       [:=> [:cat schema/conn :any schema/evt-write-options] schema/evt-append-result]])
+(defn append-evt!
+  "Append one nonhuman event; repeated ids are idempotently skipped."
+  ([conn input] (append-evt! conn input {}))
+  ([conn input options] (evt-store/append-evt! conn input options)))
+
+(m/=> append-evts!
+      [:function
+       [:=> [:cat schema/conn :any] schema/evt-append-result]
+       [:=> [:cat schema/conn :any schema/evt-write-options] schema/evt-append-result]])
+(defn append-evts!
+  "Normalize and append a batch of event inputs or verified event records."
+  ([conn inputs] (append-evts! conn inputs {}))
+  ([conn inputs options] (evt-store/append-evts! conn inputs options)))
+
+(m/=> get-evt [:=> [:cat schema/conn-or-db :uuid] [:maybe schema/evt]])
+(defn get-evt [conn-or-db id]
+  (evt-store/get-evt conn-or-db id))
+
+(m/=> query-evts
+      [:function
+       [:=> [:cat schema/conn-or-db] [:vector schema/evt]]
+       [:=> [:cat schema/conn-or-db schema/evt-query-options] [:vector schema/evt]]])
+(defn query-evts
+  ([conn-or-db] (evt-store/query-evts conn-or-db))
+  ([conn-or-db options] (evt-store/query-evts conn-or-db options)))
+
+(m/=> set-evt-pinned! [:=> [:cat schema/conn :uuid :boolean] schema/evt-pinned-result])
+(defn set-evt-pinned! [conn id pinned?]
+  (evt-store/set-evt-pinned! conn id pinned?))
+
+(m/=> run-evt-gc!
+      [:function
+       [:=> [:cat schema/conn] schema/evt-gc-report]
+       [:=> [:cat schema/conn schema/evt-gc-options] schema/evt-gc-report]])
+(defn run-evt-gc!
+  "Preview or apply event expiration after pin and Primary-reference protection."
+  ([conn] (run-evt-gc! conn {}))
+  ([conn options] (evt-store/run-evt-gc! conn options)))
+
+(m/=> export-evt-archive!
+      [:function
+       [:=> [:cat schema/conn-or-db schema/path-like] schema/evt-archive-export-result]
+       [:=> [:cat schema/conn-or-db schema/path-like schema/evt-archive-export-options]
+        schema/evt-archive-export-result]])
+(defn export-evt-archive!
+  ([conn-or-db out-path] (export-evt-archive! conn-or-db out-path {}))
+  ([conn-or-db out-path options]
+   (evt-archive/export-evt-archive! conn-or-db out-path options)))
+
+(m/=> verify-evt-archive!
+      [:function
+       [:=> [:cat schema/path-like] schema/evt-archive-verify-result]
+       [:=> [:cat schema/path-like schema/evt-archive-verify-options]
+        schema/evt-archive-verify-result]])
+(defn verify-evt-archive!
+  ([archive-path] (verify-evt-archive! archive-path {}))
+  ([archive-path options]
+   (evt-archive/verify-evt-archive! archive-path options)))
+
+(m/=> import-evt-archive!
+      [:function
+       [:=> [:cat schema/conn schema/path-like] schema/evt-archive-import-result]
+       [:=> [:cat schema/conn schema/path-like schema/evt-archive-verify-options]
+        schema/evt-archive-import-result]])
+(defn import-evt-archive!
+  ([conn archive-path] (import-evt-archive! conn archive-path {}))
+  ([conn archive-path options]
+   (evt-archive/import-evt-archive! conn archive-path options)))
 
 (def snapshot-schema schema/log-dump)
 

@@ -3,6 +3,7 @@
   (:require [datalevin.core :as d]
             [quicksilver.proto.api :as proto]
             [quicksilver.store.entity :as entity]
+            [quicksilver.store.evt :as evt]
             [quicksilver.ttt.api :as ttt]))
 
 (defn- as-db [conn-or-db]
@@ -116,6 +117,20 @@
     (let [anchor (entity/get-anchor view (:ttt/target next-record))]
       (write-changes (:anchor/status anchor) from next-record now))))
 
+(defn- audit-event [report now]
+  (let [{:keys [checked transitioned extended items]} report]
+    {:evt/kind :ops/ttt-tick
+     :evt/source "quicksilver/janitor"
+     :evt/at now
+     :evt/refs (into #{} (map (comp :ttt/target :next-record)) items)
+     :evt/summary (str "TTT tick: checked " checked
+                       ", transitioned " transitioned
+                       ", extended " extended)
+     :evt/props {:checked checked
+                 :transitioned transitioned
+                 :extended extended
+                 :items items}}))
+
 (defn run-ttt-tick! [conn {:keys [dry-run? rules] :as options}]
   (let [now (entity/write-time options)
         rules (or rules ttt/default-rules)]
@@ -126,7 +141,13 @@
               report (tick-in-view view options now rules :apply)
               changes (into [] (mapcat #(item-changes view now %)) (:items report))]
           (when (seq changes) (d/transact! tx changes))
-          report))
+          (if (pos? (+ (:transitioned report) (:extended report)))
+            (let [result (evt/append-evts-in-tx! tx [(audit-event report now)] {:now now})]
+              (if (:ok result)
+                (assoc report :evt-id (get-in result [:data :events 0 :evt/id]))
+                (throw (ex-info "Unable to record Janitor audit event"
+                                {:type :qs/internal :details result}))))
+            report)))
       (entity/with-read-view conn #(tick-in-view (as-db %) options now rules :dry-run)))))
 
 (defn- attachment-eids [view]

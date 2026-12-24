@@ -10,7 +10,7 @@
 | **M1** | Datalevin Log SSoT 및 상주 서버 기동 | `components/log`, `components/store`, `bases/server`, `projects/server` | Datalevin, Integrant, Reitit + Muuntaja, nREPL, Portal | 상주 프로세스 재기동 생존 + `curl`/nREPL 왕복 검증 + `.edn` 덤프 100% 무손실 복원 확인 | 완료 |
 | **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `bases/cli`, `projects/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
 | **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id` | Tailscale, Bearer 토큰, `components/id`, EDN Lines 스풀, Datalevin EDN 백업, Babashka, SecureRandom, systemd | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 완료 |
-| **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`·`components/entity`·`components/ttt`·`components/horizon`(활성), `components/evt`(예정) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 진행중 |
+| **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`·`components/entity`·`components/ttt`·`components/horizon`·`components/evt`(활성) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 진행중 |
 | **M5** | 사용자 문서 핸들, 파생 검색 캐시, 후속 인터페이스 | `/home/user/*`, `:doc/*`, 벡터 캐시, 모바일·`/mcp`·`/cal/*` 진입점(예정) | `.md`, CAS, Datalevin HNSW, PWA/Android, MCP, 캘린더 어댑터 후보 | 외부 파일 저장 충돌 확인, 정본과 독립된 캐시 재구축, 후속 인터페이스 경계 연동 | 예정 |
 
 등록된 M0–M3 경로는 `/q/*`, `/cmd/*`, `/sys/*`다. `DEFAULT_USER = "user"`인 `/home/user/*`와 후속 어댑터 경로는 예약 상태이며 활성화는 각각의 후속 TX에서 결정한다.
@@ -60,19 +60,20 @@
 - [x] **`TX-026`**: HTTP·CLI 지칭 해석과 언급 역추적. `GET /q/resolve`·`/q/refs`, `qs anchor`·`qs ref`, Derived `:log/mention-keys`와 병합·핸들 재할당 기간 필터를 구현하고 HTTP 12경로 권한을 검증([TX 원장](tx/2026-12.md#tx-026)).
 - [x] **`TX-027`**: `components/ttt`·`:ttt/due-at` AVET 글로벌 큐, 최근 언급을 보호하는 Janitor, `components/horizon` 순수 시야 투영. `:ttts` Primary 정본과 파생 큐의 복원 경계를 검증([TX 원장](tx/2026-12.md#tx-027)).
 - [x] **`TX-028`**: TTT·시야·Janitor HTTP 8경로와 `qs horizon`·`qs ttt`, `bases/cli` 서브커맨드 모듈 분할. Babashka `:deps {}` 경계를 유지하고 Polylith Warning 207을 해소([TX 원장](tx/2026-12.md#tx-028)).
-- [ ] **`TX-029`**: `components/evt`의 단일 비인간 `:evt/*` 원장, 종류별 `retain-days` 정책표, 별도 `.edn.zst` 아카이브 및 GC. 참조되거나 고정된 이벤트를 보호하고 Primary 백업을 분리하며 Janitor 실행 결과를 `:ops/ttt-tick`으로 기록.
+- [x] **`TX-029`**: `components/evt`의 단일 비인간 `:evt/*` 원장, 종류별 `retain-days` 정책표, Primary 참조·핀 GC 보호, `zstd-jni` `.edn.zst` 분리 아카이브, Primary 스냅샷 격리와 Janitor `:ops/ttt-tick` 기록([TX 원장](tx/2026-12.md#tx-029)).
+- [ ] **`TX-030`**: 비인간 `:evt/*` 원장을 HTTP·CLI(`qs evt`)로 노출하고 `just` 래퍼를 추가. M4를 완료한다.
 
 ### M5 — 물리 문서·파생 검색·후속 인터페이스
 
-- [ ] **`TX-030`**: 사용자 공간의 외부 `.md` 파일을 `:doc/*` 핸들로 연결. 에디터 undo/redo, `:doc/rev` CAS, Git 이력을 분리.
-- [ ] **`TX-031`**: Datalevin HNSW 벡터 인덱스를 Derived 검색 캐시로 도입. 정본 백업과 분리해 재구축을 검증하고, 실제 소비자가 있을 때만 `:cue/*` 결합 탐색을 검토.
-- [ ] **`TX-032+`**: PWA(IndexedDB 스풀) 또는 Android HTTP 캡처, `/mcp` 및 `/cal/*` 연동을 후속 TX로 검토. 모바일은 멱등 배치 적재와 결합하고, `/mcp`는 Malli 기반 Tool/Resource 후보(`latacora/mcp-sdk`, 대안 `plumcp`)를 검토한다.
+- [ ] **`TX-031`**: 사용자 공간의 외부 `.md` 파일을 `:doc/*` 핸들로 연결. 에디터 undo/redo, `:doc/rev` CAS, Git 이력을 분리.
+- [ ] **`TX-032`**: Datalevin HNSW 벡터 인덱스를 Derived 검색 캐시로 도입. 정본 백업과 분리해 재구축을 검증하고, 실제 소비자가 있을 때만 `:cue/*` 결합 탐색을 검토.
+- [ ] **`TX-033+`**: PWA(IndexedDB 스풀) 또는 Android HTTP 캡처, `/mcp` 및 `/cal/*` 연동을 후속 TX로 검토. 모바일은 멱등 배치 적재와 결합하고, `/mcp`는 Malli 기반 Tool/Resource 후보(`latacora/mcp-sdk`, 대안 `plumcp`)를 검토한다.
 
 ---
 
 ## 3. 번호 미배정·보류 항목
 
 - **과거 기록 가져오기·속성 승격:** `qs import` 파이프라인(결정론적 UUIDv5, `:import/key` 보존, 재적재 시 `:inserted 0 :skipped N`)과 `inspect-props` 기반 상위 키 1~3개의 일회성 백필은 별도 TX에서 검토한다.
-- **캘린더 브리지:** `/cal/*`는 예약 상태다. Radicale(`.ics`), `vdirsyncer`(Google Calendar), DAVx5 컬렉션(`personal` / `shared-bridge` / `external-sub`) 및 `components/cal`을 통한 공통 시간축·`GET /q/today` 합류의 구체 번호는 `TX-032+`에서 별도 배정한다.
+- **캘린더 브리지:** `/cal/*`는 예약 상태다. Radicale(`.ics`), `vdirsyncer`(Google Calendar), DAVx5 컬렉션(`personal` / `shared-bridge` / `external-sub`) 및 `components/cal`을 통한 공통 시간축·`GET /q/today` 합류의 구체 번호는 `TX-033+`에서 별도 배정한다.
 - **시각 워크벤치:** 사용자 공간의 노트·프로젝트 작업대·아티팩트, 폴더 단위 tldraw 캔버스 및 `nextjournal/beholder` 워처는 후속 검토 대상이다.
 - **인프라와 도구:** [아키텍처의 보류·승격 기준](architecture.md#메타-속성-채택과-점진적-형식화)을 따른다. 데이터 백엔드가 3개 이상일 때 Pathom 3(EQL)을 검토한다. SCI·Missionary·Cognitect Transit 직접 도입은 필요 시 검토하며 현재 Muuntaja 협상과는 별개다.

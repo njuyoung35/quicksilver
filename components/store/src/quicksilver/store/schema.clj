@@ -3,6 +3,7 @@
             [malli.core :as m]
             [malli.error :as me]
             [quicksilver.entity.api :as entity]
+            [quicksilver.evt.api :as evt]
             [quicksilver.log.api :as log]
             [quicksilver.proto.api :as proto]
             [quicksilver.ttt.api :as ttt])
@@ -29,6 +30,7 @@
    :day/focus {:db/valueType :db.type/string}
    :day/updated-at {:db/valueType :db.type/instant}
    :day/tz {:db/valueType :db.type/string}
+   :day/props {}
    :anchor/id {:db/valueType :db.type/uuid
                :db/unique :db.unique/identity}
    :anchor/status {:db/valueType :db.type/keyword}
@@ -57,7 +59,20 @@
    :ttt/touched-at {:db/valueType :db.type/instant}
    :ttt/until {:db/valueType :db.type/instant}
    :ttt/due-at {:db/valueType :db.type/instant}
-   :ttt/props {}})
+   :ttt/props {}
+   :evt/id {:db/valueType :db.type/uuid
+            :db/unique :db.unique/identity}
+   :evt/at {:db/valueType :db.type/instant}
+   :evt/sys-at {:db/valueType :db.type/instant}
+   :evt/kind {:db/valueType :db.type/keyword}
+   :evt/source {:db/valueType :db.type/string}
+   :evt/summary {:db/valueType :db.type/string
+                 :db/fulltext true}
+   :evt/refs {:db/valueType :db.type/uuid
+              :db/cardinality :db.cardinality/many}
+   :evt/run {:db/valueType :db.type/uuid}
+   :evt/pinned? {:db/valueType :db.type/boolean}
+   :evt/props {}})
 
 (def day-key proto/iso-day)
 
@@ -121,7 +136,8 @@
    [:day/key day-key]
    [:day/focus {:optional true} :string]
    [:day/updated-at inst?]
-   [:day/tz [:string {:min 1}]]])
+   [:day/tz [:string {:min 1}]]
+   [:day/props {:optional true} proto/props-schema]])
 
 (def stored-log-entry log/log-entry)
 
@@ -285,7 +301,8 @@
    [:checked nat-int?]
    [:transitioned nat-int?]
    [:extended nat-int?]
-   [:items [:vector ttt/janitor-item]]])
+   [:items [:vector ttt/janitor-item]]
+   [:evt-id {:optional true} :uuid]])
 
 (def due-recompute-report
   [:map {:closed true}
@@ -311,6 +328,108 @@
    [:facts/last-mention-at {:optional true} proto/timestamp]
    [:facts/mention-count-30d nat-int?]
    [:facts/display-sign proto/non-blank-string]])
+
+(def evt evt/evt)
+(def evt-write-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:new-id {:optional true} [:or :uuid fn?]]])
+
+(def evt-append-data
+  [:map
+   [:inserted nat-int?]
+   [:skipped nat-int?]
+   [:events [:vector evt]]])
+
+(def evt-append-result
+  (proto/result-envelope evt-append-data [:map [:tx-id :int]]))
+
+(def evt-pinned-result
+  (proto/result-envelope evt [:map [:tx-id :int]]))
+
+(def evt-query-options
+  [:map {:closed true}
+   [:kind {:optional true} evt/evt-kind]
+   [:kind-ns {:optional true} [:or :keyword proto/non-blank-string]]
+   [:source {:optional true} proto/non-blank-string]
+   [:ref {:optional true} :uuid]
+   [:run {:optional true} :uuid]
+   [:pinned? {:optional true} :boolean]
+   [:from {:optional true} proto/timestamp]
+   [:to {:optional true} proto/timestamp]
+   [:limit {:optional true} pos-int?]])
+
+(def evt-gc-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:policy {:optional true} evt/evt-policy-table]
+   [:dry-run? {:optional true} :boolean]
+   [:allow-purge-archived? {:optional true} :boolean]])
+
+(def evt-gc-report
+  [:map {:closed true}
+   [:mode [:enum :dry-run :apply]]
+   [:now proto/timestamp]
+   [:scanned nat-int?]
+   [:keep-count nat-int?]
+   [:protected-by-pin nat-int?]
+   [:protected-by-ref nat-int?]
+   [:archive-required nat-int?]
+   [:delete-ids [:vector :uuid]]
+   [:deleted nat-int?]
+   [:items [:vector evt/evt-gc-item]]])
+
+(def evt-archive-filter
+  [:map {:closed true}
+   [:kinds {:optional true} [:vector evt/evt-kind]]
+   [:kind-ns {:optional true} :keyword]
+   [:from {:optional true} proto/timestamp]
+   [:to {:optional true} proto/timestamp]])
+
+(def evt-archive
+  [:map {:closed true}
+   [:version [:= 1]]
+   [:format [:= :quicksilver/evt-archive]]
+   [:exported-at proto/timestamp]
+   [:filter evt-archive-filter]
+   [:count nat-int?]
+   [:events [:vector evt]]])
+
+(def evt-archive-export-options
+  [:map {:closed true}
+   [:now {:optional true} proto/timestamp]
+   [:kinds {:optional true} [:seqable evt/evt-kind]]
+   [:kind-ns {:optional true} [:or :keyword proto/non-blank-string]]
+   [:from {:optional true} proto/timestamp]
+   [:to {:optional true} proto/timestamp]
+   [:force? {:optional true} :boolean]])
+
+(def evt-archive-verify-options
+  [:map {:closed true}
+   [:require-checksum? {:optional true} :boolean]])
+
+(def evt-archive-export-result
+  (proto/result-envelope
+   [:map {:closed true}
+    [:path :string]
+    [:count nat-int?]
+    [:sha256 [:re #"^[0-9a-f]{64}$"]]]
+   [:map [:tx-id :int]]))
+
+(def evt-archive-verify-result
+  (proto/result-envelope
+   [:map {:closed true}
+    [:archive evt-archive]
+    [:sha256 [:re #"^[0-9a-f]{64}$"]]]))
+
+(def evt-archive-import-result
+  (proto/result-envelope
+   [:map {:closed true}
+    [:inserted nat-int?]
+    [:skipped nat-int?]
+    [:count nat-int?]
+    [:sha256 [:re #"^[0-9a-f]{64}$"]]]
+   [:map [:tx-id :int]]))
 
 (def export-snapshot-result
   [:map
@@ -340,6 +459,8 @@
 (def ^:private query-options-explainer (m/explainer query-logs-options))
 (def ^:private log-dump-validator (m/validator log-dump))
 (def ^:private log-dump-explainer (m/explainer log-dump))
+(def ^:private evt-archive-validator (m/validator evt-archive))
+(def ^:private evt-archive-explainer (m/explainer evt-archive))
 
 (defn valid-day-input? [input]
   (day-input-validator input))
@@ -358,3 +479,9 @@
 
 (defn explain-log-dump [dump]
   (some-> (log-dump-explainer dump) me/humanize))
+
+(defn valid-evt-archive? [archive]
+  (evt-archive-validator archive))
+
+(defn explain-evt-archive [archive]
+  (some-> (evt-archive-explainer archive) me/humanize))

@@ -115,6 +115,15 @@
 - 내장 `:lens/work`는 WIP 3, 활성 14일 유휴 `:cooling`, 최근 30일 언급 0건인 유휴 활성 `:zombie`, 3일 이상 머무른 inbox `:stale`을 제공한다. `:lens/review`는 지금부터 7일 이내 마감 `:expiring-soon`을 우선하고 inbox `:needs-triage`와 활성 10일 유휴 `:cooling`/`:zombie`를 표시한다. `:lens/all`은 다섯 계층을 모두 보여 준다.
 - `project-horizon`은 `{:items [...] :summary {...}}`를 반환한다. 항목은 `[rank idle-days (str entity-id)]` 오름차순이다. 기본은 가시 항목만 반환하며 `:include-hidden? true`는 숨겨진 행도 보인다. 요약(`:lens-id`, `:total`, `:visible`, `:counts-by-tier`, `:focus-wip`, `:wip-max`, `:wip-overflow?`, `:flagged-count`)은 항상 전체 투영을 센다. WIP 한도를 초과할 때만 `:wip-overflow?`가 참이다.
 
+### 2.8 비인간 Aux 원장 (`components/evt`)
+
+[`quicksilver.evt.api`](../components/evt/src/quicksilver/evt/api.cljc)는 `id`·`proto`만 의존하는 순수 `.cljc` 계약이다. I/O·DB·전역 시각 호출을 포함하지 않는다.
+
+- `EvtKind`는 네임스페이스가 있는 키워드다(`:ops/ttt-tick`, `:sim/run-finished`, `:ingest/git-commit`, `:diag/sil-crash`). `Evt`는 `:evt/id`(UUID), `:evt/at`·`:evt/sys-at`(시점), `:evt/kind`, `:evt/source`·`:evt/summary`(비공백 문자열)가 필수이며 `:evt/refs`(UUID 집합), `:evt/run`(UUID), `:evt/pinned?`(불리언), `:evt/props`(`proto/Props`)는 선택이다.
+- `EvtInput`은 위 입력 필드에 선택 `:evt/id`·`:evt/dedupe-key`(비공백, 저장 금지)·`:evt/at`을 더하지만 `:evt/sys-at`은 받지 않는다. `normalize-evt input {:keys [now new-id]}`는 `now`를 주입받아 `:evt/at` 기본값과 `:evt/sys-at`을 설정하고, 누락된 ID를 `new-id`/UUIDv7로 보완한다. `:evt/dedupe-key`가 있으면 전용 네임스페이스 `3bbf0279-cfc9-5719-b82f-e57e9525af21`의 UUIDv5(`<ns>/<name>|<source>|<dedupe-key>`)를 사용한다. 결과는 `proto/result-envelope`의 `Evt` 또는 `proto/err`다.
+- `sort-events`는 `:evt/at` → `:evt/sys-at` → `(str :evt/id)` 오름차순이다. 기본 정책표는 `:ops/*` → `{:archive :zst :retain-days 365}`, `:sim/*` → `{:archive :zst :retain-days nil}`, `:ingest/*` → `{:archive :none :retain-days 180}`, `:diag/*` → 30일, `:default` → 90일이다. `resolve-policy`는 정확한 종류 → `:ns/*` → `:default` 순이다.
+- `plan-evt-gc`는 `{:now :scanned :keep-count :protected-by-pin :protected-by-ref :archive-required :delete-ids :items}`를 반환한다. 각 항목은 `{:evt-id :kind :disposition :expires-at}`이며 `:disposition`은 `:protected-pin`, `:protected-ref`, `:keep`, `:archive-required`, `:delete` 중 하나다. 만료는 `:evt/at + retain-days×24h ≤ now`이며 `retain-days nil`은 만료되지 않는다. 핀·참조가 우선이고, 만료된 `:zst` 이벤트는 `:allow-purge-archived? true` 없이는 `:archive-required`, `:none`은 `:delete`다. 모든 수치는 이벤트를 정확히 한 번 분류한다.
+
 ## 3. 저장소 계약 (`components/store`)
 
 | 속성 | Datalevin 타입 / 인덱스 | 규약 |
@@ -170,8 +179,8 @@
 
 ### 3.2 Primary 스냅샷과 복원
 
-- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭·확정 시간 전이 사실을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 최상위 `:ttts`는 `(str :ttt/target)` 순의 `TttFact` 벡터다. 파생 `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`, 검색 인덱스, 보조 원장은 포함하지 않는다.
-- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭·TTT 사실은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. `:ttts`는 대상 존재와 상태 정합성을 확인한 후 동일 트랜잭션에 적재한다. `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`은 원본 사실에서 재계산한다. 큐 복원에는 기본 규칙을 쓰며, 별도 정책은 `import-edn!`·`restore-edn-to-empty-dir!`·`drill-backup-edn!`의 `:rules` 옵션으로 주입할 수 있다. 해당 규칙이 없더라도 사실은 보존되며, 정책을 확보한 뒤 마감만 재계산할 수 있다.
+- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭·확정 시간 전이 사실을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 최상위 `:ttts`는 `(str :ttt/target)` 순의 `TttFact` 벡터다. 파생 `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`, 검색 인덱스, Aux `:evt/*` 원장은 포함하지 않는다.
+- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭·TTT 사실은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. 일일 실체의 선택 `:day/props`도 스냅샷과 복원에서 보존한다. `:ttts`는 대상 존재와 상태 정합성을 확인한 후 동일 트랜잭션에 적재한다. `:desig/unique-key`·`:log/mention-keys`·`:ttt/due-at`은 원본 사실에서 재계산한다. 큐 복원에는 기본 규칙을 쓰며, 별도 정책은 `import-edn!`·`restore-edn-to-empty-dir!`·`drill-backup-edn!`의 `:rules` 옵션으로 주입할 수 있다. 해당 규칙이 없더라도 사실은 보존되며, 정책을 확보한 뒤 마감만 재계산할 수 있다.
 - 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`을 제외한 맵 전체를 비교한다. `TX-021`의 미포함 `:anchors`·`:desigs`와 `TX-021`~`TX-026`의 미포함 `:ttts`는 빈 벡터 `[]`로 복원하고 동치 비교에서도 빈 벡터로 취급한다.
 
 ### 3.3 언급 역추적과 Derived 재구축
@@ -187,8 +196,17 @@
 - `set-ttt!`·`transition-ttt!`·`touch-ttt!` 성공은 `TttRecord`와 `:meta :tx-id`를 반환한다. 대상 앵커가 없으면 `:qs/not-found`, 병합된 앵커는 `:qs/conflict`이고, 부착 사실이 없는 전이·터치도 `:qs/not-found`다. 봉인된 사실은 `set-ttt!`로 덮어쓰지 못하고 명시 전이해야 한다. `get-ttt`는 해당 `TttRecord` 또는 `nil`을 반환한다.
 - 앵커 보관은 부착 TTT를 `:archived`로 바꾸고, 보관 해제는 `:active`로 되돌린다. 양쪽 모두 두 TTT 시각을 갱신하고 마감을 철회하거나 다시 계산한다. 병합은 대상 행을 건드리지 않고 소스 지칭 전이와 함께 소스의 부착 일정을 종단화하여 `:ttt/until`·`:ttt/due-at`을 물리 철회한다. 역방향으로 TTT가 `:archived`에 진입하면 앵커를 보관하고, `:inbox`·`:active`·`:snoozed`로 재개하면 앵커를 활성화한다. `:sealed` 자체는 앵커 보관 여부를 바꾸지 않는다. 상태 전이와 `:anchor/updated-at`은 같은 트랜잭션에 들어간다.
 - `query-ttt-queue`는 `:ttt/due-at`의 AVET 범위를 사용한다. `:as-of`가 있으면 그 시점까지(동일 시각 포함), 없으면 예정된 마감 전체를 조회한다. 마감·문자열 대상 UUID 순서로 정렬한 뒤 선택적 `:limit`을 적용한다. 종단·병합 상태는 마감 다톰을 남기지 않는다. `recompute-due-at!`은 `{:rules ...}`로 전체 부착 사실의 마감 차분만 쓰거나 철회하고 `{:scanned N :updated M}`을 반환한다.
-- `run-ttt-tick!`은 `{:now ... :rules ... :dry-run? ... :limit ...}`를 받는다. 기본 `:dry-run? true`는 읽기만 하며 **명시 `false`만** 도래 조회·언급 보호 평가·전이/연장 커밋을 한 쓰기 트랜잭션에서 수행한다. `TickReport`는 `{:mode :dry-run|:apply :now ... :checked N :transitioned M :extended K :items [...]}`이며 미리보기에서도 계획 수를 센다. 추출된 언급의 `:log/at`을 기준으로 보호하되 `now` 이후는 제외한다. 로그 적재는 `:ttt/touched-at`을 쓰지 않는다.
+- `run-ttt-tick!`은 `{:now ... :rules ... :dry-run? ... :limit ...}`를 받는다. 기본 `:dry-run? true`는 읽기만 하며 **명시 `false`만** 도래 조회·언급 보호 평가·전이/연장 커밋을 한 쓰기 트랜잭션에서 수행한다. `TickReport`는 `{:mode :dry-run|:apply :now ... :checked N :transitioned M :extended K :items [...]}`이며 미리보기에서도 계획 수를 센다. 명시 적용에서 `transitioned + extended > 0`이면 같은 트랜잭션에 `:ops/ttt-tick` 이벤트 1건을 기록하고 `:evt-id`를 더한다. 미리보기·변경 0건은 `:evt-id`와 이벤트를 만들지 않는다. 추출된 언급의 `:log/at`을 기준으로 보호하되 `now` 이후는 제외한다. 로그 적재는 `:ttt/touched-at`을 쓰지 않는다.
 - `collect-entity-facts`는 `{:now ... :include-archived? ...}`로 비병합 앵커의 순수 EDN 벡터를 읽는다. 보관 포함은 명시 `true`이며, 미부착 앵커는 상태·생성/갱신 시각으로 대체한다. 표시 기호는 활성 `@handle` → `:code` → `:label` → UUID 순이고 스킴 내 대표가 우선이다. 태그와 TX-026 역추적(흡수 이력·핸들 소유 구간)을 사용한 최신 언급 및 `[now−30일, now]`의 중복 없는 로그 건수를 담는다. 저장소는 이 값을 투영하지 않으며 `components/horizon`을 참조하지 않는다.
+
+### 3.5 Aux EVT 영속·GC 보호·분리 아카이브
+
+- `:evt/*`는 별도 Aux 엔티티이며 Primary의 `.edn` 스냅샷에는 들어가지 않는다. Datalevin 속성은 `:evt/id`(UUID, 유일), `:evt/at`·`:evt/sys-at`(instant), `:evt/kind`(keyword), `:evt/source`·`:evt/summary`(문자열, 요약은 fulltext), `:evt/refs`(UUID cardinality-many), `:evt/run`(UUID), `:evt/pinned?`(boolean), `:evt/props`(EDN)이다. `:evt/dedupe-key`는 저장하지 않는다. `:day/props`는 GC 참조 스캔을 위한 선택 EDN 속성이다.
+- `append-evt!`·`append-evts!`는 `EvtInput`을 정규화하고 같은 ID의 기존·배치 내 중복을 `:skipped`로 세어 `{:inserted N :skipped M :events [...]}`를 `proto/ok` 봉투로 반환한다. 검증된 `Evt`를 받으면 `:evt/sys-at`을 보존해 아카이브 복원에 쓴다. `get-evt`는 이벤트 또는 `nil`, `query-evts`는 `:kind`·`:kind-ns`·`:source`·`:ref`·`:run`·`:pinned?`·`:from`·`:to`·`:limit`을 AND로 적용해 정렬 벡터를 반환한다. `:from`/`:to`는 `:evt/at` 양 끝 포함이다.
+- `set-evt-pinned!`은 이벤트의 `:evt/pinned?`를 승격·해제하고 갱신된 `Evt`와 `:meta :tx-id`를 반환한다. 미존재 이벤트는 `:qs/not-found`다.
+- `run-evt-gc!`는 `{:now :policy :dry-run? :allow-purge-archived?}`를 받는다. `:dry-run?` 기본 `true`, `:allow-purge-archived?` 기본 `false`이며, dry-run은 DB를 변경하지 않는다. 먼저 `plan-evt-gc`로 만료 후보를 만들고, 후보가 있을 때만 Primary의 `:log/body` UUID 문자열과 `:log/props`·`:anchor/props`·`:day/props`·`:ttt/props`의 재귀 UUID/UUID 문자열을 스캔해 후보 ID와 교집합을 `protected-ids`로 넘긴다. 후보가 없으면 스캔하지 않는다. 반환은 계획의 `:now`·`:scanned`·`:keep-count`·`:protected-by-pin`·`:protected-by-ref`·`:archive-required`·`:delete-ids`·`:items`에 `:mode :dry-run|:apply`와 `:deleted N`을 더한다. Apply는 `:delete-ids`만 삭제하고 pin·참조·`:zst` 미승인 이벤트는 남긴다.
+- `.edn.zst` 아카이브는 `export-evt-archive!`·`verify-evt-archive!`·`import-evt-archive!`가 담당한다. Export는 `:now`·`:kinds`·`:kind-ns`·`:from`/`:to`·`:force?` 필터를 적용하고 `{:version 1 :format :quicksilver/evt-archive :exported-at :filter {...} :count :events}`를 Zstandard(streaming)로 압축해 `<path>`와 `<path>.sha256`를 같은 디렉터리의 임시 파일에서 원자 게시한다. 두 파일은 POSIX `600`이며 기존 대상은 `:force? true` 없이 거부한다. 체크섬은 압축 파일 바이트의 SHA-256을 `<hex>  <basename>\n` 형식으로 기록한다.
+- Verify는 선택 `.sha256`을 항상 검증하고 `:require-checksum? true`이면 사이드카를 요구하며, 압축을 풀어 EDN 1폼을 읽어 `:count`와 각 `Evt`를 검증한다. 1바이트 변조·사이드카 불일치·잘못된 봉투는 쓰기 전에 `:qs/invalid-input`으로 거부된다. Import는 검증 후 `append-evts!`로 멱등 적재하고 `{:inserted :skipped :count :sha256}`를 반환한다. Primary `export-snapshot`과 `drill-backup-edn!`은 EVT를 포함하지 않는다.
 
 <a name="7-http-관문-계약-basesserver"></a>
 

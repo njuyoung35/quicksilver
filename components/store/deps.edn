@@ -2,5 +2,7 @@
  :deps {datalevin/datalevin {:mvn/version "1.2.13"}
          quicksilver/proto {:local/root "../proto"}
          quicksilver/entity {:local/root "../entity"}
-         quicksilver/ttt {:local/root "../ttt"}}
+         quicksilver/ttt {:local/root "../ttt"}
+         quicksilver/evt {:local/root "../evt"}
+         com.github.luben/zstd-jni {:mvn/version "1.6.0-3"}}
  :aliases {:test {:extra-paths ["test"]}}}

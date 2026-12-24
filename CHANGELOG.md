@@ -4,6 +4,20 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.17] - 2026-12-24
+
+### Added
+
+- 순수 `components/evt` 브릭에 비인간 Aux `:evt/*` 정규화·UUIDv5 `dedupe-key`·종류별 보존 정책·GC 계획 계약을 추가했습니다.
+- 저장소에 EVT 멱등 적재·필터 조회·pin 전이·Primary 참조/핀 보호 GC를 추가했습니다. `:log/body`와 `:log/props`·`:anchor/props`·`:day/props`·`:ttt/props` 스캔은 만료 후보가 있을 때만 수행합니다.
+- `com.github.luben/zstd-jni` 1.6.0-3으로 EVT를 별도 `.edn.zst` 아카이브와 `600` 권한 `.sha256` 사이드카에 원자 게시하고, 검증·멱등 복원을 지원합니다. Primary `.edn` 스냅샷과 드릴에는 EVT를 포함하지 않습니다.
+- `run-ttt-tick!`은 명시 적용에서 실제 전이·연장이 발생한 경우에만 같은 트랜잭션에 `:ops/ttt-tick` EVT를 1건 기록하고 `TickReport`에 `:evt-id`를 더합니다.
+
+### Changed
+
+- Primary 참조 보호를 로그·이벤트 쓰기 경로에 결합하지 않고, EVT GC 배치에서만 지연 스캔하도록 유지했습니다. EVT GC는 기본 미리보기(`dry-run? true`)이며 `:zst` 보관 이벤트는 명시 `:allow-purge-archived? true` 없이 삭제하지 않습니다.
+- 기존 `/sys/ttt/tick` 응답 검증 스키마가 선택 `:evt-id`를 허용하도록 동기화했습니다.
+
 ## [0.0.16] - 2026-12-24
 
 ### Added

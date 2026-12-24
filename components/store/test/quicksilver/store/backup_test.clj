@@ -569,3 +569,40 @@
             (write-text! file (pr-str (assoc snapshot :ttts [(assoc fact :ttt/props {:different true})])))
             (is (= :qs/conflict (get-in (store/import-edn! conn file {:rules rules}) [:error :code])))
             (is (store/snapshots-equivalent? snapshot (store/export-snapshot conn)))))))))
+
+(deftest primary-snapshot-excludes-aux-events-and-drills-clean
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "primary.events.edn")
+            target (Path/.resolve root "primary.events-restored")]
+        (with-conn (Path/.resolve root "primary.events-source")
+          (fn [conn]
+            (seed-ledger! conn)
+            (let [event {:evt/id uuid-1
+                         :evt/kind :diag/snapshot-isolation
+                         :evt/source "tests"
+                         :evt/summary "not in the primary snapshot"
+                         :evt/at late-sys-at}
+                  appended (store/append-evt! conn event {:now late-sys-at})]
+              (is (:ok appended))
+              (d/transact! conn [{:day/key "2026-12-19"
+                                  :day/props {:event (str (:evt/id event))}}])
+              (is (= 1 (count (store/query-evts conn))))
+              (let [snapshot (store/export-snapshot conn)]
+                (is (not (contains? snapshot :evts)))
+                (is (not (str/includes? (pr-str snapshot) ":evt/")))
+                (is (:ok (store/export-all->edn! conn file)))
+                (is (not (str/includes? (read-text file) ":evt/")))
+                (let [hex (write-checksum! file)
+                      options {:require-checksum? true}]
+                  (is (:ok (store/drill-backup-edn! file options)))
+                  (is (:ok (store/restore-edn-to-empty-dir! file target options)))
+                  (is (= {:logs 4 :days 2 :sha256 hex}
+                         (:data (store/restore-edn-to-empty-dir! file
+                                                                 (Path/.resolve root "second")
+                                                                 options)))))))))
+        (with-conn target
+          (fn [conn]
+            (is (empty? (store/query-evts conn)))
+            (let [after (store/export-snapshot conn)]
+              (is (not (str/includes? (pr-str after) ":evt/"))))))))))
