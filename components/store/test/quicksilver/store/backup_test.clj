@@ -382,3 +382,78 @@
                     (is (:ok imported))
                     (is (= {:inserted 0 :skipped 4} (get-in imported [:data :logs])))
                     (is (store/snapshots-equivalent? legacy (store/export-snapshot restored)))))))))))))
+
+(def ^:private mention-anchor #uuid "019b0000-0000-7000-8000-000000000041")
+
+(deftest mention-keys-stay-out-of-snapshots-and-survive-import
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "mentions.edn")
+            restored-target (Path/.resolve root "mentions-restored")
+            imported-target (Path/.resolve root "mentions-imported")]
+        (with-conn (Path/.resolve root "mentions-source")
+          (fn [conn]
+            (is (:ok (store/create-anchor! conn
+                                           {:anchor/id mention-anchor
+                                            :desigs [{:desig/scheme :handle :desig/value "@aidlab"}
+                                                     {:desig/scheme :code :desig/value "AL-0014"}]}
+                                           {:now late-sys-at})))
+            (append! conn uuid-1 #inst "2026-12-22T00:00:00Z" late-sys-at
+                     {:log/body "오늘 @aidlab에서 AL-0014 점검"})
+            (let [snapshot (store/export-snapshot conn)]
+              (is (not (str/includes? (pr-str snapshot) "mention-keys")))
+              (is (every? #(not (contains? % :log/mention-keys)) (:logs snapshot)))
+              (is (:ok (store/export-all->edn! conn file)))
+              (is (not (str/includes? (read-text file) "mention-keys")))
+              (let [hex (write-checksum! file)
+                    options {:require-checksum? true}
+                    drill (store/drill-backup-edn! file options)
+                    restored (store/restore-edn-to-empty-dir! file restored-target options)]
+                (is (:ok drill) (pr-str drill))
+                (is (:ok restored) (pr-str restored))
+                (is (= {:logs 1 :days 0 :sha256 hex} (:data drill) (:data restored)))))))
+        (with-conn restored-target
+          (fn [restored]
+            (is (= [uuid-1] (mapv :log/id
+                                  (:logs (store/find-refs-for-anchor restored {:sign "@aidlab"})))))
+            (is (every? #(not (contains? % :log/mention-keys))
+                        (:logs (store/find-refs-for-anchor restored {:sign "@aidlab"}))))
+            (is (= {:scanned 1 :updated 0} (store/rebuild-mentions! restored)))
+            (testing "re-importing a snapshot keeps the derived backtrace alive"
+              (is (:ok (store/import-edn! restored file)))
+              (is (= [uuid-1] (mapv :log/id
+                                    (:logs (store/find-refs-for-anchor restored {:sign "@aidlab"}))))))))
+        (with-conn imported-target
+          (fn [imported]
+            (is (:ok (store/import-edn! imported file)))
+            (is (= :resolved (get-in (store/find-refs-for-anchor imported {:sign "@aidlab"})
+                                     [:resolution :status])))
+            (is (= [uuid-1] (mapv :log/id
+                                  (:logs (store/find-refs-for-anchor imported {:sign "AL-0014"})))))))))))
+
+(deftest legacy-snapshot-without-entity-vectors-still-indexes-mentions
+  (with-temp-dir
+    (fn [^Path root]
+      (let [file (Path/.resolve root "legacy-mentions.edn")
+            target (Path/.resolve root "legacy-mentions-restored")]
+        (with-conn (Path/.resolve root "legacy-mentions-source")
+          (fn [conn]
+            (append! conn uuid-1 #inst "2026-12-22T00:00:00Z" late-sys-at
+                     {:log/body "오늘 @aidlab에서 AL-0014 점검"})
+            (let [legacy (dissoc (store/export-snapshot conn) :anchors :desigs)]
+              (write-text! file (pr-str legacy))
+              (is (:ok (store/restore-edn-to-empty-dir! file target))))))
+        (with-conn target
+          (fn [restored]
+            (is (store/snapshots-equivalent?
+                 (edn/read-string (read-text file))
+                 (store/export-snapshot restored)))
+            (is (= [] (store/list-anchors restored)))
+            (is (:ok (store/create-anchor! restored
+                                           {:anchor/id mention-anchor
+                                            :desigs [{:desig/scheme :handle :desig/value "@aidlab"}
+                                                     {:desig/scheme :code :desig/value "AL-0014"}]}
+                                           {:now late-sys-at})))
+            (is (= [uuid-1] (mapv :log/id
+                                  (:logs (store/find-refs-for-anchor restored {:sign "@aidlab"})))))
+            (is (= {:scanned 1 :updated 0} (store/rebuild-mentions! restored)))))))))

@@ -138,6 +138,79 @@
       options
       (invalid! "Invalid query logs options" {:validation (schema/explain-query-logs-query options)}))))
 
+(defn- parse-scheme-param [value]
+  (if (string? value)
+    (case (str/lower-case ^String value)
+      "code" :code
+      "handle" :handle
+      "label" :label
+      "nick" :nick
+      "uri" :uri
+      (invalid! "Invalid scheme parameter" {:parameter "scheme" :value value}))
+    (invalid! "Invalid scheme parameter" {:parameter "scheme" :value value})))
+
+(defn- parse-anchor-status-param [value]
+  (if (string? value)
+    (case (str/lower-case ^String value)
+      "active" :active
+      "archived" :archived
+      "merged" :merged
+      "all" :all
+      (invalid! "Invalid status parameter" {:parameter "status" :value value}))
+    (invalid! "Invalid status parameter" {:parameter "status" :value value})))
+
+(defn- parse-tag-param [value]
+  (let [tag (when (string? value) (str/trim ^String value))]
+    (if (and tag (not (str/blank? tag)))
+      (value->keyword tag)
+      (invalid! "Invalid tag parameter" {:parameter "tag" :value value}))))
+
+(defn- parse-resolve-query [request]
+  (let [sign-raw (query-param request "sign")
+        scheme-raw (query-param request "scheme")
+        options (cond-> {}
+                  (some? sign-raw) (assoc :sign sign-raw)
+                  (some? scheme-raw) (assoc :scheme (parse-scheme-param scheme-raw)))]
+    (if (schema/valid-resolve-query? options)
+      options
+      (invalid! "Invalid resolve query"
+                {:validation (schema/explain-resolve-query options)}))))
+
+(defn- parse-list-anchors-query [request]
+  (let [status-raw (query-param request "status")
+        tag-raw (query-param request "tag")
+        limit-raw (query-param request "limit")
+        options (cond-> {:status :all}
+                  (some? status-raw) (assoc :status (parse-anchor-status-param status-raw))
+                  (some? tag-raw) (assoc :tag (parse-tag-param tag-raw))
+                  (some? limit-raw) (assoc :limit (parse-limit limit-raw "limit")))]
+    (if (schema/valid-list-anchors-query? options)
+      options
+      (invalid! "Invalid anchor list query"
+                {:validation (schema/explain-list-anchors-query options)}))))
+
+(defn- parse-refs-query [request]
+  (let [sign-raw (query-param request "sign")
+        id-raw (query-param request "id")
+        scheme-raw (query-param request "scheme")
+        day-raw (query-param request "day")
+        limit-raw (query-param request "limit")
+        include-raw (query-param request "include-absorbed")
+        options (cond-> {}
+                  (some? sign-raw) (assoc :sign sign-raw)
+                  (some? id-raw) (assoc :id (value->uuid id-raw))
+                  (some? scheme-raw) (assoc :scheme (parse-scheme-param scheme-raw))
+                  (some? day-raw) (assoc :day day-raw)
+                  (some? limit-raw) (assoc :limit (parse-limit limit-raw "limit"))
+                  true (assoc :include-absorbed?
+                              (if (some? include-raw)
+                                (parse-boolean-param include-raw "include-absorbed")
+                                true)))]
+    (if (schema/valid-refs-query? options)
+      options
+      (invalid! "Invalid refs query"
+                {:validation (schema/explain-refs-query options)}))))
+
 (defn- coerce-log-entry [entry]
   (if (map? entry)
     (cond-> entry
@@ -161,6 +234,47 @@
       input)
     input))
 
+(defn- coerce-boolean-value [value]
+  (if (string? value)
+    (case (str/lower-case ^String value)
+      "true" true
+      "false" false
+      value)
+    value))
+
+(defn- coerce-desig-input [input]
+  (if (map? input)
+    (cond-> input
+      (string? (:desig/id input)) (update :desig/id value->uuid)
+      (string? (:desig/target input)) (update :desig/target value->uuid)
+      (string? (:desig/scheme input)) (update :desig/scheme value->keyword)
+      (contains? input :desig/primary?)
+      (update :desig/primary? coerce-boolean-value))
+    input))
+
+(defn- coerce-anchor-create-input [input]
+  (if (map? input)
+    (cond-> input
+      (string? (:anchor/id input)) (update :anchor/id value->uuid)
+      (or (set? (:anchor/tags input)) (sequential? (:anchor/tags input)))
+      (update :anchor/tags value->tags)
+      (sequential? (:desigs input))
+      (update :desigs #(mapv coerce-desig-input %)))
+    input))
+
+(defn- coerce-anchor-ref-input [input]
+  (if (map? input)
+    (cond-> input
+      (string? (:anchor/id input)) (update :anchor/id value->uuid))
+    input))
+
+(defn- coerce-merge-input [input]
+  (if (map? input)
+    (cond-> input
+      (string? (:source-id input)) (update :source-id value->uuid)
+      (string? (:target-id input)) (update :target-id value->uuid))
+    input))
+
 (defn- ensure-response! [body]
   (when-not (schema/valid-response-envelope? body)
     (throw (ex-info "Invalid server response"
@@ -177,18 +291,31 @@
   {:status status
    :body (ensure-response! {:ok true :data data :meta {:tx-id tx-id}})})
 
-(defn- store-envelope-response [result]
-  (ensure-response! result)
-  (cond
-    (:ok result)
-    {:status (if (pos? (get-in result [:data :inserted] 0)) 201 200)
-     :body result}
+(defn- store-error-response [result]
+  (let [code (get-in result [:error :code])
+        internal? (= :qs/internal code)
+        body (if internal?
+               {:ok false
+                :error {:code :qs/internal-error
+                        :message "Internal server error"
+                        :details {}}}
+               result)]
+    {:status (case code
+               :qs/invalid-input 400
+               :qs/not-found 404
+               :qs/conflict 409
+               500)
+     :body (ensure-response! body)}))
 
-    (= :qs/invalid-input (get-in result [:error :code]))
-    {:status 400 :body result}
-
-    :else
-    {:status 500 :body result}))
+(defn- store-envelope-response
+  ([result]
+   (store-envelope-response result nil))
+  ([result success-status]
+   (if (:ok result)
+     {:status (or success-status
+                  (if (pos? (get-in result [:data :inserted] 0)) 201 200))
+      :body (ensure-response! result)}
+     (store-error-response result))))
 
 (defn- health-handler [conn auth-runtime]
   (fn [_]
@@ -266,6 +393,87 @@
                   {:validation (schema/explain-day-focus-input input)}))
       (store-envelope-response (store/set-day-focus! conn input)))))
 
+(defn- resolve-handler [conn]
+  (fn [request]
+    (let [{:keys [sign scheme]} (parse-resolve-query request)
+          result (if (some? scheme)
+                   (store/resolve-sign conn sign {:scheme scheme})
+                   (store/resolve-sign conn sign))]
+      (if (false? (:ok result))
+        (store-error-response result)
+        (success-response 200 result (store/tx-id conn))))))
+
+(defn- list-anchors-handler [conn]
+  (fn [request]
+    (let [options (parse-list-anchors-query request)
+          anchors (store/list-anchors conn options)]
+      (success-response 200 anchors (store/tx-id conn)))))
+
+(defn- anchor-detail-handler [conn]
+  (fn [request]
+    (let [raw-id (get-in request [:path-params :id])
+          id (value->uuid raw-id)]
+      (when-not (uuid? id)
+        (invalid! "Invalid anchor id" {:parameter "id" :value raw-id}))
+      (if-let [detail (store/get-anchor-with-desigs conn id)]
+        (success-response 200 detail (store/tx-id conn))
+        (error-response 404 :qs/not-found "Anchor not found" {:anchor/id id})))))
+
+(defn- refs-handler [conn]
+  (fn [request]
+    (let [options (parse-refs-query request)
+          result (store/find-refs-for-anchor conn options)]
+      (if (false? (:ok result))
+        (store-error-response result)
+        (success-response 200 result (store/tx-id conn))))))
+
+(defn- anchor-command-handler [conn]
+  (fn [request]
+    (let [input (coerce-anchor-create-input (:body-params request))]
+      (when-not (schema/valid-anchor-create-body? input)
+        (invalid! "Invalid anchor input"
+                  {:validation (schema/explain-anchor-create-body input)}))
+      (store-envelope-response (store/create-anchor! conn input) 201))))
+
+(defn- desig-command-handler [conn]
+  (fn [request]
+    (let [input (coerce-desig-input (:body-params request))]
+      (when-not (schema/valid-desig-create-body? input)
+        (invalid! "Invalid designation input"
+                  {:validation (schema/explain-desig-create-body input)}))
+      (store-envelope-response (store/add-desig! conn input) 201))))
+
+(defn- anchor-status-command-handler [conn command]
+  (fn [request]
+    (let [input (coerce-anchor-ref-input (:body-params request))]
+      (when-not (schema/valid-anchor-ref-body? input)
+        (invalid! "Invalid anchor reference"
+                  {:validation (schema/explain-anchor-ref-body input)}))
+      (store-envelope-response (command conn (:anchor/id input)) 200))))
+
+(defn- merge-command-handler [conn]
+  (fn [request]
+    (let [input (coerce-merge-input (:body-params request))]
+      (when-not (schema/valid-merge-body? input)
+        (invalid! "Invalid merge input"
+                  {:validation (schema/explain-merge-body input)}))
+      (store-envelope-response (store/merge-anchor! conn
+                                                    (:source-id input)
+                                                    (:target-id input))
+                               200))))
+
+(defn- desig-ref-command-handler [conn command]
+  (fn [request]
+    (let [input (coerce-desig-input (:body-params request))]
+      (when-not (schema/valid-desig-ref-body? input)
+        (invalid! "Invalid designation reference"
+                  {:validation (schema/explain-desig-ref-body input)}))
+      (store-envelope-response (command conn (:desig/id input)) 200))))
+
+(defn- rebuild-mentions-handler [conn]
+  (fn [_]
+    (success-response 200 (store/rebuild-mentions! conn) (store/tx-id conn))))
+
 (defn- not-found-handler [_]
   (error-response 404 :qs/not-found "Not found" {}))
 
@@ -284,9 +492,30 @@
       ["/q/day/:day" {:get (endpoint :read (day-handler conn))}]
       ["/q/logs" {:get (endpoint :read (logs-handler conn))}]
       ["/q/props" {:get (endpoint :read (props-handler conn))}]
+      ["/q/resolve" {:get (endpoint :read (resolve-handler conn))}]
+      ["/q/anchors" {:get (endpoint :read (list-anchors-handler conn))}]
+      ["/q/anchors/:id" {:get (endpoint :read (anchor-detail-handler conn))}]
+      ["/q/refs" {:get (endpoint :read (refs-handler conn))}]
       ["/cmd/log" {:post (endpoint :append (log-command-handler conn))}]
       ["/cmd/logs" {:post (endpoint :append (logs-command-handler conn))}]
-      ["/cmd/day-focus" {:post (endpoint :admin (day-focus-command-handler conn))}]])))
+      ["/cmd/day-focus" {:post (endpoint :admin (day-focus-command-handler conn))}]
+      ["/cmd/anchor" {:post (endpoint :admin (anchor-command-handler conn))}]
+      ["/cmd/anchor/archive" {:post (endpoint :admin
+                                              (anchor-status-command-handler
+                                               conn store/archive-anchor!))}]
+      ["/cmd/anchor/unarchive" {:post (endpoint :admin
+                                                (anchor-status-command-handler
+                                                 conn store/unarchive-anchor!))}]
+      ["/cmd/anchor/merge" {:post (endpoint :admin (merge-command-handler conn))}]
+      ["/cmd/desig" {:post (endpoint :admin (desig-command-handler conn))}]
+      ["/cmd/desig/retire" {:post (endpoint :admin
+                                            (desig-ref-command-handler
+                                             conn store/retire-desig!))}]
+      ["/cmd/desig/primary" {:post (endpoint :admin
+                                             (desig-ref-command-handler
+                                              conn store/set-primary-desig!))}]
+      ["/sys/rebuild-mentions" {:post (endpoint :admin
+                                                (rebuild-mentions-handler conn))}]])))
 
 (defn- exception->response [exception]
   (let [data (ex-data exception)

@@ -1,5 +1,6 @@
 (ns quicksilver.entity.api
   (:require [malli.core :as m]
+            [quicksilver.entity.mention :as mention]
             [quicksilver.entity.normalize :as normalize]
             [quicksilver.entity.resolve :as resolve]
             [quicksilver.entity.schema :as schema]
@@ -67,3 +68,9 @@
   "Resolve using injected ID and (scheme, norm) lookups. Only corrupt references return an error envelope."
   [get-anchor find-desigs sign]
   (resolve/resolve-sign get-anchor find-desigs sign))
+
+(m/=> extract-mentions [:=> [:cat :string] [:set schema/canonical-sign]])
+(defn extract-mentions
+  "Extract canonical @handle and original-uppercase :code mentions from body text."
+  [body]
+  (mention/extract-mentions body))

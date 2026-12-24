@@ -150,13 +150,32 @@
   [conn-or-db id]
   (entity/get-anchor-with-desigs conn-or-db id))
 
-(m/=> list-anchors [:=> [:cat schema/conn-or-db] [:vector schema/anchor]])
-(defn list-anchors [conn-or-db]
-  (entity/list-anchors conn-or-db))
+(m/=> list-anchors
+      [:function
+       [:=> [:cat schema/conn-or-db] [:vector schema/anchor]]
+       [:=> [:cat schema/conn-or-db schema/list-anchors-options] [:vector schema/anchor]]])
+(defn list-anchors
+  ([conn-or-db] (entity/list-anchors conn-or-db))
+  ([conn-or-db options] (entity/list-anchors conn-or-db options)))
 
-(m/=> resolve-sign [:=> [:cat schema/conn-or-db schema/sign] schema/resolve-result])
-(defn resolve-sign [conn-or-db sign]
-  (entity/resolve-sign conn-or-db sign))
+(m/=> resolve-sign
+      [:function
+       [:=> [:cat schema/conn-or-db schema/sign] schema/resolve-result]
+       [:=> [:cat schema/conn-or-db schema/sign schema/resolve-sign-options] schema/resolve-result]])
+(defn resolve-sign
+  ([conn-or-db sign] (entity/resolve-sign conn-or-db sign))
+  ([conn-or-db sign options] (entity/resolve-sign conn-or-db sign options)))
+
+(m/=> find-refs-for-anchor
+      [:=> [:cat schema/conn-or-db schema/find-refs-options] schema/find-refs-result])
+(defn find-refs-for-anchor
+  "Return canonical and absorbed anchor mentions matched by derived log keys."
+  [conn-or-db options]
+  (entity/find-refs-for-anchor conn-or-db options))
+
+(m/=> rebuild-mentions! [:=> [:cat schema/conn-or-db] schema/rebuild-mentions-result])
+(defn rebuild-mentions! [conn-or-db]
+  (db/rebuild-mentions! conn-or-db))
 
 (def snapshot-schema schema/log-dump)
 

@@ -4,6 +4,18 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-24
+
+### Added
+
+- 본문 언급 파서(`entity.extract-mentions`)와 Derived `:log/mention-keys` 인덱스를 추가했습니다. URL·이메일·소문자 산문을 제외하고 한국어 조사 경계를 처리하며, 앵커 병합과 핸들 재할당 기간을 구분해 역추적합니다.
+- HTTP에 `:read` 조회 4종(`/q/resolve`, `/q/anchors`, `/q/anchors/:id`, `/q/refs`)과 `:admin` 변경 8종(앵커 생성·보관·병합, 지칭 추가·퇴역·대표, `/sys/rebuild-mentions`)을 추가했습니다. `:append`은 가변 지칭 경로에서 403으로 차단됩니다.
+- CLI에 `qs anchor` 하위 명령과 `qs ref` 역추적·`--resolve-only`·TSV 출력을 추가했습니다. 비-UUID 대상은 `/cmd/*` 전에 서버에서 해소하며 실패 시 Fail-Closed합니다.
+
+### Changed
+
+- Primary 스냅샷에서 `:log/mention-keys`를 제외하고 복원·재적재 시 자동 재계산합니다. 구형 스냅샷 복원도 언급 인덱스를 복구합니다. 가변 앵커 명령은 오프라인 스풀을 사용하지 않습니다.
+
 ## [0.0.13] - 2026-12-24
 
 ### Added

@@ -89,6 +89,7 @@
 
 - UUID는 직접 ID, `@...`는 핸들, `scheme://...`는 URI로 해석한다. 구분자가 있는 코드 또는 영문자+숫자는 코드 → 핸들 → 레이블 → 별명 순서, 나머지는 핸들 → 코드 → 레이블 → 별명 순서로 찾는다. 각 스킴에서 활성 매칭이 먼저이고, 없으면 최신 퇴역 매칭을 사용한다. 동시각 다중 매칭이나 선택 범위 내 다중 레이블·별명은 `:ambiguous`다.
 - `resolve-sign`의 `ResolveResult`는 `{:status ... :anchor ... :matched-desig ... :redirect-chain [...] :via ...}`다. `:resolved`/`:redirected`의 체인은 원소속에서 최종 비병합 앵커까지의 UUID들을 담는다. `:via`는 `:direct-id`, `:active`, `:retired-desig`, `:merged-anchor` 중 하나다. `:ambiguous`/`:not-found`에는 빈 체인과 `nil` 필드를 반환한다. 순환·끊어진 병합·16홉 초과는 `:qs/internal`이다.
+- `extract-mentions`는 본문 문자열에서 파생 언급 키 집합을 계산하는 순수 함수다. URL을 먼저 마스킹하고 이메일을 배제하며, 활성 `@handle`과 **원문 대문자**의 유연한 `:code`만 `"handle:<norm>"`·`"code:<norm>"`으로 수집한다. 한국어 조사와 문장부호는 경계에서 분리하고 소문자 산문·UUID는 수집하지 않는다. 이 결과는 저장소의 Derived 인덱스이며 로그 입력 계약·Primary 스냅샷의 필드가 아니다.
 
 ## 3. 저장소 계약 (`components/store`)
 
@@ -101,6 +102,7 @@
 | `:log/body` | `:db.type/string`, `:db.fulltext true` | 비공백 본문·전문 검색 |
 | `:log/tags` | `:db.type/keyword`, `:db.cardinality/many` | 태그 집합 |
 | `:log/props` | 스키마 제한 없음 (`{}`) | 자유 확장 맵 |
+| `:log/mention-keys` | `:db.type/string`, `:db.cardinality/many` | Derived 언급 인덱스. `append-log!`·`append-logs!`·`import-edn!`에서 본문으로 계산하고 공개 조회·Primary 스냅샷에서는 제외한다. |
 | `:day/key` | `:db.type/string`, `:db.unique/identity` | 가변 실체의 `"YYYY-MM-DD"` 유일 키 |
 | `:day/focus` | `:db.type/string` | 비공백만 유지. 생략·`nil`·공백이면 철회 |
 | `:day/updated-at` | `:db.type/instant` | 마지막 갱신 시각 |
@@ -144,9 +146,16 @@
 
 ### 3.2 Primary 스냅샷과 복원
 
-- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 파생 `:desig/unique-key`, 검색 인덱스, 보조 원장은 포함하지 않는다.
-- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. 지칭 적재 시 원본 사실에서 `:desig/unique-key`를 재계산한다.
+- 버전 `1`은 열린 최상위 EDN 맵이다. 정규화 로그·일일 실체·앵커·지칭을 동일 읽기 시점에서 내보낸다. `:logs`는 §2.1 타임라인, `:days`는 `:day/key`, `:anchors`는 `:anchor/created-at` → 문자열 ID, `:desigs`는 `:desig/valid-from` → 문자열 ID 순으로 정렬한다. 파생 `:desig/unique-key`·`:log/mention-keys`, 검색 인덱스, 보조 원장은 포함하지 않는다.
+- `import-edn!`은 `:log/sys-at`을 보존하고 기존 `:log/id`를 건너뛴다. 동일 앵커·지칭은 재적재해도 중복되지 않으며 같은 ID에 내용이 다르면 거부한다. 지칭 적재 시 원본 사실에서 `:desig/unique-key`를 재계산하고, 로그 적재 시 본문에서 `:log/mention-keys`를 재계산한다.
 - 빈 DB 복원 도구는 비빈 대상 디렉터리를 거부하고, 제공된 `.sha256`이 일치하지 않으면 DB를 열기 전에 실패한다. 드릴은 `:exported-at`을 제외한 맵 전체를 비교한다. 단, `TX-021` 버전 `1` 스냅샷에 없는 `:anchors`·`:desigs`는 `[]`로 복원하고 동치 비교에서도 빈 벡터로 취급한다.
+
+### 3.3 언급 역추적과 Derived 재구축
+
+- `append-log!`·`append-logs!`·`import-edn!`은 `:log/body`의 `extract-mentions` 결과를 `:log/mention-keys`에 저장한다. 응답 로그·`query-logs`·`get-day-view`·Primary 스냅샷에는 이 파생 속성을 노출하지 않는다. 복원된 DB는 각 `:logs` 본문에서 인덱스를 다시 계산한다.
+- `rebuild-mentions!`는 전체 로그를 스캔해 기존 인덱스와 현재 계산 결과의 차분만 트랜잭션으로 반영하고 `{:scanned N :updated M}`을 반환한다. 변경이 없으면 M은 0이다.
+- `find-refs-for-anchor`는 `id` 또는 `sign`·`scheme`으로 최종 정본 앵커를 찾고, `include-absorbed?`가 기본 `true`일 때 흡수된 과거 앵커의 `:code`·`:handle` 지칭도 수집한다. `:not-found`는 `:qs/not-found`, 모호함은 후보를 `:details :candidates`에 담은 `:qs/conflict`다. 성공 반환은 `{:resolution ResolveResult :keys [...] :logs [...] :count N}`이다.
+- `:code` 키는 영구 유일하므로 전 기간 매칭한다. `:handle` 키의 역사적 소유 앵커가 하나이면 전 기간 매칭하고, 둘 이상이면 소유 구간(최초 소유자 `(-∞, retired-at)`, 후속 소유자 `[valid-from, retired-at 또는 +∞)`)으로 `:log/at`을 필터링한다. 결과는 타임라인 순 중복 제거 뒤 선택적 `:day`·`:limit`을 적용한다.
 
 <a name="7-http-관문-계약-basesserver"></a>
 
@@ -169,12 +178,13 @@
 {:ok false :error {:code :qs/invalid-input :message "summary" :details {...}}}
 ```
 
-| 코드 (4종) | HTTP | 헤더 및 `:details` |
+| 코드 | HTTP | 헤더 및 `:details` |
 |---|---|---|
 | `:qs/invalid-input` | `400` | 잘못된 본문·경로·쿼리·도메인 입력. 배치 오류는 `:index`, `:entry-error` 포함 |
 | `:qs/unauthorized` | `401` | `WWW-Authenticate: Bearer realm="quicksilver"`; `:reason`은 `:missing-token` 또는 `:invalid-token`(형식 오류·불일치) |
 | `:qs/unauthorized` | `403` | `WWW-Authenticate` 없음; `:reason :insufficient-role`, `:required-role`, `:current-role` |
-| `:qs/not-found` | `404` | 등록되지 않은 경로 또는 메서드 |
+| `:qs/not-found` | `404` | 리소스가 없거나 `GET /q/refs` 대상 해석 결과가 `:not-found` |
+| `:qs/conflict` | `409` | 지칭 유일성·병합·상태 전이 충돌 또는 `/q/refs`의 `:ambiguous`; 후자는 `:details :candidates`를 포함 |
 | `:qs/internal-error` | `500` | 서버·저장소 내부 예외. 스택트레이스 비노출 |
 
 <a name="8-인증-및-권한-계약-m3"></a>
@@ -197,12 +207,25 @@
 | `GET` | `/q/day/:day` | `:read` | 경로 `YYYY-MM-DD`; `tz`, `include-retroactive` | `200` | 지정 일자의 `get-day-view` |
 | `GET` | `/q/logs` | `:read` | `axis`, `from`, `to`, `tags`, `text`, `limit` | `200` | `query-logs` 결과 벡터 |
 | `GET` | `/q/props` | `:read` | — | `200` | `inspect-props`의 키별 `{:count N :types {...}}` 맵 |
+| `GET` | `/q/resolve` | `:read` | 필수 `sign`; 선택 `scheme`(`code`/`handle`/`label`/`nick`/`uri`) | `200` | `resolve-sign`의 `ResolveResult`. `:not-found`·`:ambiguous`도 200 도메인 결과 |
+| `GET` | `/q/anchors` | `:read` | 선택 `status`(`active`/`archived`/`merged`/`all`), `tag`, `limit` | `200` | 앵커 목록(생성 시각·ID 순). 기본 상태는 `all` |
+| `GET` | `/q/anchors/:id` | `:read` | 경로 UUID | `200` / `404` | `get-anchor-with-desigs`의 `{:anchor :desigs :absorbed-desigs}` |
+| `GET` | `/q/refs` | `:read` | `sign` 또는 `id` 중 정확히 하나; `scheme`, `day`, `limit`, `include-absorbed` | `200` / `400` / `404` / `409` | `find-refs-for-anchor`; 대상 없음은 404, 모호함은 후보와 함께 409 |
 | `POST` | `/cmd/log` | `:append` | `LogEntryInput` 1건 | `201` / `200` | `append-log!`: 신규 `201`, 스킵 `200` |
 | `POST` | `/cmd/logs` | `:append` | `LogEntryInput` 벡터 | `201` / `200` | `append-logs!`: 한 건 이상 신규 `201`, 전부 스킵 `200` |
 | `POST` | `/cmd/day-focus` | `:admin` | 필수 `:day/key`; 선택 `:day/focus`, `:day/tz`, `:now` | `200` | `set-day-focus!`: 갱신된 일일 실체. 초점 철회 가능 |
+| `POST` | `/cmd/anchor` | `:admin` | `AnchorInput`과 선택 `:desigs` | `201` / `400` | 앵커·초기 지칭 원자 생성 |
+| `POST` | `/cmd/anchor/archive` | `:admin` | `{:anchor/id ...}` | `200` / `400` / `404` / `409` | `archive-anchor!`; 지칭 활성 유지 |
+| `POST` | `/cmd/anchor/unarchive` | `:admin` | `{:anchor/id ...}` | `200` / `400` / `404` / `409` | `unarchive-anchor!` |
+| `POST` | `/cmd/anchor/merge` | `:admin` | `{:source-id ... :target-id ...}` | `200` / `400` / `404` / `409` | `merge-anchor!`; 원소속 지칭 퇴역 |
+| `POST` | `/cmd/desig` | `:admin` | `DesigInput` | `201` / `400` / `404` / `409` | `add-desig!`; 대표 승격 시 기존 대표 강등 |
+| `POST` | `/cmd/desig/retire` | `:admin` | `{:desig/id ...}` | `200` / `400` / `404` / `409` | `retire-desig!` |
+| `POST` | `/cmd/desig/primary` | `:admin` | `{:desig/id ...}` | `200` / `400` / `404` / `409` | `set-primary-desig!` |
+| `POST` | `/sys/rebuild-mentions` | `:admin` | — | `200` | `rebuild-mentions!`의 `{:scanned N :updated M}` |
 
 - 하루 조회: `tz`는 IANA 시간대(기본 `"Asia/Seoul"`), `include-retroactive`는 `true`/`false` 문자열(기본 `false`).
 - 로그 조회: `axis=valid`(`:log/at`, 기본) 또는 `axis=recorded`(`:log/sys-at`); `from`·`to`는 ISO-8601 양 끝 포함. `tags`는 쉼표로 구분하며 모두 일치해야 한다. `text`는 전문 검색, `limit`은 정렬 뒤 적용하는 양의 정수다.
+- 지칭 조회: `GET /q/resolve`는 `sign` 없이 요청하면 400이며 `scheme`을 명시하면 그 스킴만 사용한다. `GET /q/refs`는 정확히 하나의 `sign`/`id`를 요구하고 `include-absorbed` 기본값은 `true`다. 변이형 `/q/resolve/:sign`은 존재하지 않는다.
 
 ## 5. CLI 경계 계약 (`bases/cli`)
 
@@ -217,7 +240,9 @@
 | `qs add` 사전 값 | HTTP 전송 전에 `:log/id`(UUIDv7, 명시 `--id` 우선)와 `:log/at`(명시 `--at` 또는 현재 시각), `:log/tz`·`:log/kind`·`:log/body`를 확정한다. |
 | 오프라인 스풀 | `QS_SPOOL_FILE` → `$XDG_STATE_HOME/quicksilver/spool.ednl` → `$HOME/.local/state/quicksilver/spool.ednl`. 줄마다 `LogEntryInput` EDN 1건, `#uuid`/`#inst` 보존, 파일 권한 `600`. 불변 `qs add`의 연결 실패·HTTP `5xx`에만 기록하고 종료 코드 `3`; `4xx`와 `qs focus`는 기록하지 않는다. |
 | `qs sync` | `--status`는 네트워크 없이 스풀 경로와 대기 건수(`{:path ... :pending N}`)를 출력한다. 일반 실행은 모든 줄을 먼저 검증해 손상 시 파일을 보존하고 종료 `1`한다. 정상 스풀은 최대 100건씩 `POST /cmd/logs`(Bearer)로 보내고, 성공한 배치의 엔트리를 제거해 남은 미전송 엔트리만 원자적으로 재기록한다. 일부 실패 시 미확정 엔트리를 보존한다. 성공 출력은 `{:inserted N :skipped M :pending 0}`이다. |
-| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) · `3` `qs add` 연결 실패/`5xx`로 오프라인 스풀에 적재 |
+| `qs anchor` | `new`는 `@...` 포지셔널을 핸들, 그 외를 코드로 해석하고 `--code`/`--handle`/`--label`/`--nick`/`--uri`/`--tag`를 지원한다. `new`·`archive`·`unarchive`·`merge`·`desig add|primary|retire`는 `:admin` 전용이며 비-UUID 대상은 먼저 `GET /q/resolve`로 해소한다. 해소 실패 시 `/cmd/*`를 호출하지 않고 종료 `1`; 가변 명령은 스풀을 사용하지 않는다. |
+| `qs ref` | `GET /q/refs` 역추적. `--scheme`/`--day`/`--limit`/`--include-absorbed`와 `--resolve-only`를 지원한다. `--resolve-only`는 `GET /q/resolve`만 호출하고 실패 시 종료 `1`이다. `pretty`는 `:retired-desig`/`:merged-anchor`에서 리다이렉트 배너를 먼저 출력하고, `tsv`와 `edn`은 응답 데이터만 출력한다. |
+| 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패, 지칭 해소 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) · `3` `qs add` 연결 실패/`5xx`로 오프라인 스풀에 적재 |
 
 - 체크섬 사이드카의 한 줄은 `<소문자 64자리 SHA-256>  <파일 basename>\n`이다(공백 두 개, UTF-8, `sha256sum -c` 호환). 해시는 파일에 쓰인 정확한 바이트를 대상으로 한다. 복원은 사이드카가 있으면 항상 검증하며, `--require-checksum`으로 존재까지 요구할 수 있다. [백업·복원 절차](operations.md#6-라이브-백업과-복원)를 참고한다.
 - 스풀은 append-only `.ednl`이지만 `qs sync`가 성공 배치를 확인한 뒤 남은 미확정 엔트리만 원자적으로 재기록한다. 이때 같은 `:log/id`를 재전송하므로 서버가 이미 커밋한 기록은 `:skipped`로 처리된다. 손상 라인은 자동 삭제·보정하지 않으며 [운영 런북](operations.md#7-오프라인-스풀과-qs-sync)의 수동 복구 절차를 따른다.

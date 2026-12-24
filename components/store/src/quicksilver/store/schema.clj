@@ -20,6 +20,8 @@
               :db/fulltext true}
    :log/tags {:db/valueType :db.type/keyword
               :db/cardinality :db.cardinality/many}
+   :log/mention-keys {:db/valueType :db.type/string
+                      :db/cardinality :db.cardinality/many}
    :log/props {}
    :day/key {:db/valueType :db.type/string
              :db/unique :db.unique/identity}
@@ -88,6 +90,12 @@
    [:text {:optional true} [:string {:min 1}]]
    [:prop-filter {:optional true} [:or [:map-of :keyword :any] fn?]]
    [:limit {:optional true} [:int {:min 1}]]])
+
+(def list-anchors-options
+  [:map {:closed true}
+   [:status {:optional true} [:maybe [:enum :all :active :archived :merged]]]
+   [:tag {:optional true} [:maybe :keyword]]
+   [:limit {:optional true} [:maybe [:int {:min 1}]]]])
 
 (def export-day-options
   [:map
@@ -208,7 +216,34 @@
    [:absorbed-desigs [:vector desig]]])
 
 (def sign [:or :uuid :string])
+(def resolve-sign-options
+  [:map {:closed true}
+   [:scheme {:optional true} [:maybe entity/desig-scheme]]])
 (def resolve-result [:or entity/resolve-result proto/error-envelope])
+
+(def find-refs-options
+  [:map {:closed true}
+   [:sign {:optional true} [:maybe sign]]
+   [:id {:optional true} [:maybe :uuid]]
+   [:scheme {:optional true} [:maybe entity/desig-scheme]]
+   [:day {:optional true} [:maybe day-key]]
+   [:limit {:optional true} [:maybe [:int {:min 1}]]]
+   [:include-absorbed? {:optional true} [:maybe :boolean]]])
+
+(def find-refs-data
+  [:map
+   [:resolution entity/resolve-result]
+   [:keys [:vector :string]]
+   [:logs [:vector stored-log-entry]]
+   [:count nat-int?]])
+
+(def find-refs-result
+  [:or find-refs-data proto/error-envelope])
+
+(def rebuild-mentions-result
+  [:map
+   [:scanned nat-int?]
+   [:updated nat-int?]])
 
 (def export-snapshot-result
   [:map

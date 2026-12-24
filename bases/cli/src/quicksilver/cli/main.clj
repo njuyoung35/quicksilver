@@ -32,6 +32,11 @@
   ([message dispatch]
    (throw (ex-info message {:type ::usage-error :dispatch dispatch}))))
 
+(defn- halt!
+  "Stop command execution with an already-reported failure code."
+  [code]
+  (throw (ex-info "CLI command halted" {:type ::halt :code code})))
+
 (defn- usage-command [dispatch]
   (if (seq dispatch)
     (str "qs " (str/join " " dispatch))
@@ -80,6 +85,96 @@
       (UUID/fromString (str value))
       (catch IllegalArgumentException _
         (usage-error (str "Invalid UUID: " value) dispatch)))))
+
+(defn- try-uuid [value]
+  (when (some? value)
+    (try
+      (UUID/fromString (str value))
+      (catch IllegalArgumentException _ nil))))
+
+(defn- required-value [args option message dispatch]
+  (let [value (get-in args [:opts option])]
+    (if (or (nil? value) (str/blank? (str value)))
+      (usage-error message dispatch)
+      (str value))))
+
+(defn- required-uuid [value message dispatch]
+  (or (parse-id value dispatch)
+      (usage-error message dispatch)))
+
+(defn- parse-scheme [value dispatch]
+  (when-not (nil? value)
+    (case (str/lower-case (str/replace (str value) #"^:" ""))
+      "code" :code
+      "handle" :handle
+      "label" :label
+      "nick" :nick
+      "uri" :uri
+      (usage-error "Invalid --scheme: expected code, handle, label, nick, or uri" dispatch))))
+
+(defn- parse-anchor-status [value dispatch]
+  (when-not (nil? value)
+    (case (str/lower-case (str value))
+      "active" :active
+      "archived" :archived
+      "merged" :merged
+      "all" :all
+      (usage-error "Invalid --status: expected active, archived, merged, or all" dispatch))))
+
+(defn- parse-single-tag [value dispatch]
+  (when (some? value)
+    (let [tags (parse-tags value)]
+      (if (= 1 (count tags))
+        (str/replace (str (first tags)) #"^:" "")
+        (usage-error "Invalid --tag: expected exactly one non-blank tag" dispatch)))))
+
+(defn- parse-boolean-option [value flag dispatch]
+  (when-not (nil? value)
+    (case (str/lower-case (str value))
+      "true" true
+      "false" false
+      (usage-error (str "Invalid " flag ": expected true or false") dispatch))))
+
+(defn- desig-option [opts dispatch]
+  (let [schemes [:code :handle :label :nick :uri]
+        selected (filter #(contains? opts %) schemes)]
+    (cond
+      (empty? selected)
+      (usage-error "Exactly one of --code, --handle, --label, --nick, or --uri is required"
+                   dispatch)
+
+      (next selected)
+      (usage-error "Only one of --code, --handle, --label, --nick, or --uri may be provided"
+                   dispatch)
+
+      :else
+      (let [scheme (first selected)
+            value (get opts scheme)]
+        (if (str/blank? (str value))
+          (usage-error (str "--" (name scheme) " requires a non-blank value") dispatch)
+          [scheme (str value)])))))
+
+(defn- anchor-desig-inputs [opts dispatch]
+  (let [values (or (:desig opts) [])
+        positional (map (fn [value]
+                          (when (str/blank? (str value))
+                            (usage-error "Anchor designations must not be blank" dispatch))
+                          {:desig/scheme (if (str/starts-with? (str value) "@")
+                                           :handle
+                                           :code)
+                           :desig/value (str value)})
+                        values)
+        flagged (keep (fn [scheme]
+                        (when (contains? opts scheme)
+                          (let [value (get opts scheme)]
+                            (when (str/blank? (str value))
+                              (usage-error (str "--" (name scheme)
+                                                " requires a non-blank value")
+                                           dispatch))
+                            {:desig/scheme scheme
+                             :desig/value (str value)})))
+                      [:handle :code :label :nick :uri])]
+    (vec (concat positional flagged))))
 
 (defn- parse-kind [value dispatch]
   (when-not (nil? value)
@@ -335,6 +430,42 @@
                       (str ": " detail))))
       (println "If the server is not running, start it with: just server")
       1)))
+
+(defn- resolution-successful? [resolution]
+  (contains? #{:resolved :redirected} (:status resolution)))
+
+(defn- print-resolution-failure [sign resolution]
+  (binding [*out* *err*]
+    (println (str "Error: could not resolve " (pr-str (str sign)) ": "
+                  (case (:status resolution)
+                    :not-found "not found"
+                    :ambiguous "ambiguous designation"
+                    (str "unexpected resolution status "
+                         (pr-str (:status resolution))))))
+    (println "Provide an existing designation or anchor UUID."))
+  (halt! 1))
+
+(defn- resolve-anchor-id!
+  "Return the canonical anchor UUID for `sign`, resolving non-UUIDs first.
+
+  Resolution failures stop the command before any mutable request is made."
+  [settings sign]
+  (or (try-uuid sign)
+      (let [result (request! settings :get "/q/resolve" {"sign" sign} nil)]
+        (when-not (:ok result)
+          (print-server-error settings result)
+          (halt! 1))
+        (let [resolution (:data result)]
+          (when-not (resolution-successful? resolution)
+            (print-resolution-failure sign resolution))
+          (let [anchor-id (get-in resolution [:anchor :anchor/id])]
+            (if (uuid? anchor-id)
+              anchor-id
+              (do
+                (binding [*out* *err*]
+                  (println (str "Error: could not resolve " (pr-str (str sign))
+                                ": invalid resolution response")))
+                (halt! 1))))))))
 
 (defn- spool-add-failure [entry result]
   (let [outcome (spool/append! *env* entry)]
@@ -638,6 +769,137 @@
           (print-output args settings (:entries outcome))))
       (handle-result args settings result))))
 
+(defn- anchor-new-command [args]
+  (let [settings (resolve-settings args)
+        opts (:opts args)
+        dispatch (:dispatch args)
+        tags (parse-tags (:tag opts))
+        desigs (anchor-desig-inputs opts dispatch)
+        body (cond-> {}
+               (seq tags) (assoc :anchor/tags tags)
+               (seq desigs) (assoc :desigs desigs))
+        result (request! settings :post "/cmd/anchor" nil body)]
+    (handle-result args settings result)))
+
+(defn- anchor-ls-command [args]
+  (let [settings (resolve-settings args)
+        opts (:opts args)
+        dispatch (:dispatch args)
+        status (parse-anchor-status (:status opts) dispatch)
+        tag (parse-single-tag (:tag opts) dispatch)
+        limit (when (contains? opts :limit)
+                (parse-limit (:limit opts) dispatch))
+        query (compact-query {"status" (some-> status name)
+                              "tag" tag
+                              "limit" (some-> limit str)})
+        result (request! settings :get "/q/anchors" query nil)]
+    (if (:ok result)
+      (let [format-key (output-format settings)
+            data (:data result)
+            data (if (and (vector? data) (not= :edn format-key))
+                   {:anchors data}
+                   data)]
+        (print-output args settings data))
+      (print-server-error settings result))))
+
+(defn- anchor-show-command [args]
+  (let [settings (resolve-settings args)
+        dispatch (:dispatch args)
+        sign (required-value args :sign "An anchor sign or UUID is required" dispatch)
+        anchor-id (resolve-anchor-id! settings sign)
+        result (request! settings :get (str "/q/anchors/" anchor-id) nil nil)]
+    (handle-result args settings result)))
+
+(defn- anchor-desig-add-command [args]
+  (let [settings (resolve-settings args)
+        dispatch (:dispatch args)
+        sign (required-value args :anchor "An anchor sign or UUID is required" dispatch)
+        [scheme value] (desig-option (:opts args) dispatch)
+        primary? (boolean (get-in args [:opts :primary]))
+        anchor-id (resolve-anchor-id! settings sign)
+        input (cond-> {:desig/target anchor-id
+                       :desig/scheme scheme
+                       :desig/value value}
+                primary? (assoc :desig/primary? true))
+        result (request! settings :post "/cmd/desig" nil input)]
+    (handle-result args settings result)))
+
+(defn- anchor-desig-id-command [args endpoint]
+  (let [settings (resolve-settings args)
+        dispatch (:dispatch args)
+        desig-id (required-uuid (get-in args [:opts :desig])
+                                "A designation UUID is required" dispatch)
+        result (request! settings :post endpoint nil {:desig/id desig-id})]
+    (handle-result args settings result)))
+
+(defn- anchor-desig-primary-command [args]
+  (anchor-desig-id-command args "/cmd/desig/primary"))
+
+(defn- anchor-desig-retire-command [args]
+  (anchor-desig-id-command args "/cmd/desig/retire"))
+
+(defn- anchor-lifecycle-command [args endpoint]
+  (let [settings (resolve-settings args)
+        dispatch (:dispatch args)
+        sign (required-value args :sign "An anchor sign or UUID is required" dispatch)
+        anchor-id (resolve-anchor-id! settings sign)
+        result (request! settings :post endpoint nil {:anchor/id anchor-id})]
+    (handle-result args settings result)))
+
+(defn- anchor-archive-command [args]
+  (anchor-lifecycle-command args "/cmd/anchor/archive"))
+
+(defn- anchor-unarchive-command [args]
+  (anchor-lifecycle-command args "/cmd/anchor/unarchive"))
+
+(defn- anchor-merge-command [args]
+  (let [settings (resolve-settings args)
+        dispatch (:dispatch args)
+        source (required-value args :source "A source anchor sign or UUID is required" dispatch)
+        target (required-value args :target "A target anchor sign or UUID is required" dispatch)
+        source-id (resolve-anchor-id! settings source)
+        target-id (resolve-anchor-id! settings target)
+        result (request! settings :post "/cmd/anchor/merge" nil
+                         {:source-id source-id
+                          :target-id target-id})]
+    (handle-result args settings result)))
+
+(defn- ref-resolve-only-command [args settings sign scheme]
+  (let [query (compact-query {"sign" sign
+                              "scheme" (some-> scheme name)})
+        result (request! settings :get "/q/resolve" query nil)]
+    (if (:ok result)
+      (if (resolution-successful? (:data result))
+        (handle-result args settings result)
+        (print-resolution-failure sign (:data result)))
+      (print-server-error settings result))))
+
+(defn- ref-command [args]
+  (let [settings (resolve-settings args)
+        opts (:opts args)
+        dispatch (:dispatch args)
+        sign (required-value args :sign "A sign or anchor UUID is required" dispatch)
+        scheme (parse-scheme (:scheme opts) dispatch)
+        day (when (:day opts)
+              (parse-day (:day opts) dispatch))
+        limit (when (contains? opts :limit)
+                (parse-limit (:limit opts) dispatch))
+        include-absorbed (parse-boolean-option (:include-absorbed opts)
+                                               "--include-absorbed"
+                                               dispatch)]
+    (if (:resolve-only opts)
+      (ref-resolve-only-command args settings sign scheme)
+      (let [id (try-uuid sign)
+            query (compact-query {"sign" (when-not id sign)
+                                  "id" (some-> id str)
+                                  "scheme" (some-> scheme name)
+                                  "day" day
+                                  "limit" (some-> limit str)
+                                  "include-absorbed" (when (some? include-absorbed)
+                                                       (str include-absorbed))})
+            result (request! settings :get "/q/refs" query nil)]
+        (handle-result args settings result)))))
+
 (defn- dispatch-error [data]
   (binding [*out* *err*]
     (println (str/trim (cli/format-command-error data))))
@@ -743,6 +1005,108 @@
           :query {:coerce :string
                   :desc "Initial fzf query"
                   :ref "<query>"}}))
+
+(def ^:private anchor-sign-options
+  {:sign {:positional true
+          :coerce :string
+          :desc "Anchor sign or UUID"
+          :ref "<sign-or-id>"}})
+
+(def ^:private anchor-merge-options
+  {:source {:positional true
+            :coerce :string
+            :desc "Source anchor sign or UUID"
+            :ref "<source-sign-or-id>"}
+   :target {:positional true
+            :coerce :string
+            :desc "Target anchor sign or UUID"
+            :ref "<target-sign-or-id>"}})
+
+(def ^:private desig-id-options
+  {:desig {:positional true
+           :coerce :string
+           :desc "Designation UUID"
+           :ref "<uuid>"}})
+
+(def ^:private anchor-new-options
+  {:desig {:positional true
+           :coerce []
+           :desc "Initial designation; @value is a handle, otherwise a code"
+           :ref "<designation>"}
+   :handle {:coerce :string
+            :desc "Initial handle designation"
+            :ref "<handle>"}
+   :code {:coerce :string
+          :desc "Initial code designation"
+          :ref "<code>"}
+   :label {:coerce :string
+           :desc "Initial label designation"
+           :ref "<label>"}
+   :nick {:coerce :string
+          :desc "Initial nick designation"
+          :ref "<nick>"}
+   :uri {:coerce :string
+         :desc "Initial URI designation"
+         :ref "<uri>"}
+   :tag {:alias :t
+         :coerce []
+         :desc "Anchor tag (repeatable; comma-separated values allowed)"
+         :ref "<tag>"}})
+
+(def ^:private anchor-ls-options
+  {:status {:coerce :string
+            :desc "Anchor status filter"
+            :ref "<active|archived|merged|all>"}
+   :tag {:alias :t
+         :coerce :string
+         :desc "Filter by exactly one tag"
+         :ref "<tag>"}
+   :limit {:coerce :string
+           :desc "Maximum number of anchors"
+           :ref "<n>"}})
+
+(def ^:private anchor-desig-add-options
+  {:anchor {:positional true
+            :coerce :string
+            :desc "Anchor sign or UUID"
+            :ref "<sign-or-id>"}
+   :code {:coerce :string
+          :desc "Code designation value"
+          :ref "<value>"}
+   :handle {:coerce :string
+            :desc "Handle designation value"
+            :ref "<value>"}
+   :label {:coerce :string
+           :desc "Label designation value"
+           :ref "<value>"}
+   :nick {:coerce :string
+          :desc "Nick designation value"
+          :ref "<value>"}
+   :uri {:coerce :string
+         :desc "URI designation value"
+         :ref "<value>"}
+   :primary {:coerce :boolean
+             :desc "Make the new designation primary for its scheme"}})
+
+(def ^:private ref-options
+  {:sign {:positional true
+          :coerce :string
+          :desc "Anchor sign or UUID"
+          :ref "<sign-or-id>"}
+   :scheme {:coerce :string
+            :desc "Designation scheme for sign interpretation"
+            :ref "<code|handle|label|nick|uri>"}
+   :day {:coerce :string
+         :desc "Filter logs to a day"
+         :ref "<YYYY-MM-DD>"}
+   :limit {:coerce :string
+           :desc "Maximum number of referenced logs"
+           :ref "<n>"}
+   :include-absorbed {:coerce :string
+                      :desc "Include absorbed anchors (true|false)"
+                      :ref "<true|false>"}
+   :resolve-only {:coerce :boolean
+                  :desc "Only resolve the sign and print the anchor identity"}})
 
 (def ^:private command-table
   [{:cmds []
@@ -868,7 +1232,76 @@
     :repeated-opts true
     :restrict true
     :restrict-args true
-    :spec browse-options}])
+    :spec browse-options}
+   {:cmds ["anchor" "new"]
+    :doc "Create an anchor with initial designations"
+    :fn anchor-new-command
+    :args->opts (repeat :desig)
+    :repeated-opts true
+    :restrict true
+    :spec anchor-new-options}
+   {:cmds ["anchor" "ls"]
+    :doc "List anchors"
+    :fn anchor-ls-command
+    :restrict true
+    :restrict-args true
+    :spec anchor-ls-options}
+   {:cmds ["anchor" "show"]
+    :doc "Show an anchor and its designations"
+    :fn anchor-show-command
+    :args->opts [:sign]
+    :restrict true
+    :restrict-args true
+    :spec anchor-sign-options}
+   {:cmds ["anchor" "desig" "add"]
+    :doc "Add a designation to an anchor"
+    :fn anchor-desig-add-command
+    :args->opts [:anchor]
+    :restrict true
+    :restrict-args true
+    :spec anchor-desig-add-options}
+   {:cmds ["anchor" "desig" "primary"]
+    :doc "Make a designation primary for its scheme"
+    :fn anchor-desig-primary-command
+    :args->opts [:desig]
+    :restrict true
+    :restrict-args true
+    :spec desig-id-options}
+   {:cmds ["anchor" "desig" "retire"]
+    :doc "Retire a designation"
+    :fn anchor-desig-retire-command
+    :args->opts [:desig]
+    :restrict true
+    :restrict-args true
+    :spec desig-id-options}
+   {:cmds ["anchor" "archive"]
+    :doc "Archive an anchor"
+    :fn anchor-archive-command
+    :args->opts [:sign]
+    :restrict true
+    :restrict-args true
+    :spec anchor-sign-options}
+   {:cmds ["anchor" "unarchive"]
+    :doc "Unarchive an anchor"
+    :fn anchor-unarchive-command
+    :args->opts [:sign]
+    :restrict true
+    :restrict-args true
+    :spec anchor-sign-options}
+   {:cmds ["anchor" "merge"]
+    :doc "Merge a source anchor into a target anchor"
+    :fn anchor-merge-command
+    :args->opts [:source :target]
+    :restrict true
+    :restrict-args true
+    :spec anchor-merge-options}
+   {:cmds ["ref"]
+    :doc "Find logs that mention an anchor or designation"
+    :fn ref-command
+    :args->opts [:sign]
+    :restrict true
+    :restrict-args true
+    :spec ref-options}])
 
 (def ^:private dispatch-options
   {:prog "qs"
@@ -886,6 +1319,9 @@
     (catch Exception exception
       (let [data (ex-data exception)]
         (cond
+          (= ::halt (:type data))
+          (:code data)
+
           (= ::usage-error (:type data))
           (do
             (binding [*out* *err*]

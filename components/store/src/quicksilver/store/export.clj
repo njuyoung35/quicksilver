@@ -107,7 +107,10 @@
       (import-parsed-dump! (:dump read-result) (partial restore-records! conn)))))
 
 (defn snapshots-equivalent? [left right]
-  (let [comparable #(merge entity-vector-defaults (dissoc % :exported-at))]
+  (let [comparable (fn [snapshot]
+                     (let [snapshot (merge entity-vector-defaults (dissoc snapshot :exported-at))]
+                       (update snapshot :logs
+                               (fn [logs] (mapv #(dissoc % :log/mention-keys) logs)))))]
     (= (comparable left) (comparable right))))
 
 (def ^:private no-follow-links (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))

@@ -53,6 +53,19 @@
         (is (= [entry-a entry-b]
                (edn/read-string (fmt/format-edn pair))))))))
 
+(deftest refs-tsv-rehydration-test
+  (testing "reference tsv output keeps the exact logs columns for pipe consumers"
+    (let [refs {:resolution {:status :redirected
+                             :anchor {:anchor/id
+                                      #uuid "019c0260-0000-7000-8000-000000000001"}
+                             :via :merged-anchor}
+                :logs [entry-b entry-a]
+                :count 2}
+          tsv (fmt/format-tsv refs)]
+      (is (= (fmt/format-tsv [entry-b entry-a]) tsv))
+      (is (= 6 (count (str/split (first (str/split-lines tsv)) #"\t"))))
+      (is (= [entry-b entry-a] (pipe/rehydrate [entry-a entry-b] tsv))))))
+
 (deftest grep-outcomes-test
   (let [tsv (fmt/format-tsv [entry-a entry-b])]
     (testing "rg match rehydrates in row order"

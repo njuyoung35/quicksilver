@@ -29,13 +29,32 @@
 (def ^:private first-time #inst "2026-12-24T00:00:00Z")
 (def ^:private second-time #inst "2026-12-24T01:00:00Z")
 (def ^:private third-time #inst "2026-12-24T02:00:00Z")
+(def ^:private fourth-time #inst "2026-12-25T03:00:00Z")
+(def ^:private fifth-time #inst "2026-12-25T04:00:00Z")
+(def ^:private before-first-time #inst "2026-12-23T23:00:00Z")
+(def ^:private next-day-time #inst "2026-12-25T01:00:00Z")
 (def ^:private anchor-a #uuid "019b0000-0000-7000-8000-000000000001")
 (def ^:private anchor-b #uuid "019b0000-0000-7000-8000-000000000002")
 (def ^:private anchor-c #uuid "019b0000-0000-7000-8000-000000000003")
 (def ^:private missing-anchor #uuid "019b0000-0000-7000-8000-000000000004")
+(def ^:private log-1 #uuid "019b0000-0000-7000-8000-000000000101")
+(def ^:private log-2 #uuid "019b0000-0000-7000-8000-000000000102")
+(def ^:private log-3 #uuid "019b0000-0000-7000-8000-000000000103")
+(def ^:private log-4 #uuid "019b0000-0000-7000-8000-000000000104")
 
 (defn- error-code [outcome]
   (get-in outcome [:error :code]))
+
+(defn- append! [conn id at body]
+  (let [result (store/append-log! conn {:log/id id :log/at at :log/body body} {:now at})]
+    (is (:ok result) (pr-str result))
+    result))
+
+(defn- ref-log-ids [result]
+  (mapv :log/id (:logs result)))
+
+(defn- stored-mention-keys [conn id]
+  (set (:log/mention-keys (d/pull (d/db conn) [:log/mention-keys] [:log/id id]))))
 
 (defn- name-input [scheme value]
   {:desig/scheme scheme :desig/value value})
@@ -205,3 +224,124 @@
       (d/transact! conn [{:anchor/id anchor-a :anchor/status :merged :anchor/merged-into anchor-b}
                          {:anchor/id anchor-b :anchor/status :merged :anchor/merged-into anchor-a}])
       (is (= :qs/internal (error-code (store/resolve-sign conn anchor-a)))))))
+
+(deftest refs-backtrack-capture-first-mentions
+  (with-db
+    (fn [conn]
+      (let [appended (append! conn log-1 first-time
+                              "오늘 @AidLab에서 AL-0014와 Q42 점검. utf-8, user@test.com 및 https://ex.com/TX-99 제외.")]
+        (is (every? #(not (contains? % :log/mention-keys))
+                    (get-in appended [:data :entries])))
+        (is (= #{"handle:aidlab" "code:AL-0014" "code:Q42"}
+               (stored-mention-keys conn log-1)))
+        (create! conn anchor-a [(name-input :handle "@aidlab")
+                                (name-input :code "AL-0014")])
+        (let [by-handle (store/find-refs-for-anchor conn {:sign "@aidlab"})
+              by-code (store/find-refs-for-anchor conn {:sign "AL-0014"})
+              by-id (store/find-refs-for-anchor conn {:id anchor-a})]
+          (doseq [refs [by-handle by-code by-id]]
+            (is (= [log-1] (ref-log-ids refs)))
+            (is (= 1 (:count refs)))
+            (is (every? #(not (contains? % :log/mention-keys)) (:logs refs))))
+          (is (= :resolved (get-in by-handle [:resolution :status])))
+          (is (= ["code:AL-0014" "handle:aidlab"] (:keys by-handle)))
+          (is (= [] (:logs (store/find-refs-for-anchor conn {:sign "@aidlab" :day "2026-12-23"}))))
+          (is (= [log-1] (ref-log-ids
+                          (store/find-refs-for-anchor conn {:sign "@aidlab"
+                                                            :day "2026-12-24"})))))))))
+
+(deftest refs-follow-merged-absorbed-history
+  (with-db
+    (fn [conn]
+      (create! conn anchor-a [(name-input :code "QS-1") (name-input :handle "@first")])
+      (create! conn anchor-b [(name-input :code "QS-2") (name-input :handle "@second")])
+      (create! conn anchor-c [(name-input :code "QS-3")])
+      (append! conn log-1 second-time "@first와 QS-1")
+      (append! conn log-2 next-day-time "@second와 QS-2")
+      (is (:ok (store/merge-anchor! conn anchor-a anchor-b {:now fourth-time})))
+      (is (:ok (store/merge-anchor! conn anchor-b anchor-c {:now fifth-time})))
+      (let [refs (store/find-refs-for-anchor conn {:sign "QS-1"})
+            limited (store/find-refs-for-anchor conn {:sign "QS-1" :limit 1})
+            day-refs (store/find-refs-for-anchor conn {:sign "QS-1" :day "2026-12-25"})
+            canonical-only (store/find-refs-for-anchor conn {:sign "QS-1"
+                                                             :include-absorbed? false})]
+        (is (= [log-1 log-2] (ref-log-ids refs)))
+        (is (= :redirected (get-in refs [:resolution :status])))
+        (is (= [anchor-a anchor-b anchor-c]
+               (get-in refs [:resolution :redirect-chain])))
+        (is (= ["code:QS-1" "code:QS-2" "code:QS-3" "handle:first" "handle:second"]
+               (:keys refs)))
+        (is (= [log-1] (ref-log-ids limited)))
+        (is (= 1 (:count limited)))
+        (is (= [log-2] (ref-log-ids day-refs)))
+        (is (= [] (:logs canonical-only)))
+        (is (= ["code:QS-3"] (:keys canonical-only)))))))
+
+(deftest refs-filter-handle-mentions-by-owner-intervals
+  (with-db
+    (fn [conn]
+      (create! conn anchor-a [(name-input :handle "@shared") (name-input :code "QS-A")])
+      (create! conn anchor-b [(name-input :code "QS-B")])
+      (append! conn log-1 before-first-time "@shared before creation")
+      (append! conn log-2 second-time "@shared during A")
+      (is (:ok (store/retire-desig! conn
+                                    (:desig/id (stored-desig conn anchor-a "shared"))
+                                    {:now third-time})))
+      (append! conn log-3 third-time "@shared at retirement")
+      (is (:ok (store/add-desig! conn (assoc (name-input :handle "@shared")
+                                             :desig/target anchor-b)
+                                 {:now fourth-time})))
+      (append! conn log-4 fifth-time "@shared during B")
+      (let [a-refs (store/find-refs-for-anchor conn {:id anchor-a})
+            b-refs (store/find-refs-for-anchor conn {:sign "@shared"})
+            code-refs (store/find-refs-for-anchor conn {:sign "QS-A"})]
+        (is (= [log-1 log-2] (ref-log-ids a-refs)))
+        (is (= [log-1 log-2] (ref-log-ids code-refs)))
+        (is (= [log-4] (ref-log-ids b-refs)))
+        (is (= :resolved (get-in a-refs [:resolution :status])))
+        (is (= :resolved (get-in b-refs [:resolution :status])))
+        (is (not-any? #(= log-3 %)
+                      (concat (ref-log-ids a-refs) (ref-log-ids b-refs))))))))
+
+(deftest resolve-sign-scheme-option-and-ref-resolution-errors
+  (with-db
+    (fn [conn]
+      (create! conn anchor-a [(name-input :code "AL-0014")])
+      (create! conn anchor-b [(name-input :label "AL-0014")])
+      (is (= anchor-a (get-in (store/resolve-sign conn "AL-0014")
+                              [:anchor :anchor/id])))
+      (is (= anchor-b (get-in (store/resolve-sign conn "AL-0014" {:scheme :label})
+                              [:anchor :anchor/id])))
+      (is (= :not-found (:status (store/resolve-sign conn "AL-0014" {:scheme :nick}))))
+      (is (= :qs/not-found (error-code (store/find-refs-for-anchor conn {:sign "@missing"}))))
+      (is (= :qs/not-found (error-code (store/find-refs-for-anchor conn {:id missing-anchor}))))
+      (create! conn anchor-c [(name-input :label "Shared")])
+      (add! conn anchor-a :label "Shared")
+      (let [ambiguous (store/find-refs-for-anchor conn {:sign "Shared"})
+            candidates (get-in ambiguous [:error :details :candidates])]
+        (is (= :qs/conflict (error-code ambiguous)))
+        (is (= 2 (count candidates)))
+        (is (every? #(contains? % :desig/id) candidates))
+        (is (every? #(= "shared" (:desig/norm %)) candidates))))))
+
+(deftest rebuild-mentions-diffs-only-changed-logs
+  (with-db
+    (fn [conn]
+      (append! conn log-1 second-time "오늘 @aidlab AL-0014")
+      (append! conn log-2 second-time "Q42")
+      (append! conn log-3 second-time "평범한 문장")
+      (append! conn log-4 second-time "QS-4 정상")
+      (is (= #{"handle:aidlab" "code:AL-0014"} (stored-mention-keys conn log-1)))
+      (is (= #{"code:Q42"} (stored-mention-keys conn log-2)))
+      (is (= #{} (stored-mention-keys conn log-3)))
+      (is (= #{"code:QS-4"} (stored-mention-keys conn log-4)))
+      (d/transact! conn [[:db/retract [:log/id log-1] :log/mention-keys "handle:aidlab"]
+                         [:db/retract [:log/id log-2] :log/mention-keys "code:Q42"]
+                         [:db/add [:log/id log-3] :log/mention-keys "code:STALE"]])
+      (is (= {:scanned 4 :updated 3} (store/rebuild-mentions! conn)))
+      (is (= #{"handle:aidlab" "code:AL-0014"} (stored-mention-keys conn log-1)))
+      (is (= #{"code:Q42"} (stored-mention-keys conn log-2)))
+      (is (= #{} (stored-mention-keys conn log-3)))
+      (is (= #{"code:QS-4"} (stored-mention-keys conn log-4)))
+      (is (= {:scanned 4 :updated 0} (store/rebuild-mentions! conn)))
+      (is (= {:scanned 4 :updated 0} (store/rebuild-mentions! (d/db conn)))))))

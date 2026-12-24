@@ -5,7 +5,9 @@
             [datalevin.lmdb :as lmdb]
             [datalevin.query.snapshot :as snapshot]
             [quicksilver.entity.api :as entity]
-            [quicksilver.proto.api :as proto])
+            [quicksilver.log.api :as log]
+            [quicksilver.proto.api :as proto]
+            [quicksilver.store.db :as db])
   (:import [datalevin.storage Store]
            [java.util Date]))
 
@@ -33,10 +35,24 @@
 (defn- order-desigs [desigs]
   (vec (sort-by (juxt (comp inst-ms :desig/valid-from) (comp str :desig/id)) desigs)))
 
-(defn list-anchors [conn-or-db]
-  (->> (d/q '[:find [(pull ?e [*]) ...] :where [?e :anchor/id]] (as-db conn-or-db))
-       (map domain-record)
-       order-anchors))
+(defn list-anchors
+  ([conn-or-db] (list-anchors conn-or-db {}))
+  ([conn-or-db {:keys [status tag limit]}]
+   (let [ordered (->> (d/q '[:find [(pull ?e [*]) ...] :where [?e :anchor/id]]
+                           (as-db conn-or-db))
+                      (map domain-record)
+                      order-anchors)
+         filtered (into []
+                        (comp (filter (fn [anchor]
+                                        (or (nil? status) (= :all status)
+                                            (= status (:anchor/status anchor)))))
+                              (filter (fn [anchor]
+                                        (or (nil? tag)
+                                            (contains? (:anchor/tags anchor) tag)))))
+                        ordered)]
+     (if limit
+       (vec (take limit filtered))
+       filtered))))
 
 (defn all-desigs [conn-or-db]
   (->> (d/q '[:find [(pull ?e [*]) ...] :where [?e :desig/id]] (as-db conn-or-db))
@@ -76,17 +92,172 @@
            :desigs (order-desigs (target-desigs view id))
            :absorbed-desigs (order-desigs (mapcat #(target-desigs view %) (absorbed-ids view id)))})))))
 
-(defn resolve-sign [conn-or-db sign]
+(defn- find-desigs [view scheme norm]
+  (mapv domain-record
+        (d/q '[:find [(pull ?e [*]) ...] :in $ ?scheme ?norm
+               :where [?e :desig/scheme ?scheme] [?e :desig/norm ?norm]]
+             view scheme norm)))
+
+(defn- unresolved [status]
+  {:status status :anchor nil :matched-desig nil :redirect-chain [] :via nil})
+
+(defn- resolve-target-outcome [get-anchor-fn id desig]
+  (let [{:keys [ok data error] :as result} (entity/follow-merge-chain get-anchor-fn id)]
+    (if ok
+      (let [{:keys [anchor redirect-chain]} data
+            merged? (some? (next redirect-chain))
+            retired? (some? (:desig/retired-at desig))]
+        {:status (if (or merged? retired?) :redirected :resolved)
+         :anchor anchor
+         :matched-desig desig
+         :redirect-chain redirect-chain
+         :via (cond
+                retired? :retired-desig
+                merged? :merged-anchor
+                desig :active
+                :else :direct-id)})
+      (if (= :qs/not-found (:code error))
+        (if desig
+          (proto/err :qs/internal "Designation target not found"
+                     {:desig/id (:desig/id desig) :anchor/id id})
+          (unresolved :not-found))
+        result))))
+
+(defn- resolve-with-candidates [get-anchor-fn find-desigs-fn sign scheme]
+  (loop [candidates
+         (seq (if scheme
+                (if-let [norm (entity/normalize-sign scheme sign)]
+                  [{:scheme scheme :value norm}]
+                  [])
+                (entity/infer-sign sign)))]
+    (if-let [{:keys [scheme value]} (first candidates)]
+      (if (= :id scheme)
+        {:outcome (resolve-target-outcome get-anchor-fn value nil)
+         :candidates []}
+        (let [desigs (find-desigs-fn scheme value)
+              {:keys [status desig]} (entity/select-desig desigs)]
+          (case status
+            :selected {:outcome (resolve-target-outcome get-anchor-fn
+                                                        (:desig/target desig) desig)
+                       :candidates []}
+            :ambiguous {:outcome (unresolved :ambiguous)
+                        :candidates desigs}
+            :not-found (recur (next candidates)))))
+      {:outcome (unresolved :not-found)
+       :candidates []})))
+
+(defn resolve-sign
+  ([conn-or-db sign] (resolve-sign conn-or-db sign {}))
+  ([conn-or-db sign {:keys [scheme]}]
+   (with-read-view conn-or-db
+     (fn [reader]
+       (let [view (as-db reader)
+             resolution (resolve-with-candidates #(get-anchor view %)
+                                                 #(find-desigs view %1 %2)
+                                                 sign scheme)]
+         (:outcome resolution))))))
+
+(defn- historical-owner-rule [view norm target-ids]
+  (let [owners (find-desigs view :handle norm)
+        distinct-owner-count (count (set (map :desig/target owners)))]
+    (if (<= distinct-owner-count 1)
+      :all
+      (let [ordered (sort-by (juxt (comp inst-ms :desig/valid-from)
+                                   (comp str :desig/id))
+                             owners)]
+        (vec (keep-indexed (fn [index desig]
+                             (when (contains? target-ids (:desig/target desig))
+                               {:from (when (pos? index) (:desig/valid-from desig))
+                                :to (:desig/retired-at desig)}))
+                           ordered))))))
+
+(defn- within-owner-interval? [at {:keys [from to]}]
+  (let [at-ms (inst-ms at)]
+    (and (or (nil? from) (<= (inst-ms from) at-ms))
+         (or (nil? to) (< at-ms (inst-ms to))))))
+
+(defn- log-allowed? [mentions key-info handle-rules entry]
+  (boolean
+   (some (fn [mention-key]
+           (let [{:keys [scheme]} (get key-info mention-key)]
+             (if (= :code scheme)
+               true
+               (let [rule (get handle-rules mention-key)]
+                 (or (= :all rule)
+                     (some #(within-owner-interval? (:log/at entry) %) rule))))))
+         (get mentions (:log/id entry)))))
+
+(defn- log-mentions [view mention-keys]
+  (reduce (fn [acc mention-key]
+            (reduce (fn [acc id]
+                      (update acc id (fnil conj #{}) mention-key))
+                    acc
+                    (d/q '[:find [?id ...]
+                           :in $ ?key
+                           :where [?e :log/mention-keys ?key]
+                           [?e :log/id ?id]]
+                         view mention-key)))
+          {}
+          mention-keys))
+
+(defn- ref-resolution [view {:keys [id sign scheme]}]
+  (cond
+    id {:outcome (resolve-target-outcome #(get-anchor view %) id nil)
+        :candidates []}
+    sign (let [{:keys [outcome candidates]}
+               (resolve-with-candidates #(get-anchor view %)
+                                        #(find-desigs view %1 %2)
+                                        sign scheme)]
+           {:outcome outcome :candidates candidates})
+    :else {:outcome (proto/err :qs/invalid-input "Either :id or :sign is required" {})
+           :candidates []}))
+
+(defn find-refs-for-anchor [conn-or-db {:keys [day limit include-absorbed?] :as options}]
   (with-read-view conn-or-db
     (fn [reader]
-      (let [view (as-db reader)]
-        (entity/resolve-sign #(get-anchor view %)
-                             (fn [scheme norm]
-                               (mapv domain-record
-                                     (d/q '[:find [(pull ?e [*]) ...] :in $ ?scheme ?norm
-                                            :where [?e :desig/scheme ?scheme] [?e :desig/norm ?norm]]
-                                          view scheme norm)))
-                             sign)))))
+      (let [view (as-db reader)
+            {:keys [outcome candidates]} (ref-resolution view options)]
+        (cond
+          (not (:status outcome)) outcome
+
+          (= :ambiguous (:status outcome))
+          (proto/err :qs/conflict "Ambiguous anchor reference" {:candidates candidates})
+
+          (= :not-found (:status outcome))
+          (proto/err :qs/not-found "Anchor not found"
+                     (cond-> {}
+                       (some? (:id options)) (assoc :anchor/id (:id options))
+                       (some? (:sign options)) (assoc :sign (:sign options))))
+
+          :else
+          (let [anchor (:anchor outcome)
+                canonical-id (:anchor/id anchor)
+                target-ids (if (not= false include-absorbed?)
+                             (into #{canonical-id} (absorbed-ids view canonical-id))
+                             #{canonical-id})
+                key-info (into {}
+                               (keep (fn [{:desig/keys [scheme norm]}]
+                                       (when (#{:code :handle} scheme)
+                                         [(str (name scheme) ":" norm)
+                                          {:scheme scheme :norm norm}])))
+                               (mapcat #(target-desigs view %) target-ids))
+                mention-keys (vec (sort (keys key-info)))
+                handle-rules (into {}
+                                   (for [[mention-key {:keys [scheme norm]}] key-info
+                                         :when (= :handle scheme)]
+                                     [mention-key (historical-owner-rule view norm target-ids)]))
+                mentions (log-mentions view mention-keys)
+                matched (filter #(contains? mentions (:log/id %)) (db/all-logs view))
+                temporal (filter #(log-allowed? mentions key-info handle-rules %) matched)
+                by-day (if day
+                         (filter #(= day (:log/day %)) temporal)
+                         temporal)
+                sorted (log/sort-timeline by-day)
+                limited (if limit (vec (take limit sorted)) sorted)]
+            {:resolution outcome
+             :keys mention-keys
+             :logs limited
+             :count (count limited)}))))))
 
 (defn- write-time [options]
   (if-let [now (:now options)] (proto/->date now) (Date.)))

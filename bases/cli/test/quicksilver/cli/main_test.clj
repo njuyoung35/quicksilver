@@ -46,6 +46,56 @@
    :log/body "retro record"
    :log/tags #{}})
 
+(def ^:private anchor-id
+  #uuid "019c0260-0000-7000-8000-000000000001")
+
+(def ^:private merged-anchor-id
+  #uuid "019c0260-0000-7000-8000-000000000002")
+
+(def ^:private desig-id
+  #uuid "019c0260-0000-7000-8000-000000000003")
+
+(def ^:private sample-anchor
+  {:anchor/id anchor-id
+   :anchor/status :active
+   :anchor/created-at #inst "2026-12-21T00:30:00Z"
+   :anchor/updated-at #inst "2026-12-21T00:30:00Z"
+   :anchor/tags #{:robotics :qs}})
+
+(def ^:private sample-desig
+  {:desig/id desig-id
+   :desig/target anchor-id
+   :desig/scheme :handle
+   :desig/value "@AidLab"
+   :desig/norm "aidlab"
+   :desig/primary? true
+   :desig/valid-from #inst "2026-12-21T00:30:00Z"})
+
+(def ^:private anchor-detail
+  {:anchor sample-anchor
+   :desigs [sample-desig]
+   :absorbed-desigs []})
+
+(defn- resolution-data
+  ([status anchor via]
+   (resolution-data status anchor via nil))
+  ([status anchor via redirect-chain]
+   {:status status
+    :anchor anchor
+    :matched-desig (when (contains? #{:resolved :redirected} status) sample-desig)
+    :redirect-chain (or redirect-chain (if anchor [(:anchor/id anchor)] []))
+    :via via}))
+
+(def ^:private refs-resolution
+  (resolution-data :redirected sample-anchor :merged-anchor
+                   [merged-anchor-id anchor-id]))
+
+(defn- refs-data [resolution logs]
+  {:resolution resolution
+   :keys ["handle:aidlab"]
+   :logs logs
+   :count (count logs)})
+
 (def ^:private day-view
   {:day "2026-12-21"
    :zone-id "Asia/Seoul"
@@ -1051,3 +1101,337 @@
           (is (zero? code))
           (is (= "inserted 0, skipped 0, pending 0\n" out))
           (is (empty? requests)))))))
+
+(deftest anchor-new-positional-sugar-test
+  (let [created {:ok true :status 201 :data sample-anchor :meta {:tx-id 1}}]
+    (testing "positional designations become a handle and a code"
+      (let [{:keys [code out requests]}
+            (run-cli ["anchor" "new" "@aidlab" "AL-0014"
+                      "--label" "자율주행 시뮬레이터"
+                      "-t" "robotics"]
+                     {:request (constantly created)})
+            body (get-in requests [0 :body])]
+        (is (zero? code))
+        (is (str/includes? out (str anchor-id)))
+        (is (= 1 (count requests)))
+        (is (= :post (get-in requests [0 :method])))
+        (is (= "/cmd/anchor" (get-in requests [0 :path])))
+        (is (= #{:robotics} (:anchor/tags body)))
+        (is (= [{:desig/scheme :handle :desig/value "@aidlab"}
+                {:desig/scheme :code :desig/value "AL-0014"}
+                {:desig/scheme :label :desig/value "자율주행 시뮬레이터"}]
+               (:desigs body)))))
+    (testing "explicit scheme flags are combined with positional sugar"
+      (let [{:keys [code requests]}
+            (run-cli ["anchor" "new" "QS-1"
+                      "--handle" "qs"
+                      "--label" "Quicksilver"
+                      "--nick" "QS"
+                      "--uri" "https://Example.com/A"]
+                     {:request (constantly created)})
+            body (get-in requests [0 :body])]
+        (is (zero? code))
+        (is (= [{:desig/scheme :code :desig/value "QS-1"}
+                {:desig/scheme :handle :desig/value "qs"}
+                {:desig/scheme :label :desig/value "Quicksilver"}
+                {:desig/scheme :nick :desig/value "QS"}
+                {:desig/scheme :uri :desig/value "https://Example.com/A"}]
+               (:desigs body)))))))
+
+(deftest anchor-ls-test
+  (testing "filters and formatters are applied to the anchor list"
+    (let [response (constantly {:ok true :status 200 :data [sample-anchor]})
+          tsv (run-cli ["anchor" "ls" "--status" "active"
+                        "--tag" "robotics" "--limit" "10"
+                        "--format" "tsv"]
+                       {:request response})
+          pretty (run-cli ["anchor" "ls"] {:request response})
+          edn-result (run-cli ["anchor" "ls" "--format" "edn"]
+                              {:request response})]
+      (is (zero? (:code tsv)))
+      (is (= {"status" "active"
+              "tag" "robotics"
+              "limit" "10"}
+             (get-in tsv [:requests 0 :query])))
+      (is (= (str anchor-id "\tactive\tqs,robotics\t\n") (:out tsv)))
+      (is (zero? (:code pretty)))
+      (is (str/includes? (:out pretty) (str "[active] " anchor-id)))
+      (is (str/includes? (:out pretty) "#qs #robotics"))
+      (is (zero? (:code edn-result)))
+      (is (= [sample-anchor] (edn/read-string (:out edn-result))))))
+  (testing "invalid status and limit exit 2 without a request"
+    (doseq [args [["anchor" "ls" "--status" "deleted"]
+                  ["anchor" "ls" "--tag" "qs,robotics"]
+                  ["anchor" "ls" "--limit" "0"]
+                  ["anchor" "ls" "--limit" "nope"]]]
+      (let [{:keys [code requests]} (run-cli args)]
+        (is (= 2 code))
+        (is (empty? requests))))))
+
+(deftest anchor-show-test
+  (testing "a UUID goes directly to the anchor endpoint"
+    (let [{:keys [code out requests]}
+          (run-cli ["anchor" "show" (str anchor-id)]
+                   {:request (constantly {:ok true :status 200
+                                          :data anchor-detail})})]
+      (is (zero? code))
+      (is (= 1 (count requests)))
+      (is (= (str "/q/anchors/" anchor-id) (:path (first requests))))
+      (is (str/includes? out "Designations:"))
+      (is (str/includes? out "@AidLab"))
+      (is (str/includes? out "Absorbed designations:"))))
+  (testing "a non-UUID resolves first and fetches the canonical anchor"
+    (let [{:keys [code requests]}
+          (run-cli ["anchor" "show" "@aidlab"]
+                   {:request (fn [{:keys [path]}]
+                               (if (= path "/q/resolve")
+                                 {:ok true :status 200
+                                  :data (resolution-data :redirected sample-anchor
+                                                         :retired-desig)}
+                                 {:ok true :status 200 :data anchor-detail}))})]
+      (is (zero? code))
+      (is (= ["/q/resolve" (str "/q/anchors/" anchor-id)]
+             (mapv :path requests)))
+      (is (= {"sign" "@aidlab"} (:query (first requests))))))
+  (testing "a resolution failure exits 1 after the resolve request"
+    (let [{:keys [code out err requests]}
+          (run-cli ["anchor" "show" "@missing"]
+                   {:request (constantly
+                              {:ok true :status 200
+                               :data (resolution-data :not-found nil nil [])})})]
+      (is (= 1 code))
+      (is (= "" out))
+      (is (str/includes? err "not found"))
+      (is (= ["/q/resolve"] (mapv :path requests))))))
+
+(deftest anchor-mutation-test
+  (let [resolve-ok {:ok true :status 200
+                    :data (resolution-data :resolved sample-anchor :active)}
+        anchor-response {:ok true :status 200 :data sample-anchor}
+        desig-response {:ok true :status 201 :data sample-desig}]
+    (testing "archive and unarchive resolve then post the canonical id"
+      (doseq [[subcommand endpoint]
+              [["archive" "/cmd/anchor/archive"]
+               ["unarchive" "/cmd/anchor/unarchive"]]]
+        (let [{:keys [code requests]}
+              (run-cli ["anchor" subcommand "@aidlab"]
+                       {:request (fn [{:keys [path]}]
+                                   (if (= path "/q/resolve")
+                                     resolve-ok
+                                     anchor-response))})]
+          (is (zero? code))
+          (is (= ["/q/resolve" endpoint] (mapv :path requests)))
+          (is (= :post (get-in requests [1 :method])))
+          (is (= {:anchor/id anchor-id} (get-in requests [1 :body]))))))
+    (testing "a UUID skips resolution for archive"
+      (let [{:keys [code requests]}
+            (run-cli ["anchor" "archive" (str anchor-id)]
+                     {:request (constantly anchor-response)})]
+        (is (zero? code))
+        (is (= ["/cmd/anchor/archive"] (mapv :path requests)))
+        (is (= {:anchor/id anchor-id} (get-in requests [0 :body])))))
+    (testing "merge resolves both sides before posting canonical ids"
+      (let [source-anchor (assoc sample-anchor
+                                 :anchor/id merged-anchor-id
+                                 :anchor/status :active
+                                 :anchor/tags #{})
+            {:keys [code requests]}
+            (run-cli ["anchor" "merge" "@old" "@new"]
+                     {:request (fn [{:keys [path query]}]
+                                 (cond
+                                   (not= path "/q/resolve")
+                                   {:ok true :status 200 :data sample-anchor}
+
+                                   (= "@old" (get query "sign"))
+                                   {:ok true :status 200
+                                    :data (resolution-data :resolved source-anchor :active)}
+
+                                   :else
+                                   {:ok true :status 200
+                                    :data (resolution-data :resolved sample-anchor :active)}))})]
+        (is (zero? code))
+        (is (= ["/q/resolve" "/q/resolve" "/cmd/anchor/merge"]
+               (mapv :path requests)))
+        (is (= {:source-id merged-anchor-id :target-id anchor-id}
+               (get-in requests [2 :body])))))
+    (testing "desig add resolves the target and posts the designation"
+      (let [{:keys [code requests]}
+            (run-cli ["anchor" "desig" "add" "@aidlab"
+                      "--code" "AL-100" "--primary"]
+                     {:request (fn [{:keys [path]}]
+                                 (if (= path "/q/resolve")
+                                   resolve-ok
+                                   desig-response))})]
+        (is (zero? code))
+        (is (= ["/q/resolve" "/cmd/desig"] (mapv :path requests)))
+        (is (= {:desig/target anchor-id
+                :desig/scheme :code
+                :desig/value "AL-100"
+                :desig/primary? true}
+               (get-in requests [1 :body])))))
+    (testing "desig requires exactly one scheme flag"
+      (doseq [args [["anchor" "desig" "add" (str anchor-id)]
+                    ["anchor" "desig" "add" (str anchor-id)
+                     "--code" "A1" "--handle" "a"]]]
+        (let [{:keys [code requests]} (run-cli args)]
+          (is (= 2 code))
+          (is (empty? requests)))))
+    (testing "desig primary and retire validate UUIDs and post them"
+      (doseq [[subcommand endpoint]
+              [["primary" "/cmd/desig/primary"]
+               ["retire" "/cmd/desig/retire"]]]
+        (let [{:keys [code requests]}
+              (run-cli ["anchor" "desig" subcommand (str desig-id)]
+                       {:request (constantly desig-response)})]
+          (is (zero? code))
+          (is (= [endpoint] (mapv :path requests)))
+          (is (= {:desig/id desig-id} (get-in requests [0 :body])))))
+      (let [{:keys [code requests]}
+            (run-cli ["anchor" "desig" "primary" "not-a-uuid"])]
+        (is (= 2 code))
+        (is (empty? requests))))))
+
+(deftest anchor-fail-closed-test
+  (let [not-found {:ok true :status 200
+                   :data (resolution-data :not-found nil nil [])}
+        ambiguous {:ok true :status 200
+                   :data (resolution-data :ambiguous nil nil [])}]
+    (testing "unresolved mutable targets never reach /cmd"
+      (doseq [args [["anchor" "archive" "@missing"]
+                    ["anchor" "unarchive" "@missing"]
+                    ["anchor" "merge" "@missing" "@target"]
+                    ["anchor" "desig" "add" "@missing" "--code" "X1"]]]
+        (let [{:keys [code out err requests]}
+              (run-cli args {:request (constantly not-found)})]
+          (is (= 1 code))
+          (is (= "" out))
+          (is (str/includes? err "not found"))
+          (is (= 1 (count requests)))
+          (is (= ["/q/resolve"] (mapv :path requests))))))
+    (testing "ambiguous resolution is reported and not mutated"
+      (let [{:keys [code err requests]}
+            (run-cli ["anchor" "archive" "@ambiguous"]
+                     {:request (constantly ambiguous)})]
+        (is (= 1 code))
+        (is (str/includes? err "ambiguous"))
+        (is (= ["/q/resolve"] (mapv :path requests)))))
+    (testing "a target resolution failure happens before the merge request"
+      (let [{:keys [code err requests]}
+            (run-cli ["anchor" "merge" "@source" "@target"]
+                     {:request (fn [{:keys [path query]}]
+                                 (if (= path "/q/resolve")
+                                   (if (= "@source" (get query "sign"))
+                                     {:ok true :status 200
+                                      :data (resolution-data :resolved sample-anchor :active)}
+                                     not-found)
+                                   (throw (AssertionError. "merge reached /cmd"))))})]
+        (is (= 1 code))
+        (is (str/includes? err "not found"))
+        (is (= ["/q/resolve" "/q/resolve"] (mapv :path requests)))
+        (is (not-any? #(str/starts-with? (:path %) "/cmd/") requests)))))
+  (testing "mutable anchor commands never spool or exit 3"
+    (fs/with-temp-dir [dir {}]
+      (let [env (spool-env dir)
+            spool-path (get env "QS_SPOOL_FILE")
+            failure {:ok false :kind :http :status 500
+                     :error {:code :qs/internal-error :message "boom"}}
+            cases [["anchor" "new" "@x"]
+                   ["anchor" "archive" (str anchor-id)]
+                   ["anchor" "desig" "primary" (str desig-id)]
+                   ["anchor" "merge" (str anchor-id) (str merged-anchor-id)]
+                   ["anchor" "desig" "add" (str anchor-id) "--code" "X1"]]]
+        (doseq [args cases]
+          (let [{:keys [code]} (run-cli args {:env env
+                                              :request (constantly failure)})]
+            (is (= 1 code))
+            (is (not (fs/exists? spool-path)))))))))
+
+(deftest ref-test
+  (let [refs (refs-data refs-resolution [sample-entry])
+        refs-response (constantly {:ok true :status 200 :data refs})]
+    (testing "pretty output shows a redirect banner before the logs"
+      (let [{:keys [code out requests]}
+            (run-cli ["ref" "@old"] {:request refs-response})]
+        (is (zero? code))
+        (is (= "/q/refs" (:path (first requests))))
+        (is (= {"sign" "@old"} (:query (first requests))))
+        (is (str/includes? out "Redirected via merged-anchor"))
+        (is (str/includes? out "first CLI record"))
+        (is (< (str/index-of out "Redirected")
+               (str/index-of out "first CLI record")))))
+    (testing "an active resolution has no redirect banner"
+      (let [{:keys [code out]}
+            (run-cli ["ref" "@aidlab"]
+                     {:request (constantly
+                                {:ok true :status 200
+                                 :data (refs-data
+                                        (resolution-data :resolved sample-anchor :active)
+                                        [sample-entry])})})]
+        (is (zero? code))
+        (is (str/includes? out "first CLI record"))
+        (is (not (str/includes? out "Redirected")))))
+    (testing "tsv is exactly the existing logs TSV columns without a banner"
+      (let [{:keys [code out]} (run-cli ["ref" "@old" "--format" "tsv"]
+                                        {:request refs-response})]
+        (is (zero? code))
+        (is (= (str (fmt/format-tsv [sample-entry]) "\n") out))
+        (is (not (str/includes? out "Redirected")))))
+    (testing "edn emits the complete references response"
+      (let [{:keys [code out]} (run-cli ["ref" "@old" "--format" "edn"]
+                                        {:request refs-response})]
+        (is (zero? code))
+        (is (= refs (edn/read-string out)))))
+    (testing "UUID input uses id and options map to the refs query"
+      (let [{:keys [code requests]}
+            (run-cli ["ref" (str anchor-id)
+                      "--scheme" "handle"
+                      "--day" "2026-12-21"
+                      "--limit" "5"
+                      "--include-absorbed" "false"]
+                     {:request refs-response})]
+        (is (zero? code))
+        (is (= {"id" (str anchor-id)
+                "scheme" "handle"
+                "day" "2026-12-21"
+                "limit" "5"
+                "include-absorbed" "false"}
+               (get-in requests [0 :query])))))
+    (testing "invalid ref options exit 2 without a request"
+      (doseq [args [["ref" "@x" "--scheme" "bogus"]
+                    ["ref" "@x" "--day" "2026-12-32"]
+                    ["ref" "@x" "--limit" "0"]
+                    ["ref" "@x" "--include-absorbed" "maybe"]]]
+        (let [{:keys [code requests]} (run-cli args)]
+          (is (= 2 code))
+          (is (empty? requests)))))
+    (testing "resolve-only resolves and reports success"
+      (let [{:keys [code out requests]}
+            (run-cli ["ref" (str anchor-id) "--resolve-only"]
+                     {:request (constantly
+                                {:ok true :status 200
+                                 :data (resolution-data :resolved sample-anchor :active)})})]
+        (is (zero? code))
+        (is (= "/q/resolve" (:path (first requests))))
+        (is (= {"sign" (str anchor-id)} (:query (first requests))))
+        (is (str/includes? out "Resolution: resolved"))))
+    (testing "resolve-only exits 0 for redirected designations"
+      (let [{:keys [code out]}
+            (run-cli ["ref" "@retired" "--scheme" "handle" "--resolve-only"]
+                     {:request (constantly
+                                {:ok true :status 200
+                                 :data (resolution-data :redirected sample-anchor
+                                                        :retired-desig)})})]
+        (is (zero? code))
+        (is (str/includes? out "Resolution: redirected"))
+        (is (str/includes? out "Redirected via retired-desig"))))
+    (testing "resolve-only exits 1 for missing or ambiguous signs"
+      (doseq [[data message]
+              [[(resolution-data :not-found nil nil []) "not found"]
+               [(resolution-data :ambiguous nil nil []) "ambiguous"]]]
+        (let [{:keys [code out err requests]}
+              (run-cli ["ref" "@missing" "--resolve-only"]
+                       {:request (constantly {:ok true :status 200 :data data})})]
+          (is (= 1 code))
+          (is (= "" out))
+          (is (str/includes? err message))
+          (is (= ["/q/resolve"] (mapv :path requests))))))))

@@ -5,6 +5,7 @@
             [datalevin.lmdb :as lmdb]
             [datalevin.query.snapshot :as snapshot]
             [datalevin.storage :as storage]
+            [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
             [quicksilver.store.schema :as schema])
   (:import [datalevin.storage Store]
@@ -32,7 +33,7 @@
   (:max-tx (as-db conn-or-db)))
 
 (defn- pull->log [pulled]
-  (let [entry (dissoc pulled :db/id)]
+  (let [entry (dissoc pulled :db/id :log/mention-keys)]
     (if (contains? entry :log/tags)
       (update entry :log/tags set)
       entry)))
@@ -43,9 +44,12 @@
 (defn- pull [db query & args]
   (apply d/q query db args))
 
-(defn all-logs [conn-or-db]
-  (mapv (comp pull->log first)
+(defn- raw-logs [conn-or-db]
+  (mapv first
         (pull (as-db conn-or-db) '[:find (pull ?e [*]) :where [?e :log/id]])))
+
+(defn all-logs [conn-or-db]
+  (mapv pull->log (raw-logs conn-or-db)))
 
 (defn all-days [conn-or-db]
   (->> (pull (as-db conn-or-db) '[:find (pull ?e [*]) :where [?e :day/key]])
@@ -93,6 +97,14 @@
            :message message
            :details details}})
 
+(defn- public-entry [entry]
+  (dissoc entry :log/mention-keys))
+
+(defn- index-entry [entry]
+  (let [mentions (entity/extract-mentions (:log/body entry))]
+    (cond-> (public-entry entry)
+      (seq mentions) (assoc :log/mention-keys mentions))))
+
 (defn normalize-entries [entries options]
   (loop [remaining (seq entries)
          index 0
@@ -100,7 +112,7 @@
     (if (seq remaining)
       (let [result (log/normalize-entry (first remaining) options)]
         (if (:ok result)
-          (recur (next remaining) (inc index) (conj acc (:data result)))
+          (recur (next remaining) (inc index) (conj acc (index-entry (:data result))))
           (invalid-input "Invalid log entry"
                          {:index index
                           :entry-error (:error result)})))
@@ -143,7 +155,7 @@
          {:ok true
           :data {:inserted (count to-insert)
                  :skipped skipped
-                 :entries (vec to-insert)}
+                 :entries (mapv public-entry to-insert)}
           :meta {:tx-id (tx-id conn)}})))))
 
 (defn append-log!
@@ -249,7 +261,7 @@
            limit (:limit options)
            text-ids (when text
                       (into #{} (map first) (d/fulltext-datoms db text)))
-           raw-logs (mapv first (pull db '[:find (pull ?e [*]) :where [?e :log/id]]))
+           raw-entries (mapv first (pull db '[:find (pull ?e [*]) :where [?e :log/id]]))
            filtered (filter (fn [entry]
                               (let [instant (get entry timestamp-key)]
                                 (and (or (nil? from)
@@ -262,7 +274,7 @@
                                          (contains? text-ids (:db/id entry)))
                                      (or (nil? prop-filter)
                                          (matches-prop-filter? prop-filter (or (:log/props entry) {}))))))
-                            raw-logs)
+                            raw-entries)
            entries (mapv pull->log filtered)
            sorted (if (= axis :recorded)
                     (vec (sort-by (fn [entry]
@@ -280,7 +292,8 @@
 
 (defn restore-dump! [conn logs days]
   (d/with-transaction [tx conn]
-    (let [[to-insert skipped] (select-new-logs! tx logs)]
+    (let [logs (mapv index-entry logs)
+          [to-insert skipped] (select-new-logs! tx logs)]
       (transact-new-logs! tx to-insert)
       (doseq [day days]
         (let [day-key (:day/key day)
@@ -295,3 +308,30 @@
       {:logs {:inserted (count to-insert) :skipped skipped}
        :days {:restored (count days)}
        :tx-id (:max-tx (d/db tx))})))
+
+(defn- mention-changes [entry]
+  (let [existing (set (:log/mention-keys entry))
+        desired (set (entity/extract-mentions (:log/body entry)))]
+    (when (not= existing desired)
+      {:log/id (:log/id entry)
+       :retract (sort (remove desired existing))
+       :add (sort (remove existing desired))})))
+
+(defn- mention-change-data [{:log/keys [id] :keys [retract add]}]
+  (concat
+   (map (fn [mention-key] [:db/retract [:log/id id] :log/mention-keys mention-key]) retract)
+   (map (fn [mention-key] [:db/add [:log/id id] :log/mention-keys mention-key]) add)))
+
+(defn rebuild-mentions!
+  "Recompute derived mention keys for all logs, writing only changed records."
+  [conn-or-db]
+  (let [plan (fn [view]
+               (let [logs (raw-logs view)]
+                 {:scanned (count logs)
+                  :changes (vec (keep mention-changes logs))}))]
+    ;; A database value borrows its store for the transaction, matching reads.
+    (d/with-transaction [tx (if (d/conn? conn-or-db) conn-or-db (atom conn-or-db))]
+      (let [{:keys [scanned changes]} (plan tx)]
+        (when (seq changes)
+          (d/transact! tx (vec (mapcat mention-change-data changes))))
+        {:scanned scanned :updated (count changes)}))))

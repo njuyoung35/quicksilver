@@ -120,6 +120,44 @@
 (defn- log-list? [data]
   (and (vector? data) (every? log-entry? data)))
 
+(defn- anchor? [data]
+  (and (map? data)
+       (contains? data :anchor/id)
+       (contains? data :anchor/status)))
+
+(defn- desig? [data]
+  (and (map? data)
+       (contains? data :desig/id)
+       (contains? data :desig/scheme)))
+
+(defn- anchor-detail? [data]
+  (and (map? data)
+       (anchor? (:anchor data))
+       (contains? data :desigs)))
+
+(defn- anchor-list-map? [data]
+  (and (map? data)
+       (contains? data :anchors)
+       (vector? (:anchors data))
+       (every? anchor? (:anchors data))))
+
+(defn- anchor-list-vector? [data]
+  (and (vector? data)
+       (seq data)
+       (every? anchor? data)))
+
+(defn- refs-data? [data]
+  (and (map? data)
+       (contains? data :logs)
+       (contains? data :resolution)))
+
+(defn- resolution? [data]
+  (and (map? data)
+       (contains? data :status)
+       (contains? data :anchor)
+       (contains? data :via)
+       (contains? data :redirect-chain)))
+
 (defn- day-focus? [data]
   (and (map? data) (contains? data :day/key)))
 
@@ -163,6 +201,93 @@
   (if (seq entries)
     (str/join "\n" (map #(log-line % {:include-day? true}) entries))
     "no logs"))
+
+(defn- redirect-via? [via]
+  (contains? #{"retired-desig" "merged-anchor"} (keyword-name via)))
+
+(defn- redirect-banner [resolution]
+  (when (redirect-via? (:via resolution))
+    (str "Redirected via " (keyword-name (:via resolution))
+         " to anchor " (get-in resolution [:anchor :anchor/id]))))
+
+(defn- desig-line [desig]
+  (str (keyword-name (:desig/scheme desig))
+       " " (:desig/value desig)
+       (when (:desig/primary? desig) " [primary]")
+       (when (:desig/retired-at desig) " [retired]")
+       " (" (:desig/id desig) ")"))
+
+(defn- pretty-anchor-line [anchor]
+  (str "[" (keyword-name (:anchor/status anchor)) "] "
+       (:anchor/id anchor)
+       (pretty-tags (:anchor/tags anchor))
+       (when-let [target (:anchor/merged-into anchor)]
+         (str " -> " target))))
+
+(defn- pretty-anchor-list [anchors]
+  (if (seq anchors)
+    (str/join "\n" (map pretty-anchor-line anchors))
+    "no anchors"))
+
+(defn- pretty-anchor [anchor]
+  (str/join "\n"
+            (remove nil?
+                    [(str "Anchor: " (:anchor/id anchor))
+                     (str "Status: " (keyword-name (:anchor/status anchor)))
+                     (when-let [target (:anchor/merged-into anchor)]
+                       (str "Merged into: " target))
+                     (when (seq (:anchor/tags anchor))
+                       (str "Tags:" (pretty-tags (:anchor/tags anchor))))
+                     (when-let [created-at (:anchor/created-at anchor)]
+                       (str "Created: " (->instant created-at)))
+                     (when-let [updated-at (:anchor/updated-at anchor)]
+                       (str "Updated: " (->instant updated-at)))])))
+
+(defn- desig-section [title desigs]
+  (str title ":\n"
+       (if (seq desigs)
+         (str/join "\n" (map #(str "  " (desig-line %)) desigs))
+         "  none")))
+
+(defn- pretty-anchor-detail [{:keys [anchor desigs absorbed-desigs]}]
+  (str/join "\n"
+            [(pretty-anchor anchor)
+             (desig-section "Designations" desigs)
+             (desig-section "Absorbed designations" absorbed-desigs)]))
+
+(defn- pretty-desig [desig]
+  (str "Designation: " (:desig/id desig)
+       "\nTarget: " (:desig/target desig)
+       "\n" (desig-line desig)))
+
+(defn- pretty-resolution [resolution]
+  (str/join "\n"
+            (remove nil?
+                    [(redirect-banner resolution)
+                     (str "Resolution: " (keyword-name (:status resolution)))
+                     (when-let [anchor-id (get-in resolution [:anchor :anchor/id])]
+                       (str "Anchor: " anchor-id))
+                     (when-let [via (:via resolution)]
+                       (str "Via: " (keyword-name via)))
+                     (when-let [desig (:matched-desig resolution)]
+                       (str "Matched designation: " (desig-line desig)))
+                     (when (seq (:redirect-chain resolution))
+                       (str "Redirect chain: "
+                            (str/join " -> " (:redirect-chain resolution))))])))
+
+(defn- refs-resolution [data]
+  (let [resolution (:resolution data)]
+    (cond
+      (map? resolution) resolution
+      (resolution? data) data
+      :else nil)))
+
+(defn- pretty-refs [data]
+  (let [banner (redirect-banner (refs-resolution data))
+        logs (pretty-logs (:logs data))]
+    (if banner
+      (str banner "\n" logs)
+      logs)))
 
 (defn- pretty-append [{:keys [inserted skipped entries]}]
   (let [summary (str "inserted " (or inserted 0) ", skipped " (or skipped 0))
@@ -261,6 +386,13 @@
     (sync-data? data) (pretty-sync data)
     (spool-status? data) (pretty-spool-status data)
     (append-data? data) (pretty-append data)
+    (refs-data? data) (pretty-refs data)
+    (anchor-detail? data) (pretty-anchor-detail data)
+    (anchor-list-map? data) (pretty-anchor-list (:anchors data))
+    (anchor? data) (pretty-anchor data)
+    (desig? data) (pretty-desig data)
+    (resolution? data) (pretty-resolution data)
+    (anchor-list-vector? data) (pretty-anchor-list data)
     (health-data? data) (pretty-health data)
     (stats-data? data) (pretty-stats data)
     (props-data? data) (pretty-props data)
@@ -308,6 +440,35 @@
 (defn- tsv-entries [entries]
   (str/join "\n" (map tsv-row entries)))
 
+(defn- anchor-tsv-row [anchor]
+  (str/join "\t"
+            [(str (:anchor/id anchor))
+             (keyword-name (:anchor/status anchor))
+             (tsv-tags (:anchor/tags anchor))
+             (str (or (:anchor/merged-into anchor) ""))]))
+
+(defn- tsv-anchors [anchors]
+  (str/join "\n" (map anchor-tsv-row anchors)))
+
+(defn- desig-tsv-row [desig]
+  (str/join "\t"
+            [(str (:desig/id desig))
+             (str (:desig/target desig))
+             (keyword-name (:desig/scheme desig))
+             (str (:desig/value desig))
+             (if (:desig/primary? desig) "true" "false")
+             (str (or (:desig/retired-at desig) ""))]))
+
+(defn- resolution-tsv-row [resolution]
+  (let [desig (:matched-desig resolution)]
+    (str/join "\t"
+              [(keyword-name (:status resolution))
+               (keyword-name (:via resolution))
+               (str (or (get-in resolution [:anchor :anchor/id]) ""))
+               (if desig
+                 (str (keyword-name (:desig/scheme desig)) " " (:desig/value desig))
+                 "")])))
+
 (defn format-tsv
   "Render log records as tab-separated rows.
 
@@ -322,6 +483,27 @@
 
     (append-data? data)
     (tsv-entries (:entries data))
+
+    (refs-data? data)
+    (tsv-entries (:logs data))
+
+    (anchor-list-map? data)
+    (tsv-anchors (:anchors data))
+
+    (anchor-list-vector? data)
+    (tsv-anchors data)
+
+    (anchor-detail? data)
+    (anchor-tsv-row (:anchor data))
+
+    (anchor? data)
+    (anchor-tsv-row data)
+
+    (desig? data)
+    (desig-tsv-row data)
+
+    (resolution? data)
+    (resolution-tsv-row data)
 
     (log-list? data)
     (tsv-entries data)

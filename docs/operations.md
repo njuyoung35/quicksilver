@@ -349,3 +349,39 @@ journalctl --user -u quicksilver-backup -n 50
 - `qs export -o`는 같은 이름의 파일·사이드카가 있으면 거부하므로 타임스탬프에 나노초를 쓰고, 기존 백업을 주기적으로 삭제할 때는 반드시 최신 백업의 `sha256sum -c`와 `backup-drill` 성공을 확인한 뒤 오래된 `backup-*.edn`과 `.sha256` 쌍을 함께 정리한다. 예: 30일 보관 후 `find "$HOME/.local/state/quicksilver/backups" -type f -name 'backup-*' -mtime +30 -delete`(최신 성공본을 지우지 않도록 먼저 목록 확인).
 - `Persistent=true`는 호스트가 꺼져 있던 사이 놓친 타이머 실행을 다음 기동 때 보충한다. `Requires=quicksilver.service`가 실패하면 백업도 실패하므로 `systemctl --user status`와 `journalctl --user`에서 서버·백업 상태를 함께 확인한다.
 - `backup.env`의 원문 토큰은 서버 설정이나 Git에 복사하지 않는다. 토큰 교체 시 `tokens.edn`의 해당 엔트리를 바꾸고 서버를 재기동한 뒤 `backup.env`도 갱신한다.
+
+## 10. 지칭·언급 역추적과 Derived 재구축
+
+`qs anchor`의 가변 명령과 `POST /sys/rebuild-mentions`는 **`:admin` 전용**이다. `:read`은 조회(`qs anchor ls|show`, `qs ref`)만 할 수 있고 `:append`은 가변 지칭 명령에서 `403`으로 거부된다.
+
+```sh
+export QS_URL="http://127.0.0.1:18081"
+export QS_TOKEN="$ADMIN_TOKEN"
+qs anchor new @aidlab AL-0014 --label "자율주행 시뮬레이터" -t robotics
+qs anchor ls --status active
+qs anchor show @aidlab
+qs anchor desig add @aidlab --handle "@aidlab2" --primary
+qs anchor desig primary <desig-uuid>
+qs anchor desig retire <desig-uuid>
+qs anchor archive @aidlab
+qs anchor unarchive @aidlab
+qs anchor merge @old @aidlab
+export QS_TOKEN="$READ_TOKEN"
+qs ref @aidlab
+qs ref @aidlab --format tsv
+qs ref @aidlab --resolve-only
+```
+
+- `qs anchor new`의 포지셔널 인자는 `@`로 시작하면 핸들, 그 외에는 코드다. 명시 `--code`·`--handle`·`--label`·`--nick`·`--uri`와 함께 쓸 수 있다. 비-UUID 대상은 `GET /q/resolve`로 먼저 해소하며 `:not-found`·`:ambiguous`이면 `/cmd/*`를 호출하지 않고 종료 `1`한다. 가변 명령은 오프라인 스풀(`exit 3`)로 전환되지 않는다.
+- `qs ref`는 선기록 후앵커(`Capture-first`)를 포함해 `:log/mention-keys`로 역추적한다. 앵커 병합 시 원소속 지칭을 퇴역 처리하므로 `qs ref @old`는 리다이렉트 안내와 함께 병합 대상의 기록을 보여준다. 핸들이 다른 앵커에 재할당된 경우에는 `:log/at`과 소유 구간으로 과거 기록을 분리한다.
+- `:log/mention-keys`는 Derived 인덱스다. `qs export`의 Primary `.edn`에는 포함되지 않으며 `just restore`·`import-edn!`이 본문에서 자동 재생성한다. 추출 규칙을 바꾸거나 인덱스가 오래된 것으로 의심될 때는 `:admin`으로 다음을 실행해 차분만 갱신한다.
+
+```sh
+curl -fsS -X POST \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Accept: application/edn" \
+  "$QS_URL/sys/rebuild-mentions"
+# {:ok true :data {:scanned N :updated M} :meta {:tx-id ...}}
+```
+
+- 본문 언급 추출은 URL과 이메일을 배제하고, 한국어 조사·문장부호로 경계를 나눈다. `@handle`은 활성 지칭 규칙으로, 코드는 **원문 대문자**이면서 숫자나 구분자(`-`/`_`)를 포함한 유연한 `:code`만 색인한다. 따라서 소문자 산문(`utf-8`, `sha-256`, `v1`)과 URL 안의 `TX-99`는 역추적 대상이 아니다.

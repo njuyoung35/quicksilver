@@ -297,9 +297,30 @@
    ["GET" "/q/day/2026-12-21" nil]
    ["GET" "/q/logs" nil]
    ["GET" "/q/props" nil]
+   ["GET" "/q/resolve?sign=@no-auth" nil]
+   ["GET" "/q/anchors" nil]
+   ["GET" "/q/anchors/0193b6f0-0000-7000-8000-000000000099" nil]
+   ["GET" "/q/refs?sign=@no-auth" nil]
    ["POST" "/cmd/log" {:log/body "no auth"}]
    ["POST" "/cmd/logs" [{:log/body "no auth"}]]
-   ["POST" "/cmd/day-focus" {:day/key "2026-12-21" :day/focus "no auth"}]])
+   ["POST" "/cmd/day-focus" {:day/key "2026-12-21" :day/focus "no auth"}]
+   ["POST" "/cmd/anchor" {}]
+   ["POST" "/cmd/anchor/archive"
+    {:anchor/id #uuid "0193b6f0-0000-7000-8000-000000000099"}]
+   ["POST" "/cmd/anchor/unarchive"
+    {:anchor/id #uuid "0193b6f0-0000-7000-8000-000000000099"}]
+   ["POST" "/cmd/anchor/merge"
+    {:source-id #uuid "0193b6f0-0000-7000-8000-000000000099"
+     :target-id #uuid "0193b6f0-0000-7000-8000-00000000009a"}]
+   ["POST" "/cmd/desig"
+    {:desig/target #uuid "0193b6f0-0000-7000-8000-000000000099"
+     :desig/scheme :handle
+     :desig/value "@no-auth"}]
+   ["POST" "/cmd/desig/retire"
+    {:desig/id #uuid "0193b6f0-0000-7000-8000-000000000099"}]
+   ["POST" "/cmd/desig/primary"
+    {:desig/id #uuid "0193b6f0-0000-7000-8000-000000000099"}]
+   ["POST" "/sys/rebuild-mentions" {}]])
 
 (deftest enabled-role-matrix-test
   (with-server (token-config)
@@ -431,6 +452,91 @@
                      :data {:version 1 :exported-at inst? :logs [] :days []}
                      :meta {:tx-id int?}}
                     (parse-edn response)))))))
+
+(deftest anchor-endpoint-role-matrix-test
+  (with-server (token-config)
+    (fn []
+      (let [create (fn [body]
+                     (let [response (post-edn "/cmd/anchor" body (bearer admin-token))
+                           parsed (parse-edn response)]
+                       (is (= 201 (:status response)))
+                       {:id (get-in parsed [:data :anchor/id])}))
+            anchor (create {:desigs [{:desig/scheme "handle"
+                                      :desig/value "@role-anchor"}]})
+            merge-target (create {:desigs [{:desig/scheme "handle"
+                                            :desig/value "@role-merge"}]})
+            source (create {:desigs [{:desig/scheme "handle"
+                                      :desig/value "@role-source"}
+                                     {:desig/scheme "handle"
+                                      :desig/value "@role-source-2"}]})
+            source-desigs (-> (get-edn (str "/q/anchors/" (:id source))
+                                       (bearer admin-token))
+                              parse-edn
+                              :data
+                              :desigs)
+            retire-id (:desig/id (first source-desigs))
+            primary-id (:desig/id (second source-desigs))]
+        (is (= 2 (count source-desigs)))
+        (testing "read and admin can query new read endpoints; append cannot"
+          (doseq [path ["/q/resolve?sign=@role-anchor"
+                        "/q/anchors"
+                        (str "/q/anchors/" (:id anchor))
+                        "/q/refs?sign=@role-anchor"]]
+            (is (= 200 (:status (get-edn path (bearer read-token)))) path)
+            (is (= 200 (:status (get-edn path (bearer admin-token)))) path)
+            (assert-forbidden (get-edn path (bearer append-token))
+                              :read :append)))
+        (testing "admin commands reject read and append tokens"
+          (doseq [[path body] [["/cmd/anchor"
+                                {:desigs [{:desig/scheme "handle"
+                                           :desig/value "@role-forbidden"}]}]
+                               ["/cmd/anchor/archive" {:anchor/id (:id anchor)}]
+                               ["/cmd/anchor/unarchive" {:anchor/id (:id anchor)}]
+                               ["/cmd/anchor/merge" {:source-id (:id source)
+                                                     :target-id (:id merge-target)}]
+                               ["/cmd/desig" {:desig/target (:id anchor)
+                                              :desig/scheme "handle"
+                                              :desig/value "@role-added"}]
+                               ["/cmd/desig/retire" {:desig/id retire-id}]
+                               ["/cmd/desig/primary" {:desig/id primary-id}]
+                               ["/sys/rebuild-mentions" {}]]]
+            (assert-forbidden (post-edn path body (bearer read-token))
+                              :admin :read)
+            (assert-forbidden (post-edn path body (bearer append-token))
+                              :admin :append)))
+        (testing "admin can execute every admin command"
+          (let [add-response (post-edn "/cmd/desig"
+                                       {:desig/target (:id source)
+                                        :desig/scheme "handle"
+                                        :desig/value "@role-added"}
+                                       (bearer admin-token))]
+            (is (= 201 (:status add-response)))
+            (is (= 200 (:status (post-edn "/cmd/desig/primary"
+                                          {:desig/id primary-id}
+                                          (bearer admin-token)))))
+            (is (= 200 (:status (post-edn "/cmd/desig/retire"
+                                          {:desig/id retire-id}
+                                          (bearer admin-token)))))
+            (is (= 200 (:status (post-edn "/cmd/anchor/archive"
+                                          {:anchor/id (:id source)}
+                                          (bearer admin-token)))))
+            (is (= 200 (:status (post-edn "/cmd/anchor/unarchive"
+                                          {:anchor/id (:id source)}
+                                          (bearer admin-token)))))
+            (is (= 200 (:status (post-edn "/cmd/anchor/merge"
+                                          {:source-id (:id source)
+                                           :target-id (:id merge-target)}
+                                          (bearer admin-token)))))
+            (is (match? {:ok true
+                         :data {:scanned nat-int? :updated nat-int?}
+                         :meta {:tx-id int?}}
+                        (parse-edn (post-edn "/sys/rebuild-mentions"
+                                             {}
+                                             (bearer admin-token)))))))
+        (testing "admin can create an anchor through the command route"
+          (let [response (post-edn "/cmd/anchor" {} (bearer admin-token))]
+            (is (= 201 (:status response)))
+            (is (uuid? (get-in (parse-edn response) [:data :anchor/id])))))))))
 
 (deftest error-format-test
   (with-server (token-config)

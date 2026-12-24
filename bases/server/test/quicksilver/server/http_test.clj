@@ -103,6 +103,13 @@
                         :content-type "application/json"
                         :body (json-body data)}))
 
+(defn- create-anchor [body]
+  (let [response (post-edn "/cmd/anchor" body)
+        parsed (parse-edn response)]
+    {:response response
+     :body parsed
+     :id (get-in parsed [:data :anchor/id])}))
+
 (deftest live-export-edn-test
   (let [log-response (post-edn "/cmd/log" {:log/body "백업할 기록"
                                            :log/at #inst "2024-06-03T06:00:00Z"
@@ -407,3 +414,344 @@
                    :error {:code :qs/not-found
                            :message "Not found"
                            :details {}}} body)))))
+
+(deftest anchor-query-and-lifecycle-routes-test
+  (let [{:keys [response body id]} (create-anchor
+                                    {:anchor/tags ["ops"]
+                                     :desigs [{:desig/scheme "handle" :desig/value "@AidLab"}
+                                              {:desig/scheme "code" :desig/value "AL-0014"}
+                                              {:desig/scheme "label"
+                                               :desig/value "자율주행 시뮬레이터"}]})
+        detail-response (get-edn (str "/q/anchors/" id))
+        detail (parse-edn detail-response)
+        missing #uuid "0193b6f0-0000-7000-8000-000000000099"]
+    (is (= 201 (:status response)))
+    (is (uuid? id))
+    (is (match? {:ok true
+                 :data {:anchor/id id
+                        :anchor/status :active
+                        :anchor/tags #{:ops}}
+                 :meta {:tx-id int?}} body))
+    (is (= 200 (:status detail-response)))
+    (is (match? {:ok true
+                 :data {:anchor {:anchor/id id}
+                        :absorbed-desigs []}
+                 :meta {:tx-id int?}} detail))
+    (is (= #{[:handle "@AidLab"]
+             [:code "AL-0014"]
+             [:label "자율주행 시뮬레이터"]}
+           (set (map (juxt :desig/scheme :desig/value)
+                     (get-in detail [:data :desigs])))))
+    (testing "resolve returns 200 success envelopes for domain results"
+      (let [resolved-response (get-edn "/q/resolve?sign=@AidLab")
+            resolved (parse-edn resolved-response)
+            not-found-response (get-edn "/q/resolve?sign=@missing")]
+        (is (= 200 (:status resolved-response)))
+        (is (= 200 (:status not-found-response)))
+        (is (match? {:ok true
+                     :data {:status :resolved
+                            :anchor {:anchor/id id}
+                            :matched-desig {:desig/scheme :handle
+                                            :desig/value "@AidLab"}
+                            :redirect-chain [id]
+                            :via :active}
+                     :meta {:tx-id int?}} resolved))
+        (is (match? {:ok true
+                     :data {:status :not-found
+                            :anchor nil
+                            :matched-desig nil
+                            :redirect-chain []
+                            :via nil}
+                     :meta {:tx-id int?}} (parse-edn not-found-response)))))
+    (testing "query validation"
+      (doseq [path ["/q/resolve"
+                    "/q/resolve?sign=@AidLab&scheme=bogus"
+                    "/q/anchors?status=bogus"
+                    "/q/anchors?limit=0"
+                    "/q/anchors?limit=abc"
+                    "/q/anchors?tag="]]
+        (let [response (get-edn path)]
+          (is (= 400 (:status response)) path)
+          (is (match? {:ok false
+                       :error {:code :qs/invalid-input
+                               :details map?}}
+                      (parse-edn response)) path))))
+    (testing "list filters"
+      (doseq [path ["/q/anchors"
+                    "/q/anchors?status=all"
+                    "/q/anchors?status=active"
+                    "/q/anchors?tag=ops"
+                    "/q/anchors?limit=1"]]
+        (let [response (get-edn path)]
+          (is (= 200 (:status response)) path)
+          (is (match? {:ok true
+                       :data [{:anchor/id id}]
+                       :meta {:tx-id int?}}
+                      (parse-edn response)) path)))
+      (is (match? {:ok true :data [] :meta {:tx-id int?}}
+                  (parse-edn (get-edn "/q/anchors?status=archived")))))
+    (testing "archive and unarchive"
+      (let [archive-response (post-edn "/cmd/anchor/archive" {:anchor/id id})
+            archived (parse-edn archive-response)
+            archived-list (parse-edn (get-edn "/q/anchors?status=archived"))
+            unarchive-response (post-edn "/cmd/anchor/unarchive" {:anchor/id id})]
+        (is (= 200 (:status archive-response)))
+        (is (match? {:ok true
+                     :data {:anchor/id id :anchor/status :archived}
+                     :meta {:tx-id int?}} archived))
+        (is (match? {:ok true :data [{:anchor/id id}]} archived-list))
+        (is (= 200 (:status unarchive-response)))
+        (is (match? {:ok true
+                     :data {:anchor/id id :anchor/status :active}
+                     :meta {:tx-id int?}} (parse-edn unarchive-response)))))
+    (testing "detail and lifecycle error boundaries"
+      (is (= 404 (:status (get-edn (str "/q/anchors/" missing)))))
+      (is (= 400 (:status (get-edn "/q/anchors/not-a-uuid"))))
+      (is (= 404 (:status (post-edn "/cmd/anchor/archive" {:anchor/id missing}))))
+      (is (= 404 (:status (post-edn "/cmd/anchor/unarchive" {:anchor/id missing}))))
+      (is (= 400 (:status (post-edn "/cmd/anchor/archive" {:anchor/id "bad"}))))
+      (is (= 400 (:status (post-edn "/cmd/anchor/unarchive" {})))))
+    (testing "create conflicts and malformed bodies"
+      (let [explicit-id #uuid "0193b6f0-0000-7000-8000-0000000000a1"
+            created (post-edn "/cmd/anchor" {:anchor/id explicit-id})
+            duplicate (post-edn "/cmd/anchor" {:anchor/id explicit-id})]
+        (is (= 201 (:status created)))
+        (is (= 409 (:status duplicate)))
+        (is (match? {:ok false
+                     :error {:code :qs/conflict :details map?}}
+                    (parse-edn duplicate))))
+      (doseq [body [nil
+                    {:desigs "not-a-vector"}
+                    {:anchor/tags "not-a-tag-set"}
+                    {:desigs [{:desig/scheme "code"
+                               :desig/value "not a code"}]}]]
+        (let [response (post-edn "/cmd/anchor" body)]
+          (is (= 400 (:status response)) (pr-str body))
+          (is (match? {:ok false
+                       :error {:code :qs/invalid-input
+                               :details map?}}
+                      (parse-edn response))))))))
+
+(deftest desig-and-merge-routes-test
+  (let [source (create-anchor {:desigs [{:desig/scheme "handle"
+                                         :desig/value "@source"}]})
+        target (create-anchor {:desigs [{:desig/scheme "handle"
+                                         :desig/value "@target"}]})
+        add-response (post-edn "/cmd/desig" {:desig/target (:id target)
+                                             :desig/scheme "handle"
+                                             :desig/value "@target-two"
+                                             :desig/primary? false})
+        added (parse-edn add-response)
+        added-id (get-in added [:data :desig/id])
+        missing #uuid "0193b6f0-0000-7000-8000-000000000099"]
+    (is (= 201 (:status (:response source)) (:status (:response target))))
+    (is (= 201 (:status add-response)))
+    (is (match? {:ok true
+                 :data {:desig/target (:id target)
+                        :desig/scheme :handle
+                        :desig/value "@target-two"
+                        :desig/primary? false}
+                 :meta {:tx-id int?}} added))
+    (testing "primary and retire transitions"
+      (let [primary-response (post-edn "/cmd/desig/primary" {:desig/id added-id})
+            retire-response (post-edn "/cmd/desig/retire" {:desig/id added-id})]
+        (is (= 200 (:status primary-response)))
+        (is (match? {:ok true
+                     :data {:desig/id added-id :desig/primary? true}
+                     :meta {:tx-id int?}} (parse-edn primary-response)))
+        (is (= 200 (:status retire-response)))
+        (is (match? {:ok true
+                     :data {:desig/id added-id
+                            :desig/retired-at inst?
+                            :desig/primary? false}
+                     :meta {:tx-id int?}} (parse-edn retire-response)))
+        (is (= 409 (:status (post-edn "/cmd/desig/primary"
+                                      {:desig/id added-id}))))))
+    (testing "designation error boundaries"
+      (is (= 404 (:status (post-edn "/cmd/desig"
+                                    {:desig/target missing
+                                     :desig/scheme "handle"
+                                     :desig/value "@missing"}))))
+      (is (= 409 (:status (post-edn "/cmd/desig"
+                                    {:desig/target (:id source)
+                                     :desig/scheme "handle"
+                                     :desig/value "@target"}))))
+      (is (= 400 (:status (post-edn "/cmd/desig"
+                                    {:desig/target (:id target)
+                                     :desig/scheme "handle"
+                                     :desig/value "bad handle!"}))))
+      (is (= 404 (:status (post-edn "/cmd/desig/retire" {:desig/id missing}))))
+      (is (= 404 (:status (post-edn "/cmd/desig/primary" {:desig/id missing}))))
+      (is (= 400 (:status (post-edn "/cmd/desig/retire" {:desig/id "bad"}))))
+      (is (= 400 (:status (post-edn "/cmd/desig/primary" {})))))
+    (testing "merge redirects and enforces active endpoints"
+      (let [merge-response (post-edn "/cmd/anchor/merge"
+                                     {:source-id (:id source)
+                                      :target-id (:id target)})
+            merged (parse-edn merge-response)
+            redirect (parse-edn (get-edn "/q/resolve?sign=@source"))
+            merged-list (parse-edn (get-edn "/q/anchors?status=merged"))]
+        (is (= 200 (:status merge-response)))
+        (is (match? {:ok true
+                     :data {:anchor/id (:id source)
+                            :anchor/status :merged
+                            :anchor/merged-into (:id target)}
+                     :meta {:tx-id int?}} merged))
+        (is (match? {:ok true
+                     :data {:status :redirected
+                            :anchor {:anchor/id (:id target)}
+                            :redirect-chain [(:id source) (:id target)]
+                            :via :retired-desig}
+                     :meta {:tx-id int?}} redirect))
+        (is (match? {:ok true :data [{:anchor/id (:id source)}]}
+                    merged-list))
+        (is (= 409 (:status (post-edn "/cmd/anchor/archive"
+                                      {:anchor/id (:id source)}))))
+        (is (= 409 (:status (post-edn "/cmd/anchor/unarchive"
+                                      {:anchor/id (:id source)}))))
+        (is (= 409 (:status (post-edn "/cmd/anchor/merge"
+                                      {:source-id (:id source)
+                                       :target-id (:id source)}))))
+        (is (= 409 (:status (post-edn "/cmd/anchor/merge"
+                                      {:source-id (:id source)
+                                       :target-id (:id target)}))))
+        (is (= 404 (:status (post-edn "/cmd/anchor/merge"
+                                      {:source-id missing
+                                       :target-id (:id target)}))))
+        (is (= 404 (:status (post-edn "/cmd/anchor/merge"
+                                      {:source-id (:id source)
+                                       :target-id missing}))))
+        (is (= 400 (:status (post-edn "/cmd/anchor/merge"
+                                      {:source-id "bad"
+                                       :target-id (:id target)}))))
+        (is (= 200 (:status (post-edn "/cmd/anchor/archive"
+                                      {:anchor/id (:id target)}))))
+        (is (= 200 (:status (post-edn "/cmd/anchor/unarchive"
+                                      {:anchor/id (:id target)}))))))))
+
+(deftest refs-backtrace-route-test
+  (let [capture-log-response (post-edn "/cmd/log"
+                                       {:log/at #inst "2026-12-20T01:00:00Z"
+                                        :log/tz "Asia/Seoul"
+                                        :log/body "오늘 @AidLab에서 AL-0014와 Q42 점검."})
+        created (create-anchor {:desigs [{:desig/scheme "handle"
+                                          :desig/value "@AidLab"}
+                                         {:desig/scheme "code"
+                                          :desig/value "AL-0014"}]})
+        anchor-id (:id created)
+        log-id (get-in (parse-edn capture-log-response)
+                       [:data :entries 0 :log/id])
+        resolved (parse-edn (get-edn "/q/refs?sign=@AidLab"))
+        by-id (parse-edn (get-edn (str "/q/refs?id=" anchor-id)))
+        day-hit (parse-edn (get-edn "/q/refs?sign=@AidLab&day=2026-12-20"))
+        day-miss (parse-edn (get-edn "/q/refs?sign=@AidLab&day=2026-12-21"))
+        scheme-hit (parse-edn (get-edn "/q/refs?sign=@AidLab&scheme=handle"))]
+    (is (= 201 (:status capture-log-response)))
+    (is (= 201 (:status (:response created))))
+    (is (match? {:ok true
+                 :data {:resolution {:status :resolved
+                                     :anchor {:anchor/id anchor-id}}
+                        :logs [{:log/id log-id :log/body "오늘 @AidLab에서 AL-0014와 Q42 점검."}]
+                        :count 1}
+                 :meta {:tx-id int?}} resolved))
+    (is (= #{"handle:aidlab" "code:AL-0014"}
+           (set (get-in resolved [:data :keys]))))
+    (is (match? {:ok true
+                 :data {:count 1 :logs [{:log/id log-id}]}
+                 :meta {:tx-id int?}} by-id))
+    (is (match? {:ok true :data {:count 1}} day-hit))
+    (is (match? {:ok true :data {:count 0 :logs []}} day-miss))
+    (is (match? {:ok true :data {:count 1}} scheme-hit))
+    (testing "include-absorbed controls merged source matches"
+      (let [source (create-anchor {:desigs [{:desig/scheme "handle"
+                                             :desig/value "@absorb-src"}]})
+            target (create-anchor {:desigs [{:desig/scheme "handle"
+                                             :desig/value "@absorb-dst"}]})
+            source-log (get-in (parse-edn
+                                (post-edn "/cmd/log"
+                                          {:log/at #inst "2026-12-20T02:00:00Z"
+                                           :log/tz "Asia/Seoul"
+                                           :log/body "@absorb-src 원본 기록"}))
+                               [:data :entries 0 :log/id])
+            target-log (get-in (parse-edn
+                                (post-edn "/cmd/log"
+                                          {:log/at #inst "2026-12-20T03:00:00Z"
+                                           :log/tz "Asia/Seoul"
+                                           :log/body "@absorb-dst 대상 기록"}))
+                               [:data :entries 0 :log/id])
+            merge-response (post-edn "/cmd/anchor/merge"
+                                     {:source-id (:id source)
+                                      :target-id (:id target)})
+            with-absorbed (parse-edn (get-edn "/q/refs?sign=@absorb-dst"))
+            without-absorbed (parse-edn
+                              (get-edn
+                               "/q/refs?sign=@absorb-dst&include-absorbed=false"))]
+        (is (= 200 (:status merge-response)))
+        (is (match? {:ok true :data {:count 2 :logs vector?}}
+                    with-absorbed))
+        (is (= #{source-log target-log}
+               (set (map :log/id (get-in with-absorbed [:data :logs])))))
+        (is (= [target-log]
+               (mapv :log/id (get-in without-absorbed [:data :logs]))))))
+    (testing "not-found and ambiguous mappings"
+      (let [not-found (get-edn "/q/refs?sign=@missing")
+            label-a (create-anchor {:desigs [{:desig/scheme "label"
+                                              :desig/value "shared label"}]})
+            label-b (create-anchor {:desigs [{:desig/scheme "label"
+                                              :desig/value "shared label"}]})
+            resolve-response (get-edn (str "/q/resolve?sign=" (encoded "shared label")))
+            resolve-body (parse-edn resolve-response)
+            ambiguous-response (get-edn (str "/q/refs?sign=" (encoded "shared label")))]
+        (is (= 201 (:status (:response label-a)) (:status (:response label-b))))
+        (is (= 404 (:status not-found)))
+        (is (match? {:ok false
+                     :error {:code :qs/not-found :details map?}}
+                    (parse-edn not-found)))
+        (is (= 200 (:status resolve-response)))
+        (is (match? {:ok true
+                     :data {:status :ambiguous
+                            :anchor nil
+                            :matched-desig nil
+                            :redirect-chain []
+                            :via nil}
+                     :meta {:tx-id int?}} resolve-body))
+        (is (= 409 (:status ambiguous-response)))
+        (is (match? {:ok false
+                     :error {:code :qs/conflict :details map?}}
+                    (parse-edn ambiguous-response)))))
+    (testing "refs query validation"
+      (doseq [path ["/q/refs"
+                    (str "/q/refs?sign=@AidLab&id=" anchor-id)
+                    "/q/refs?sign=@AidLab&scheme=bogus"
+                    "/q/refs?sign=@AidLab&day=2026-99-99"
+                    "/q/refs?sign=@AidLab&limit=0"
+                    "/q/refs?sign=@AidLab&include-absorbed=maybe"
+                    "/q/refs?id=not-a-uuid"]]
+        (let [response (get-edn path)]
+          (is (= 400 (:status response)) path)
+          (is (match? {:ok false
+                       :error {:code :qs/invalid-input
+                               :details map?}}
+                      (parse-edn response)) path))))))
+
+(deftest anchor-json-coercion-test
+  (let [anchor-id #uuid "0193b6f0-0000-7000-8000-0000000000b1"
+        response (post-json "/cmd/anchor"
+                            {:anchor/id (str anchor-id)
+                             :anchor/tags ["json"]
+                             :desigs [{:desig/scheme "handle"
+                                       :desig/value "@json-anchor"}]})
+        body (parse-json response)
+        desig-response (post-json "/cmd/desig"
+                                  {:desig/target (str anchor-id)
+                                   :desig/scheme "handle"
+                                   :desig/value "@json-second"
+                                   :desig/primary? "true"})
+        desig-body (parse-json desig-response)]
+    (is (= 201 (:status response)))
+    (is (= (str anchor-id) (get-in body [:data :anchor/id])))
+    (is (= ["json"] (get-in body [:data :anchor/tags])))
+    (is (= 201 (:status desig-response)))
+    (is (true? (get-in desig-body [:data :desig/primary?])))
+    (is (= (str anchor-id) (get-in desig-body [:data :desig/target])))
+    (is (= 200 (:status (get-edn (str "/q/anchors/" anchor-id)))))))

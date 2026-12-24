@@ -3,7 +3,9 @@
             [integrant.core :as ig]
             [malli.core :as m]
             [malli.error :as me]
+            [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
+            [quicksilver.proto.api :as proto]
             [quicksilver.store.api :as store])
   (:import [java.time LocalDate]
            [java.time.format DateTimeParseException]
@@ -152,7 +154,8 @@
   [:map
    [:ok [:= false]]
    [:error [:map
-            [:code [:enum :qs/invalid-input :qs/unauthorized :qs/not-found :qs/internal-error]]
+            [:code [:enum :qs/invalid-input :qs/unauthorized :qs/not-found :qs/conflict
+                    :qs/internal-error]]
             [:message :string]
             [:details :map]]]])
 
@@ -209,6 +212,24 @@
    [:skipped nat-int?]
    [:entries [:vector stored-log-entry]]])
 
+(def anchor-with-desigs
+  [:map
+   [:anchor entity/anchor]
+   [:desigs [:vector entity/desig]]
+   [:absorbed-desigs [:vector entity/desig]]])
+
+(def refs-data
+  [:map
+   [:resolution entity/resolve-result]
+   [:keys [:vector :string]]
+   [:logs [:vector stored-log-entry]]
+   [:count nat-int?]])
+
+(def rebuild-mentions-data
+  [:map
+   [:scanned nat-int?]
+   [:updated nat-int?]])
+
 (def response-envelope
   [:or
    (success-envelope health-data)
@@ -220,6 +241,13 @@
    (success-envelope prop-summary)
    (success-envelope append-data)
    (success-envelope day-entity)
+   (success-envelope entity/anchor)
+   (success-envelope entity/desig)
+   (success-envelope anchor-with-desigs)
+   (success-envelope [:vector entity/anchor])
+   (success-envelope entity/resolve-result)
+   (success-envelope refs-data)
+   (success-envelope rebuild-mentions-data)
    error-envelope])
 
 (def log-entry-body log/log-entry-input)
@@ -232,6 +260,66 @@
    [:day/focus {:optional true} [:maybe :string]]
    [:day/tz {:optional true} [:maybe zone-id]]
    [:now {:optional true} [:maybe inst?]]])
+
+(def initial-desig-input
+  [:and
+   [:map {:closed true}
+    [:desig/id {:optional true} entity/anchor-id]
+    [:desig/target {:optional true} entity/anchor-id]
+    [:desig/scheme entity/desig-scheme]
+    [:desig/value proto/non-blank-string]
+    [:desig/primary? {:optional true :default false} :boolean]
+    [:desig/props {:optional true} proto/props-schema]]
+   [:fn {:error/message "invalid designation value for its scheme"
+         :error/path [:desig/value]}
+    (fn [desig]
+      (some? (entity/normalize-sign (:desig/scheme desig) (:desig/value desig))))]])
+
+(def anchor-create-body
+  [:map {:closed true}
+   [:anchor/id {:optional true} entity/anchor-id]
+   [:anchor/tags {:optional true} proto/tags]
+   [:anchor/props {:optional true} proto/props-schema]
+   [:desigs {:optional true} [:vector initial-desig-input]]])
+
+(def anchor-ref-body
+  [:map {:closed true}
+   [:anchor/id :uuid]])
+
+(def merge-body
+  [:map {:closed true}
+   [:source-id :uuid]
+   [:target-id :uuid]])
+
+(def desig-create-body entity/desig-input)
+
+(def desig-ref-body
+  [:map {:closed true}
+   [:desig/id :uuid]])
+
+(def resolve-query
+  [:map
+   [:sign auth-nonblank-string]
+   [:scheme {:optional true} entity/desig-scheme]])
+
+(def list-anchors-query
+  [:map
+   [:status {:optional true} [:enum :active :archived :merged :all]]
+   [:tag {:optional true} :keyword]
+   [:limit {:optional true} [:int {:min 1}]]])
+
+(def refs-query
+  [:and
+   [:map
+    [:sign {:optional true} auth-nonblank-string]
+    [:id {:optional true} :uuid]
+    [:scheme {:optional true} entity/desig-scheme]
+    [:day {:optional true} day-key]
+    [:limit {:optional true} [:int {:min 1}]]
+    [:include-absorbed? {:optional true} :boolean]]
+   [:fn {:error/message "exactly one of sign or id is required"}
+    (fn [query]
+      (not= (contains? query :sign) (contains? query :id)))]])
 
 (def day-view-query
   [:map
@@ -259,6 +347,22 @@
 (def ^:private log-entries-body-explainer (m/explainer log-entries-body))
 (def ^:private day-focus-input-validator (m/validator day-focus-input))
 (def ^:private day-focus-input-explainer (m/explainer day-focus-input))
+(def ^:private anchor-create-body-validator (m/validator anchor-create-body))
+(def ^:private anchor-create-body-explainer (m/explainer anchor-create-body))
+(def ^:private anchor-ref-body-validator (m/validator anchor-ref-body))
+(def ^:private anchor-ref-body-explainer (m/explainer anchor-ref-body))
+(def ^:private merge-body-validator (m/validator merge-body))
+(def ^:private merge-body-explainer (m/explainer merge-body))
+(def ^:private desig-create-body-validator (m/validator desig-create-body))
+(def ^:private desig-create-body-explainer (m/explainer desig-create-body))
+(def ^:private desig-ref-body-validator (m/validator desig-ref-body))
+(def ^:private desig-ref-body-explainer (m/explainer desig-ref-body))
+(def ^:private resolve-query-validator (m/validator resolve-query))
+(def ^:private resolve-query-explainer (m/explainer resolve-query))
+(def ^:private list-anchors-query-validator (m/validator list-anchors-query))
+(def ^:private list-anchors-query-explainer (m/explainer list-anchors-query))
+(def ^:private refs-query-validator (m/validator refs-query))
+(def ^:private refs-query-explainer (m/explainer refs-query))
 (def ^:private response-envelope-validator (m/validator response-envelope))
 (def ^:private response-envelope-explainer (m/explainer response-envelope))
 (def ^:private server-config-validator (m/validator server-config))
@@ -305,6 +409,54 @@
 
 (defn explain-day-focus-input [value]
   (some-> (day-focus-input-explainer value) me/humanize))
+
+(defn valid-anchor-create-body? [value]
+  (anchor-create-body-validator value))
+
+(defn explain-anchor-create-body [value]
+  (some-> (anchor-create-body-explainer value) me/humanize))
+
+(defn valid-anchor-ref-body? [value]
+  (anchor-ref-body-validator value))
+
+(defn explain-anchor-ref-body [value]
+  (some-> (anchor-ref-body-explainer value) me/humanize))
+
+(defn valid-merge-body? [value]
+  (merge-body-validator value))
+
+(defn explain-merge-body [value]
+  (some-> (merge-body-explainer value) me/humanize))
+
+(defn valid-desig-create-body? [value]
+  (desig-create-body-validator value))
+
+(defn explain-desig-create-body [value]
+  (some-> (desig-create-body-explainer value) me/humanize))
+
+(defn valid-desig-ref-body? [value]
+  (desig-ref-body-validator value))
+
+(defn explain-desig-ref-body [value]
+  (some-> (desig-ref-body-explainer value) me/humanize))
+
+(defn valid-resolve-query? [value]
+  (resolve-query-validator value))
+
+(defn explain-resolve-query [value]
+  (some-> (resolve-query-explainer value) me/humanize))
+
+(defn valid-list-anchors-query? [value]
+  (list-anchors-query-validator value))
+
+(defn explain-list-anchors-query [value]
+  (some-> (list-anchors-query-explainer value) me/humanize))
+
+(defn valid-refs-query? [value]
+  (refs-query-validator value))
+
+(defn explain-refs-query [value]
+  (some-> (refs-query-explainer value) me/humanize))
 
 (defn valid-response-envelope? [value]
   (response-envelope-validator value))
