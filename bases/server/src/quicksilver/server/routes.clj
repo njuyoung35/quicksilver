@@ -8,6 +8,7 @@
             [reitit.ring.middleware.parameters :as parameters]
             [quicksilver.log.api :as log]
             [quicksilver.server.auth :as auth]
+            [quicksilver.server.routes-evt :as routes-evt]
             [quicksilver.server.routes-ttt :as routes-ttt]
             [quicksilver.server.schema :as schema]
             [quicksilver.store.api :as store])
@@ -518,16 +519,28 @@
                                                conn store/set-primary-desig!))}]
        ["/sys/rebuild-mentions" {:post (endpoint :admin
                                                  (rebuild-mentions-handler conn))}]]
-      (routes-ttt/routes conn endpoint
-                         {:query-param query-param
-                          :parse-boolean-param parse-boolean-param
-                          :parse-limit parse-limit
-                          :parse-instant parse-instant
-                          :value->keyword value->keyword
-                          :invalid! invalid!
-                          :respond-ok #(success-response 200 % (store/tx-id conn))
-                          :error-response error-response
-                          :command-result #(store-envelope-response % 200)})))))
+      (concat
+       (routes-ttt/routes conn endpoint
+                          {:query-param query-param
+                           :parse-boolean-param parse-boolean-param
+                           :parse-limit parse-limit
+                           :parse-instant parse-instant
+                           :value->keyword value->keyword
+                           :invalid! invalid!
+                           :respond-ok #(success-response 200 % (store/tx-id conn))
+                           :error-response error-response
+                           :command-result #(store-envelope-response % 200)})
+       (routes-evt/routes conn endpoint
+                          {:query-param query-param
+                           :parse-boolean-param parse-boolean-param
+                           :parse-limit parse-limit
+                           :parse-instant parse-instant
+                           :value->keyword value->keyword
+                           :invalid! invalid!
+                           :respond-ok #(success-response 200 % (store/tx-id conn))
+                           :error-response error-response
+                           :command-result #(store-envelope-response % 200)
+                           :append-result store-envelope-response}))))))
 
 (defn- exception->response [exception]
   (let [data (ex-data exception)

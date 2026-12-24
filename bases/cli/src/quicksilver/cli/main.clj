@@ -2,6 +2,7 @@
   "Babashka command-line client for the Quicksilver HTTP/EDN API."
   (:require [babashka.cli :as cli]
             [quicksilver.cli.cmd.anchor :as anchor]
+            [quicksilver.cli.cmd.evt :as evt]
             [quicksilver.cli.cmd.log :as log]
             [quicksilver.cli.cmd.sys :as sys]
             [quicksilver.cli.cmd.ttt :as ttt]
@@ -50,19 +51,20 @@
             "  qs sync --status"
             "  qs config init"
             "  qs grep \"부분일치\""
-            "  qs browse --format edn"]})
+            "  qs browse --format edn"
+            "  qs evt ls --format edn"]})
 
 (def ^:private command-order
   ;; Keep the original top-level order in help, including interleaved modules.
   (zipmap ["health" "whoami" "stats" "export" "sync" "add" "checkpoint" "focus"
            "today" "day" "logs" "props" "config" "grep" "browse" "anchor" "ref"
-           "horizon" "ttt"]
+           "horizon" "ttt" "evt"]
           (range)))
 
 (def ^:private command-table
   (into [help-command]
         (sort-by #(get command-order (first (:cmds %)) (count command-order))
-                 (concat sys/commands log/commands anchor/commands ttt/commands))))
+                 (concat sys/commands log/commands anchor/commands ttt/commands evt/commands))))
 
 (def ^:private dispatch-options
   {:prog "qs"

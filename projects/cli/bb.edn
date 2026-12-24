@@ -8,12 +8,16 @@
                            'quicksilver.cli.config-test
                            'quicksilver.cli.pipe-test
                            'quicksilver.cli.spool-test
-                           'quicksilver.id.api-test)
+                           'quicksilver.id.api-test
+                           'quicksilver.cli.ttt-test
+                           'quicksilver.cli.evt-test)
                   (let [{:keys [fail error]}
                         (clojure.test/run-tests 'quicksilver.cli.main-test
                                                 'quicksilver.cli.config-test
                                                 'quicksilver.cli.pipe-test
                                                 'quicksilver.cli.spool-test
-                                                'quicksilver.id.api-test)]
+                                                'quicksilver.id.api-test
+                                                'quicksilver.cli.ttt-test
+                                                'quicksilver.cli.evt-test)]
                     (when (pos? (+ fail error))
                       (System/exit 1))))}}}

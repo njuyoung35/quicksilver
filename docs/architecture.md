@@ -27,10 +27,10 @@
 | 1. 도메인 | `components/evt` | `id`·`proto`만 의존하는 비인간 Aux `:evt/*` 원장의 순수 `.cljc` 정규화·보존 정책·GC 계획. I/O와 전역 시각 호출이 없다. | M4 (`TX-029`) |
 | 2. 저장소 | `components/store` | Datalevin에 `:log/*`, `:day/*`, `:anchor/*`, `:desig/*`, `:ttt/*` 사실과 Aux `:evt/*`를 저장한다. Derived 유일 키·언급 인덱스·AVET 전이 큐를 Primary 스냅샷과 분리하고, `zstd-jni`로 EVT를 별도 `.edn.zst`·`.sha256` 아카이브에 게시한다. Janitor는 TTT 계획을 적용하고 Primary 참조를 스캔해 EVT GC를 보호한다. | M1 (`TX-011`), M4 지칭·역추적 (`TX-025`·`TX-026`), TTT 영속·Janitor (`TX-027`), Aux EVT·GC·아카이브 (`TX-029`) |
 | 상위 읽기 투영 | `components/horizon` | `proto`·`ttt`의 값 계약을 소비하는 순수 `.cljc` 시야 렌즈. `format.cljc`와 같은 위상이며 Datalevin에 접근하거나 투영을 저장하지 않는다. | M4 (`TX-027`·`TX-028`) |
-| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문과 SHA-256 전용 토큰 엔트리 생성, 지칭·역추적 및 TTT·시야 HTTP 관문, `SIGTERM` 안전 종료를 포함하며 요청을 공개 브릭 API에 위임한다. `routes_ttt.clj`는 TTT·시야 8경로만 담당하고, `store/collect-entity-facts`와 `horizon/project-horizon` 조립은 이 베이스에서만 한다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`), 상주 운영 완료 (`TX-023`), 지칭 API 완료 (`TX-026`), 시야·전이 API 완료 (`TX-028`) |
-| 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시, `qs anchor`·`qs ref` 지칭/역추적을 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`), 구조 이관 (`TX-019`) 및 지칭 CLI 완료 (`TX-026`) |
+| 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문과 SHA-256 전용 토큰 엔트리 생성, 지칭·역추적, TTT·시야 HTTP 관문, Aux EVT HTTP 6경로, `SIGTERM` 안전 종료를 포함하며 요청을 공개 브릭 API에 위임한다. `routes_ttt.clj`는 TTT·시야 8경로, `routes_evt.clj`는 Aux EVT 6경로만 담당하고, `store/collect-entity-facts`와 `horizon/project-horizon` 조립은 이 베이스에서만 한다. `evt_ops.clj`는 `backup.clj`·`token.clj`와 같은 오프라인 JVM 운영 진입점이다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`), 상주 운영 완료 (`TX-023`), 지칭 API 완료 (`TX-026`), 시야·전이 API 완료 (`TX-028`), Aux EVT API 완료 (`TX-030`) |
+| 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시, `qs anchor`·`qs ref` 지칭/역추적, `qs evt` Aux 조회·적재·pin·GC를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. `qs evt`는 스풀을 사용하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`), 구조 이관 (`TX-019`), 지칭 CLI 완료 (`TX-026`), Aux EVT CLI 완료 (`TX-030`) |
 
-**활성 토폴로지**는 위 표의 `id`·`proto`·`log`·`entity`·`ttt`·`horizon`·`evt`·`store` 8개 컴포넌트와 `server`·`cli` 2개 베이스다. [M4–M5 예정 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에 따른다. 예정 브릭은 현재 배치나 핵심 계약에 포함하지 않는다.
+**활성 토폴로지**는 위 표의 `id`·`proto`·`log`·`entity`·`ttt`·`horizon`·`evt`·`store` 8개 컴포넌트와 `server`·`cli` 2개 베이스다. [M4–M5 브릭 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md)과 [마일스톤](milestones.md)에 따른다. 예정 브릭은 현재 배치나 핵심 계약에 포함하지 않는다.
 
 `id`와 `proto`는 브릭 간 의존성이 없고, 동위의 `log`·`entity`·`ttt`·`evt`는 서로 참조하지 않는다. `store`는 `id`·`proto`·`log`·`entity`·`ttt`·`evt`를 참조할 수 있으나 `horizon`을 참조할 수 없다. `server`는 이 브릭들과 `store`·`horizon`을 참조할 수 있다. `cli`의 유일한 브릭 의존성은 `id`이며 HTTP 호출은 네임스페이스 의존성이 아니다.
 
@@ -40,14 +40,16 @@
 
 `bases/server`의 `quicksilver.server.token`은 `just token-new`·`just dev-auth-init`의 JVM 진입점이며, `auth`는 `SecureRandom` 기반 토큰과 SHA-256 해시 엔트리를 제공한다. `scripts/qs-server.sh`는 마지막 JVM 호출을 `exec`하고, `main`의 일회성 shutdown hook은 HTTP 리스너 → 핸들러 → Datalevin store 순으로 `ig/halt!`를 수행한다. [`docs/operations.md`](operations.md#8-sigterm-안전-종료와-systemd-상주-서비스)의 systemd 템플릿은 시크릿 파일 경로를 별도로 둔다.
 
-`bases/cli`는 `quicksilver.cli.spool`·`http`·`config`·`pipe`·`format`·`opts`·`main` 소스와 `cmd/{log,sys,anchor,ttt}.clj` 서브커맨드 모듈을 담는다. `main.clj`는 최상위 디스패처와 기존 공개 `run`·`-main`만 유지하고, `cmd/*`는 서로 참조하지 않으며 `opts`·`format`·`spool`·`backup`을 공유한다. `projects/cli`는 이 베이스와 `components/id`를 조립한다. `scripts/qs`와 `just qs`는 `projects/cli/bb.edn`을 사용하는 Babashka 진입점이며 외부 의존성은 추가하지 않는다(`:deps {}`). `development`는 Polylith 분석에 CLI 소스를 포함하지만 CLI 테스트는 JVM이 아닌 Babashka에서 실행한다. 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md), 토큰·권한 계약은 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)을 따른다.
+`bases/cli`는 `quicksilver.cli.spool`·`http`·`config`·`pipe`·`format`·`opts`·`main` 소스와 `cmd/{log,sys,anchor,ttt,evt}.clj` 서브커맨드 모듈을 담는다. `main.clj`는 최상위 디스패처와 기존 공개 `run`·`-main`만 유지하고, `cmd/*`는 서로 참조하지 않으며 `opts`·`format`·`spool`·`backup`을 공유한다. `projects/cli`는 이 베이스와 `components/id`를 조립한다. `scripts/qs`와 `just qs`는 `projects/cli/bb.edn`을 사용하는 Babashka 진입점이며 외부 의존성은 추가하지 않는다(`:deps {}`). `development`는 Polylith 분석에 CLI 소스를 포함하지만 CLI 테스트는 JVM이 아닌 Babashka에서 실행한다. 설정 우선순위·파이프·심볼릭 링크 설치 계약은 [ADR-0006](adr/ADR-0006-babashka-cli-client-layer.md), 토큰·권한 계약은 [ADR-0007](adr/ADR-0007-bearer-token-auth-and-capabilities.md)을 따른다.
 
-## M4–M5 예정 브릭 토폴로지
+<a name="m4m5-예정-브릭-토폴로지"></a>
 
-화살표는 **소비자 → 공급자** 방향의 의존성을 뜻한다. 예정 화살표는 현재 Polylith 설정이나 `clj-depend` 규칙이 아니다.
+## M4–M5 브릭 토폴로지
+
+화살표는 **소비자 → 공급자** 방향의 의존성을 뜻한다. 현재 활성 화살표는 Polylith 설정과 `clj-depend` 규칙에 반영되어 있다.
 
 ```text
-활성 (M0–M4, TX-029)
+활성 (M0–M4, TX-030)
   server      → store, horizon, log, entity, proto (기존 관문과 시야 조립)
   store       → log, entity, proto, ttt, evt
   log, entity → id, proto
@@ -60,14 +62,14 @@
     format.cljc → log 도메인 지식 (log 내부)
   store ─╳→ horizon             (저장소의 렌즈 의존 금지)
 
-예정 (M4–M5, 위 활성 경계 유지)
-  TX-030 HTTP·CLI는 server·cli → 기존 store·evt 공개 계약만 소비
+M5 예정: 현재 활성 경계를 유지하며 새 브릭 의존성을 추가하지 않는다
 ```
 
 - `components/id`는 `TX-022`, `components/proto`는 두 번째 도메인 `components/entity`가 착수한 `TX-025`에 추출했다. `proto`는 Malli만 의존하며 ID나 도메인 브릭에는 의존하지 않는다.
 - 도메인 1계층의 `components/ttt`는 확정 상태와 전이 규칙을 다룬다. `components/store`는 확정 사실을 저장하고 계산 마감 `:ttt/due-at`을 AVET 글로벌 큐로 조회한다. Janitor는 기본 미리보기이며 명시 적용에서만 확정 전이·최근 언급 보호 연장을 커밋한다. 불변 로그 쓰기에는 TTT 갱신을 넣지 않는다. 실제 전이·연장이 발생한 적용에서만 같은 트랜잭션에 `:ops/ttt-tick` Aux 이벤트를 기록한다.
 - `components/horizon`은 [`format.cljc`](../components/log/src/quicksilver/log/format.cljc)와 같은 위상의 **상위 읽기 투영 렌즈**다. 상위 호출자가 `store`에서 읽은 사실을 값으로 넘겨주면 순수 `.cljc` 함수가 시야와 플래그를 계산한다. `components/store`는 `horizon`에 의존하지 않으며, 렌즈도 저장소에 직접 접근하거나 결과를 DB에 쓰지 않는다. 두 렌즈는 공통 바닥 추출 대상이 아니다.
 - `components/evt`는 I/O 없는 Aux 원장 정규화·보존 정책·GC 계획 브릭이다. Store만 `:evt/*`를 영속하고 `zstd-jni`로 Primary와 분리된 `.edn.zst` 아카이브를 게시한다. GC는 만료 후보가 있을 때만 Primary 참조를 배치 스캔하며, `:evt/pinned?`와 참조를 보호한다.
+- Aux HTTP·CLI 경계는 `routes_evt.clj`의 6경로, `evt_ops.clj`의 오프라인 아카이브·검증·복원·GC JVM 진입점, `cmd/evt.clj`의 `qs evt`가 담당한다. `qs evt`는 `:append` 전용 토큰의 UUID `--ref`를 `GET /q/resolve` 없이 직통 전송하고 오프라인 스풀에 적재하지 않는다.
 
 ### 복구 가능성 기준의 저장 경계
 
@@ -132,7 +134,7 @@
 | M4 전이·시야 (완료, `TX-027`) | Datalevin AVET, 순수 `.cljc` 정책 EDN | 확정 전이·최근 언급 보호 Janitor와 순수 시야 투영 분리, `:ttts` 무손실 복원과 Derived 큐 재계산. |
 | M4 시야·전이 (완료, `TX-028`) | Reitit, Babashka | TTT·시야 HTTP 8경로, `qs horizon`·`qs ttt`, `bases/cli` 무의존 서브커맨드 모듈 분리. |
 | M4 EVT (완료, `TX-029`) | `zstd-jni`, 종류별 보존 정책, Primary 참조 스캔 | 비인간 Aux 원장의 `.edn.zst` 분리 아카이브·GC 검증 및 Janitor `:ops/ttt-tick` 실행 기록 연계. |
-| M4 HTTP·CLI (예정, `TX-030`) | Reitit, Babashka | `qs evt`와 EVT HTTP 진입점. M4 완료 조건. |
+| M4 HTTP·CLI (완료, `TX-030`) | Reitit, Babashka, `evt_ops` | EVT HTTP 6경로, `qs evt`, 오프라인 `just evt-*` 래퍼와 운영 문서. M4 완료 조건. |
 | M5 (예정, `TX-031`) | 사용자 공간 `.md`, CAS, Git | `:doc/*` 핸들과 물리 문서 이력의 분리. |
 | M5 (예정, `TX-032`) | Datalevin HNSW | 정본 백업과 분리된 벡터 인덱스의 재구축을 검증한다. 파생 인출 단서는 실제 소비자가 있을 때만 검토한다. |
 | M5 (예정, `TX-033+`) | PWA(IndexedDB 스풀) 또는 Android HTTP 캡처, MCP·캘린더 어댑터 후보 | 경량 모바일 포착, `/mcp`·`/cal/*` 연동을 검토한다. 과거 기록의 멱등 이관은 별도 TX다. |

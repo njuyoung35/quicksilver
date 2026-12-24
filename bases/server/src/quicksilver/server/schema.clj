@@ -257,6 +257,56 @@
    [:items [:vector ttt/janitor-item]]
    [:evt-id {:optional true} :uuid]])
 
+(def evt-kind
+  [:fn {:error/message "must be a namespace-qualified keyword"}
+   (fn [value]
+     (and (keyword? value)
+          (some? (namespace value))))])
+
+(def evt
+  [:map {:closed true}
+   [:evt/id :uuid]
+   [:evt/at proto/timestamp]
+   [:evt/sys-at proto/timestamp]
+   [:evt/kind evt-kind]
+   [:evt/source proto/non-blank-string]
+   [:evt/summary proto/non-blank-string]
+   [:evt/refs {:optional true} [:set :uuid]]
+   [:evt/run {:optional true} :uuid]
+   [:evt/pinned? {:optional true} :boolean]
+   [:evt/props {:optional true} proto/props-schema]])
+
+(def evt-list-data
+  [:map {:closed true}
+   [:events [:vector evt]]
+   [:count nat-int?]])
+
+(def evt-append-data
+  [:map {:closed true}
+   [:inserted nat-int?]
+   [:skipped nat-int?]
+   [:events [:vector evt]]])
+
+(def evt-gc-item
+  [:map {:closed true}
+   [:evt-id :uuid]
+   [:kind evt-kind]
+   [:disposition [:enum :keep :protected-pin :protected-ref :archive-required :delete]]
+   [:expires-at [:maybe proto/timestamp]]])
+
+(def evt-gc-data
+  [:map {:closed true}
+   [:mode [:enum :dry-run :apply]]
+   [:now inst?]
+   [:scanned nat-int?]
+   [:keep-count nat-int?]
+   [:protected-by-pin nat-int?]
+   [:protected-by-ref nat-int?]
+   [:archive-required nat-int?]
+   [:delete-ids [:vector :uuid]]
+   [:deleted nat-int?]
+   [:items [:vector evt-gc-item]]])
+
 (def ttt-recompute-data rebuild-mentions-data)
 
 (def response-envelope
@@ -282,6 +332,10 @@
    (success-envelope ttt-queue-data)
    (success-envelope ttt/ttt-record)
    (success-envelope ttt-tick-report)
+   (success-envelope evt-list-data)
+   (success-envelope evt-append-data)
+   (success-envelope evt)
+   (success-envelope evt-gc-data)
    error-envelope])
 
 (def log-entry-body log/log-entry-input)
@@ -402,6 +456,46 @@
    [:as-of {:optional true} proto/timestamp]
    [:limit {:optional true} pos-int?]])
 
+(def evt-query
+  [:map {:closed true}
+   [:kind {:optional true} evt-kind]
+   [:kind-ns {:optional true} [:or :keyword proto/non-blank-string]]
+   [:source {:optional true} proto/non-blank-string]
+   [:ref {:optional true} :uuid]
+   [:run {:optional true} :uuid]
+   [:pinned? {:optional true} :boolean]
+   [:from {:optional true} inst?]
+   [:to {:optional true} inst?]
+   [:limit {:optional true} pos-int?]])
+
+(def evt-input-body
+  [:map {:closed true}
+   [:evt/id {:optional true} :uuid]
+   [:evt/dedupe-key {:optional true} proto/non-blank-string]
+   [:evt/at {:optional true} proto/timestamp]
+   [:evt/kind evt-kind]
+   [:evt/source proto/non-blank-string]
+   [:evt/summary proto/non-blank-string]
+   [:evt/refs {:optional true} [:set :uuid]]
+   [:evt/run {:optional true} :uuid]
+   [:evt/pinned? {:optional true} :boolean]
+   [:evt/props {:optional true} proto/props-schema]])
+
+(def evt-append-body evt-input-body)
+
+(def evt-append-batch-body [:vector evt-append-body])
+
+(def evt-pin-body
+  [:map {:closed true}
+   [:evt/id :uuid]
+   [:pinned? :boolean]])
+
+(def evt-gc-body
+  [:map {:closed true}
+   [:dry-run? {:optional true} :boolean]
+   [:allow-purge-archived? {:optional true} :boolean]
+   [:as-of {:optional true} proto/timestamp]])
+
 (defn- input-errors [input-schema]
   (let [explain (m/explainer input-schema)]
     (fn [input]
@@ -413,6 +507,11 @@
 (def ttt-transition-body-errors (input-errors ttt-transition-body))
 (def ttt-touch-body-errors (input-errors ttt-touch-body))
 (def ttt-tick-body-errors (input-errors ttt-tick-body))
+(def evt-query-errors (input-errors evt-query))
+(def evt-append-body-errors (input-errors evt-input-body))
+(def evt-append-batch-errors (input-errors evt-append-batch-body))
+(def evt-pin-errors (input-errors evt-pin-body))
+(def evt-gc-errors (input-errors evt-gc-body))
 
 (def ^:private day-key-validator (m/validator day-key))
 (def ^:private day-key-explainer (m/explainer day-key))

@@ -427,3 +427,141 @@ qs export -o "$HOME/backups/quicksilver-$(date -u +%Y%m%dT%H%M%SZ).edn"
 ```
 
 `recompute`는 현재 규칙표와 정본 사실의 차분으로 Derived `:ttt/due-at`만 갱신하고 `{:scanned N :updated M}`를 반환한다. `qs export`의 Primary 스냅샷에는 `:ttts` 정본만 담고 `:ttt/due-at`은 절대 쓰지 않는다. 복원 시 AVET 큐는 자동 다시 계산되며, 복원 뒤에는 `just backup-drill`과 위 `qs horizon`·`qs ttt queue`로 큐 생존을 확인한다.
+
+## 12. Aux EVT 적재·GC와 오프라인 아카이브
+
+Aux `:evt/*`는 비인간 실행 기록이다. HTTP가 정본 경로이며 `:append`는 불변 적재만, `:admin`은 pin·GC·오프라인 도구를 사용한다. `:evt/refs`의 UUID는 앵커 UUID다.
+
+```sh
+export QS_URL="http://127.0.0.1:18081"
+# 시뮬레이터·크론은 :append 토큰만 사용한다.
+export QS_TOKEN="$APPEND_TOKEN"
+qs evt add --kind sim/run-finished --source aix-408-42 \
+  --summary "simulation run finished" \
+  --ref 019c5000-0000-7000-8000-000000000001 --dedupe-key run-001
+qs evt add --kind diag/sil-crash --source cron --summary "nightly check failed"
+# 동일 kind/source/dedupe-key는 새 이벤트를 만들지 않고 skipped 1을 반환한다.
+```
+
+- `--ref`가 UUID이면 CLI는 `GET /q/resolve`를 호출하지 않고 바로 `POST /cmd/evt`로 보낸다. 따라서 `:append` 전용 토큰으로도 동작한다. `@handle` 같은 비-UUID 참조는 먼저 해소해야 하므로 `:read` 권한이 필요하며, 해소에 실패하면 `/cmd/*`를 호출하지 않고 종료 `1`한다.
+- `qs evt add`는 오프라인 스풀을 사용하지 않는다. 연결 실패·`5xx`도 종료 `1`이며 `qs add`의 종료 `3`과 다르다.
+- 조회는 `:read`, pin·unpin·gc는 `:admin` 전용이다. `qs evt ls --format tsv`는 `at`, `kind`, `source`, `pinned`, `summary`, `evt_id`의 6열이다.
+
+```sh
+export QS_TOKEN="$READ_TOKEN"
+qs evt ls --kind-ns sim --format tsv
+qs evt ls --ref @aidlab --format edn
+qs evt show <evt-uuid> --format edn
+export QS_TOKEN="$ADMIN_TOKEN"
+qs evt pin <evt-uuid>
+qs evt unpin <evt-uuid>
+qs evt gc                  # [DRY-RUN], DB 변경 없음
+qs evt gc --apply          # :none 만료 이벤트 삭제; :zst 는 archive-required 보류
+qs evt gc --apply --purge-archived
+```
+
+### 라이브 GC와 로컬 DB 도구의 LMDB 잠금
+
+`qs evt gc`는 서버가 `QS_DB_PATH`의 Datalevin/LMDB를 연 상태에서 HTTP `:admin` 요청으로 GC를 수행하므로 서버를 중지하지 않아도 된다. 반면 `just evt-archive`·`just evt-import`·`just evt-gc`는 `backup.clj`와 같은 **로컬 DB 직접 오픈 도구**이며, Datalevin/LMDB의 단일 쓰기 잠금을 잡는다. 서버가 같은 DB를 열고 있으면 실행하지 않는다. 라이브 상태의 GC는 `qs evt gc`, 오프라인 아카이브·복원·대량 purge는 서버를 `SIGTERM`으로 정지한 유지보수 창구에서 `just evt-*`를 사용한다. `just evt-verify`는 DB를 열지 않으므로 언제든 실행할 수 있다.
+
+```sh
+# 유지보수 창구: 서버 정지 후 로컬 DB 직접 조작
+systemctl --user stop quicksilver.service
+db="${QS_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/quicksilver/db}"
+backup_dir="$HOME/.local/state/quicksilver/evt-archives"
+install -d -m 700 "$backup_dir"
+archive="$backup_dir/aux-$(date +%Y%m%dT%H%M%S%N%z).edn.zst"
+just evt-archive "$archive" --db "$db" --force
+just evt-verify "$archive" --require-checksum
+# 보관된 :zst 이벤트를 정리할 때만 --purge-archived를 쓴다.
+just evt-gc --db "$db" --apply --purge-archived
+# 새 빈 DB 또는 별도 복원 DB에 멱등 적재한다. 두 번째 실행은 inserted 0.
+just evt-import "$archive" --db "$HOME/.local/state/quicksilver/evt-restored-db" --require-checksum
+just evt-import "$archive" --db "$HOME/.local/state/quicksilver/evt-restored-db" --require-checksum
+systemctl --user start quicksilver.service
+```
+
+- `--db`를 생략하면 `QS_DB_PATH` → `$XDG_DATA_HOME/quicksilver/db` → `$HOME/.local/share/quicksilver/db` 순으로 해석한다. `.edn.zst`와 `.sha256`은 기본 권한 `600`으로 게시된다. 기존 파일은 `--force` 없이 덮어쓰지 않는다.
+- `just evt-gc`의 기본은 `[DRY-RUN]`이다. `--apply`에서도 `:zst` 이벤트는 `--purge-archived` 없이 삭제되지 않으며, 아카이브가 없는데 `--purge-archived`를 쓰면 보존 정책을 무시하고 삭제하는 것이므로 먼저 `just evt-archive`·`evt-verify`가 성공한 뒤에만 사용한다.
+- `just evt-archive`·`evt-import`·`evt-gc`는 종료 코드 `0` 성공, `1` DB·검증·파일 실패, `2` 인자 오류다. `just evt-import`의 두 번째 실행은 동일 이벤트 ID를 스킵해 `inserted 0`을 출력한다.
+
+### systemd Aux GC·아카이브 타이머 예시
+
+실시간 GC는 HTTP로 서버를 깨우지 않고 수행할 수 있다. `backup.env`와 같은 별도 `600` 환경 파일에 `:admin` 원문 토큰을 둔다.
+
+```ini
+# ~/.config/quicksilver/evt-gc.env
+QS_URL=http://127.0.0.1:18081
+QS_TOKEN=<:admin 원문 토큰>
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver-evt-gc.service
+[Unit]
+Description=Quicksilver live Aux event GC
+After=quicksilver.service
+Requires=quicksilver.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/USER/quicksilver
+Environment=PATH=/home/USER/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/home/USER/.config/quicksilver/evt-gc.env
+ExecStart=/usr/bin/env bash -lc 'scripts/qs evt gc --apply'
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver-evt-gc.timer
+[Unit]
+Description=Daily Quicksilver Aux event GC
+
+[Timer]
+OnCalendar=*-*-* 04:10:00
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
+```
+
+오프라인 아카이브는 로컬 LMDB 잠금을 위해 서버를 잠시 정지한다. 아래 타이머는 주간 유지보수 창구용이며, 실행 중 실패하더라도 `trap`이 서버를 다시 올린다. 초기 정지는 `quicksilver.service`가 정상 기동 중이고 `systemctl --user`에 접근 가능한 세션에서 시험한다.
+
+```ini
+# ~/.config/systemd/user/quicksilver-evt-archive.service
+[Unit]
+Description=Quicksilver offline Aux archive and verified purge
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/USER/quicksilver
+Environment=PATH=/home/USER/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/home/USER/.config/quicksilver/server.env
+ExecStart=/usr/bin/env bash -lc 'set -euo pipefail; trap "systemctl --user start quicksilver.service" EXIT; systemctl --user stop quicksilver.service; archive_dir="$HOME/.local/state/quicksilver/evt-archives"; install -d -m 700 "$archive_dir"; archive="$archive_dir/aux-$(date +%Y%m%dT%H%M%S%N%z).edn.zst"; just evt-archive "$archive"; just evt-verify "$archive" --require-checksum; just evt-gc --apply --purge-archived'
+```
+
+```ini
+# ~/.config/systemd/user/quicksilver-evt-archive.timer
+[Unit]
+Description=Weekly Quicksilver offline Aux archive
+
+[Timer]
+OnCalendar=Sun *-*-* 03:40:00
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now quicksilver-evt-gc.timer
+systemctl --user enable --now quicksilver-evt-archive.timer
+systemctl --user list-timers 'quicksilver-evt-*'
+journalctl --user -u quicksilver-evt-gc -n 50
+journalctl --user -u quicksilver-evt-archive -n 50
+```
+
+- 두 타이머를 같은 시각에 겹치지 않게 둔다. GC 타이머는 HTTP만 사용하고, 아카이브 타이머는 서버를 정지시키므로 주간 창구 밖에서는 수동으로 실행하지 않는다. `quicksilver-evt-archive.service`가 비정상 종료되어 서버가 내려간 경우에는 `systemctl --user start quicksilver.service`를 먼저 확인한다.
+- 아카이브 파일 보관 기간·복제 정책과 `evt-gc --purge-archived` 시점은 운영 정책으로 정한다. 최신 아카이브의 `just evt-verify ... --require-checksum`과 복원 드릴이 성공하기 전에는 이전 `.edn.zst`·`.sha256` 쌍을 삭제하지 않는다.

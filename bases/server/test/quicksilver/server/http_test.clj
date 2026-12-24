@@ -782,3 +782,47 @@
       (is (= :dry-run (get-in preview [:data :mode])))
       (is (= 200 (:status apply-response)))
       (is (= "apply" (get-in (parse-json apply-response) [:data :mode]))))))
+
+(deftest evt-routes-over-http-test
+  (let [event-id #uuid "019d0000-0000-7000-8000-000000000010"
+        event-body {:evt/id event-id
+                    :evt/kind :sim/http
+                    :evt/at #inst "2026-12-24T00:00:00Z"
+                    :evt/source "http-test"
+                    :evt/summary "an event over HTTP"
+                    :evt/refs #{#uuid "019d0000-0000-7000-8000-000000000001"}}
+        created (post-edn "/cmd/evt" event-body)
+        parsed (parse-edn created)
+        id (get-in parsed [:data :events 0 :evt/id])
+        duplicate (post-edn "/cmd/evt" event-body)
+        json-event (post-json "/cmd/evt"
+                              {:evt/kind "sim/http-json"
+                               :evt/at "2026-12-24T01:00:00+09:00"
+                               :evt/source "http-json"
+                               :evt/summary "json event"
+                               :evt/refs ["019d0000-0000-7000-8000-000000000001"]})
+        batch (post-edn "/cmd/evts"
+                        [{:evt/kind :diag/http-batch-a :evt/source "b" :evt/summary "a"}
+                         {:evt/kind :diag/http-batch-b :evt/source "b" :evt/summary "b"}])]
+    (is (= 201 (:status created)))
+    (is (uuid? id))
+    (is (= 200 (:status duplicate)))
+    (is (= 1 (get-in (parse-edn duplicate) [:data :skipped])))
+    (is (= 201 (:status json-event)))
+    (is (= 201 (:status batch)))
+    (is (= 200 (:status (get-edn "/q/evts"))))
+    (is (= 200 (:status (get-edn "/q/evts?kind-ns=sim&pinned=false"))))
+    (is (= 400 (:status (get-edn "/q/evts?pinned=maybe"))))
+    (is (= 400 (:status (get-edn "/q/evts?ref=not-a-uuid"))))
+    (is (= 200 (:status (get-edn (str "/q/evts/" id)))))
+    (is (= 400 (:status (get-edn "/q/evts/not-a-uuid"))))
+    (is (= 404 (:status (get-edn (str "/q/evts/" (java.util.UUID/randomUUID))))))
+    (is (= 200 (:status (post-edn "/cmd/evt/pin" {:evt/id id :pinned? true}))))
+    (is (= 400 (:status (post-edn "/cmd/evt/pin" {:evt/id id :pinned? "true"}))))
+    (let [preview (request "POST" "/sys/evt/gc" {:accept "application/edn"})
+          preview-body (parse-edn preview)]
+      (is (= 200 (:status preview)))
+      (is (= :dry-run (get-in preview-body [:data :mode]))))
+    (let [applied (post-edn "/sys/evt/gc" {:dry-run? false :as-of "2030-01-01T00:00:00Z"})]
+      (is (= 200 (:status applied)))
+      (is (= :apply (get-in (parse-edn applied) [:data :mode]))))))

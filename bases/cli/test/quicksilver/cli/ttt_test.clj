@@ -118,7 +118,7 @@
             "as-of" "2027-01-08T00:00:00Z"}
            (:query request)))
     (is (= 7 (count (str/split (first (str/split-lines out)) #"\t" -1))))
-    (is (= "focus\t@aidlab\tactive\t0\t90.0\tcooling\t019c2000-0000-7000-8000-000000000001\n"
+    (is (= "focus\t@aidlab\tactive\t0\t90.00\tcooling\t019c2000-0000-7000-8000-000000000001\n"
            out)))
   (testing "defaults and human-readable rendering"
     (let [{:keys [code out requests]}
@@ -314,6 +314,10 @@
   (is (str/includes?
        (fmt/format-tsv (assoc-in horizon-data [:items 0 :due-in-days] nil))
        "\t-\t"))
+  (is (str/includes? (fmt/format-tsv
+                      (assoc-in horizon-data [:items 0 :due-in-days]
+                                89.99999219907407))
+                     "\t90.00\tcooling\t"))
   (is (= 7 (count (str/split (first (str/split-lines
                                      (fmt/format-tsv horizon-data)))
                              #"\t" -1)))))

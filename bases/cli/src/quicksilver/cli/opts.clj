@@ -24,7 +24,7 @@
   ([message dispatch]
    (throw (ex-info message {:type :quicksilver.cli.main/usage-error :dispatch dispatch}))))
 
-(defn- halt!
+(defn halt!
   "Stop command execution with an already-reported failure code."
   [code]
   (throw (ex-info "CLI command halted" {:type :quicksilver.cli.main/halt :code code})))

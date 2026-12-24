@@ -51,6 +51,9 @@
 (defn- sorted-tags [tags]
   (sort-by keyword-name tags))
 
+(defn- single-line [body]
+  (str/replace (str body) #"\r\n|\r|\n|\t" " "))
+
 (defn- pretty-tags [tags]
   (when (seq tags)
     (str " "
@@ -212,6 +215,32 @@
   (and (map? data)
        (contains? data :scanned)
        (contains? data :updated)))
+
+(defn- evt-record? [data]
+  (and (map? data)
+       (contains? data :evt/id)
+       (contains? data :evt/kind)))
+
+(defn- evt-list? [data]
+  (and (map? data)
+       (contains? data :events)
+       (vector? (:events data))
+       (contains? data :count)))
+
+(defn- evt-append? [data]
+  (and (map? data)
+       (contains? data :inserted)
+       (contains? data :skipped)
+       (contains? data :events)))
+
+(defn- evt-gc? [data]
+  (and (map? data)
+       (contains? data :mode)
+       (contains? data :scanned)
+       (contains? data :delete-ids)))
+
+(defn- fixed-2 [value]
+  (String/format Locale/ROOT "%.2f" (object-array [(double value)])))
 
 (defn- pretty-day-view [{:keys [day zone-id focus entries checkpoints retroactive-recorded]}]
   (let [view-zone (or zone-id (str (ZoneId/systemDefault)))
@@ -387,7 +416,7 @@
     (number? value) (let [number (double value)]
                       (if (== number (math/rint number))
                         (str (long number))
-                        (format "%.2f" number)))
+                        (fixed-2 number)))
     :else (str value)))
 
 (defn- flag-texts [flags]
@@ -486,6 +515,54 @@
 (defn- pretty-recompute [{:keys [scanned updated]}]
   (str "scanned " (or scanned 0) ", updated " (or updated 0)))
 
+(defn- evt-ref-text [refs]
+  (when (seq refs)
+    (str/join ", " (sort-by str refs))))
+
+(defn- pretty-evt
+  [{:evt/keys [id at kind source summary refs run pinned? props]}]
+  (str/join "\n"
+            (remove nil?
+                    [(str "Event: " id)
+                     (str "At: " (or (instant-text at) "-"))
+                     (str "Kind: " (keyword-name kind))
+                     (str "Source: " source)
+                     (str "Summary: " (single-line summary))
+                     (when (seq refs) (str "Refs: " (evt-ref-text refs)))
+                     (when run (str "Run: " run))
+                     (str "Pinned: " (if pinned? "true" "false"))
+                     (when props (str "Props: " (pr-str props)))])))
+
+(defn- evt-line
+  [{:evt/keys [id at kind source summary pinned?]}]
+  (str "[" (or (instant-text at) "-") "] "
+       (keyword-name kind) " " id
+       (when pinned? " [pinned]")
+       "  " source " | " (single-line summary)))
+
+(defn- pretty-evt-list [{:keys [events]}]
+  (if (seq events)
+    (str/join "\n" (map evt-line events))
+    "no events"))
+
+(defn- pretty-evt-append [{:keys [inserted skipped events]}]
+  (str "inserted " (or inserted 0) ", skipped " (or skipped 0)
+       (when (seq events)
+         (str "\n" (str/join "\n" (map #(str "  " (evt-line %)) events))))))
+
+(defn- pretty-evt-gc
+  [{:keys [mode now scanned keep-count protected-by-pin protected-by-ref
+           archive-required delete-ids deleted]}]
+  (str "[" (if (= :apply mode) "APPLY" "DRY-RUN") "]"
+       " scanned " scanned
+       ", keep " keep-count
+       ", protected-pin " protected-by-pin
+       ", protected-ref " protected-by-ref
+       ", archive-required " archive-required
+       ", delete " (count delete-ids)
+       (when (= :apply mode) (str ", deleted " deleted))
+       (when now (str "\nNow: " (instant-text now)))))
+
 (defn- config-value-text [setting value]
   (case setting
     :format (if (keyword? value) (name value) (str value))
@@ -522,6 +599,10 @@
   (cond
     (resolved-config? data) (format-config-pretty data)
     (whoami-data? data) (pretty-whoami data)
+    (evt-gc? data) (pretty-evt-gc data)
+    (evt-append? data) (pretty-evt-append data)
+    (evt-list? data) (pretty-evt-list data)
+    (evt-record? data) (pretty-evt data)
     (day-view? data) (pretty-day-view data)
     (sync-data? data) (pretty-sync data)
     (spool-status? data) (pretty-spool-status data)
@@ -566,9 +647,6 @@
             *print-dup* false
             *print-readably* true]
     (str (format-edn data) "\n")))
-
-(defn- single-line [body]
-  (str/replace (str body) #"\r\n|\r|\n|\t" " "))
 
 (defn- tsv-tags [tags]
   (str/join "," (map keyword-name (sorted-tags tags))))
@@ -622,9 +700,22 @@
              (or (not-empty display-sign) (str id))
              (keyword-name state)
              (str idle-days)
-             (if (nil? due-in-days) "-" (str due-in-days))
+             (if (nil? due-in-days) "-" (fixed-2 due-in-days))
              (str/join "," (flag-texts flags))
              (str id)]))
+
+(defn- evt-tsv-row
+  [{:evt/keys [at kind source summary id pinned?]}]
+  (str/join "\t"
+            [(or (instant-text at) "-")
+             (keyword-name kind)
+             (str source)
+             (if pinned? "true" "false")
+             (single-line summary)
+             (str id)]))
+
+(defn- evt-tsv [events]
+  (str/join "\n" (map evt-tsv-row events)))
 
 (defn- ttt-tsv-row
   [{:ttt/keys [target state rule entered-at touched-at until due-at]}]
@@ -648,6 +739,12 @@
                   (concat (:entries data)
                           (:checkpoints data)
                           (:retroactive-recorded data))))
+
+    (or (evt-append? data) (evt-list? data))
+    (evt-tsv (:events data))
+
+    (evt-record? data)
+    (evt-tsv-row data)
 
     (append-data? data)
     (tsv-entries (:entries data))

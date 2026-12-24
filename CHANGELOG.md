@@ -4,6 +4,21 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.18] - 2026-12-24
+
+### Added
+
+- HTTP 6경로 Aux EVT 인터페이스를 추가했습니다: `:read`의 `GET /q/evts`·`GET /q/evts/:id`, `:append`의 `POST /cmd/evt`·`POST /cmd/evts`, `:admin`의 `POST /cmd/evt/pin`·`POST /sys/evt/gc`. GC는 바디·필드 생략 시 `:dry-run? true`, `:allow-purge-archived? false`입니다.
+- `qs evt add|ls|show|pin|unpin|gc`를 추가했습니다. `--ref`가 UUID이면 `/q/resolve` 없이 직통 전송하고, 비-UUID는 선해소 후 실패 시 UUID 직접 지정을 안내합니다. 6열 EVT TSV와 `:read`/`:append`/`:admin` 권한 분리를 적용했습니다.
+- `quicksilver.server.evt-ops`와 `just evt-archive|evt-verify|evt-import|evt-gc` 오프라인 유지보수 진입점을 추가했습니다.
+- `systemd` Aux 아카이브·GC 타이머와 LMDB 잠금 주의사항을 운영 런북에 추가했습니다.
+
+### Changed
+
+- Babashka CLI 테스트에 `quicksilver.cli.ttt-test`·`quicksilver.cli.evt-test`를 정식 등록하고 `main_test.clj`의 임시 우회 fixture를 제거했습니다.
+- `qs horizon --format tsv`의 `due_in_days`를 `Locale/ROOT` 기준 `%.2f`로 정리해 원시 긴 부동소수점 표기를 제거했습니다.
+- M4 5원소 커널과 HTTP·CLI Aux 경계를 완료 표기했습니다.
+
 ## [0.0.17] - 2026-12-24
 
 ### Added

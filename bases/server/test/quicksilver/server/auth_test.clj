@@ -301,6 +301,15 @@
    ["GET" "/q/anchors" nil]
    ["GET" "/q/anchors/0193b6f0-0000-7000-8000-000000000099" nil]
    ["GET" "/q/refs?sign=@no-auth" nil]
+   ["GET" "/q/evts" nil]
+   ["GET" "/q/evts/0193b6f0-0000-7000-8000-000000000099" nil]
+   ["POST" "/cmd/evt"
+    {:evt/kind :sim/no-auth :evt/source "tests" :evt/summary "no auth"}]
+   ["POST" "/cmd/evts"
+    [{:evt/kind :sim/no-auth :evt/source "tests" :evt/summary "no auth"}]]
+   ["POST" "/cmd/evt/pin"
+    {:evt/id #uuid "0193b6f0-0000-7000-8000-000000000099" :pinned? true}]
+   ["POST" "/sys/evt/gc" {}]
    ["POST" "/cmd/log" {:log/body "no auth"}]
    ["POST" "/cmd/logs" [{:log/body "no auth"}]]
    ["POST" "/cmd/day-focus" {:day/key "2026-12-21" :day/focus "no auth"}]
@@ -579,6 +588,46 @@
                 (is (= status (:status response)))
                 (is (str/starts-with? (:content-type response) "application/json"))
                 (is (match? {:ok false :error {:code code :details map?}} (parse-json response)))))))))))
+
+(deftest evt-endpoint-role-matrix-test
+  (with-server (token-config)
+    (fn []
+      (let [admin (bearer admin-token)
+            read-only (bearer read-token)
+            append-only (bearer append-token)
+            event-body (fn [summary]
+                         {:evt/kind :sim/role-matrix
+                          :evt/source "tests"
+                          :evt/summary summary})
+            created (post-edn "/cmd/evt" (event-body "admin-created") admin)
+            event-id (get-in (parse-edn created) [:data :events 0 :evt/id])]
+        (is (= 201 (:status created)))
+        (is (uuid? event-id))
+        (testing "read can list and show events; append is forbidden"
+          (doseq [path ["/q/evts" (str "/q/evts/" event-id)]]
+            (doseq [token [read-only admin]]
+              (is (= 200 (:status (get-edn path token))) path))
+            (assert-forbidden (get-edn path append-only) :read :append)))
+        (testing "append can append immutable events but cannot pin or GC"
+          (doseq [[path body] [["/cmd/evt" (event-body "append-created")]
+                               ["/cmd/evts" [(event-body "append-created-batch")]]]]
+            (assert-forbidden (post-edn path body read-only) :append :read)
+            (let [response (post-edn path body append-only)]
+              (is (= 201 (:status response)) path)))
+          (doseq [[path body] [["/cmd/evt/pin" {:evt/id event-id :pinned? true}]
+                               ["/sys/evt/gc" {}]]]
+            (assert-forbidden (post-edn path body read-only) :admin :read)
+            (assert-forbidden (post-edn path body append-only) :admin :append)))
+        (testing "admin can pin and GC, with fail-safe defaults"
+          (let [pinned (post-edn "/cmd/evt/pin" {:evt/id event-id :pinned? true} admin)
+                unpinned (post-edn "/cmd/evt/pin" {:evt/id event-id :pinned? false} admin)
+                preview (post-edn "/sys/evt/gc" {} admin)]
+            (is (= 200 (:status pinned)))
+            (is (true? (get-in (parse-edn pinned) [:data :evt/pinned?])))
+            (is (= 200 (:status unpinned)))
+            (is (false? (get-in (parse-edn unpinned) [:data :evt/pinned?])))
+            (is (= 200 (:status preview)))
+            (is (= :dry-run (get-in (parse-edn preview) [:data :mode])))))))))
 
 (deftest error-format-test
   (with-server (token-config)

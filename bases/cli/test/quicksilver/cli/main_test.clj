@@ -2,7 +2,7 @@
   (:require [babashka.fs :as fs]
             [clojure.edn :as edn]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.test :refer [deftest is testing]]
             [quicksilver.cli.format :as fmt]
             [quicksilver.cli.http :as http]
             [quicksilver.cli.main :as main]
@@ -12,21 +12,6 @@
            [java.security MessageDigest]
            [java.time Instant]
            [java.util HexFormat]))
-
-;; The Babashka task in projects/cli/bb.edn enumerates existing namespaces and
-;; must remain untouched by TX-028. Execute the new module suite in this run.
-(use-fixtures :once
-  (fn [run-tests]
-    (try
-      (run-tests)
-      (finally
-        (require 'quicksilver.cli.ttt-test)
-        (println "Testing quicksilver.cli.ttt-test")
-        (clojure.test/test-vars
-         (->> (ns-interns 'quicksilver.cli.ttt-test)
-              vals
-              (filter (comp :test meta))
-              (sort-by (comp str :name meta))))))))
 
 (def ^:private sample-id
   #uuid "019b9d3f-5b4c-7c43-9a29-3c5a1e0e2f11")

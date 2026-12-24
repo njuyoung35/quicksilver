@@ -19,6 +19,12 @@
                                          "clojure" "-M:dev" "-m" "quicksilver.server.token"
                                          command args)]
                (when-not (zero? exit)
+                 (System/exit exit))))
+           (defn run-evt! [command args]
+             (let [{:keys [exit]} (apply shell {:continue true}
+                                         "clojure" "-M:dev" "-m" "quicksilver.server.evt-ops"
+                                         command args)]
+               (when-not (zero? exit)
                  (System/exit exit)))))
   doctor {:doc "Check the toolchain and Polylith boundaries"
           :task (load-file "scripts/doctor.clj")}
@@ -55,6 +61,14 @@
                 :task (run-backup! "drill" *command-line-args*)}
   restore {:doc "Restore a snapshot into an empty or new Datalevin directory"
            :task (run-backup! "restore" *command-line-args*)}
+  evt-archive {:doc "Archive Aux events from the local Datalevin database"
+               :task (run-evt! "archive" *command-line-args*)}
+  evt-verify {:doc "Verify an Aux event archive without opening a database"
+              :task (run-evt! "verify" *command-line-args*)}
+  evt-import {:doc "Import an Aux event archive idempotently"
+              :task (run-evt! "import" *command-line-args*)}
+  evt-gc {:doc "Preview or apply Aux event GC on the local Datalevin database"
+          :task (run-evt! "gc" *command-line-args*)}
   check {:doc "Run quality gates and tests in fail-fast order"
          :task (doseq [task '[kondo actionlint fmt-check splint poly-check depend test-cli test]]
                  (run task))}}}

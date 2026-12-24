@@ -46,6 +46,26 @@ backup-drill snapshot *options:
 restore snapshot target *options:
     @mise x -- bb restore "$@"
 
+# Archive Aux events from the local DB; stop the server first.
+[positional-arguments]
+evt-archive out *options:
+    @mise x -- bb evt-archive "$@"
+
+# Verify an Aux event archive and its checksum without opening the DB.
+[positional-arguments]
+evt-verify archive *options:
+    @mise x -- bb evt-verify "$@"
+
+# Import an Aux event archive into the local DB idempotently.
+[positional-arguments]
+evt-import archive *options:
+    @mise x -- bb evt-import "$@"
+
+# Preview or apply Aux event GC on the local DB; stop the server first.
+[positional-arguments]
+evt-gc *options:
+    @mise x -- bb evt-gc "$@"
+
 # Run the Babashka CLI from projects/cli via scripts/qs.
 qs *args:
     ./scripts/qs {{args}}
