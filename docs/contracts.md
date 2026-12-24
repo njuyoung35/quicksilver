@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `/q/*` | `:query` | `GET` | 부수효과 없는 조회 |
 | `/cmd/*` | `:command` | `POST` | 상태 전이. 로그 재전송은 ID 기준 멱등 |
-| `/sys/*` | 관측·진단·백업 | `GET` | 상태·신원·통계·관리자용 스냅샷 |
+| `/sys/*` | 관측·진단·백업 | `GET`/`POST` | 상태·신원·통계·관리자용 스냅샷·재구축·Janitor |
 | `/home/user/*` | 사용자 공간 | — | 예약 경로만 고정. `DEFAULT_USER = "user"`; 미등록 |
 | `/cal/*`, `/mcp` | 예약 어댑터 | — | 이름만 예약. 제공하는 HTTP 연산 없음 |
 
@@ -230,6 +230,8 @@
 
 ### 4.4 엔드포인트 일람
 
+현재 서버가 등록하는 **31개** 경로다. TTT·시야 8경로는 `bases/server/routes_ttt.clj`에 분리되어 `routes.clj`가 합류시킨다.
+
 | 메서드 | 경로 | 요구 권한 | 요청 | 성공 | `:data`·동작 |
 |---|---|---|---|---|---|
 | `GET` | `/sys/health` | `public` | — | `200` | `:status :ok`, `:auth/mode`. `:meta :tx-id`는 저장소 최신 트랜잭션 ID |
@@ -244,6 +246,9 @@
 | `GET` | `/q/anchors` | `:read` | 선택 `status`(`active`/`archived`/`merged`/`all`), `tag`, `limit` | `200` | 앵커 목록(생성 시각·ID 순). 기본 상태는 `all` |
 | `GET` | `/q/anchors/:id` | `:read` | 경로 UUID | `200` / `404` | `get-anchor-with-desigs`의 `{:anchor :desigs :absorbed-desigs}` |
 | `GET` | `/q/refs` | `:read` | `sign` 또는 `id` 중 정확히 하나; `scheme`, `day`, `limit`, `include-absorbed` | `200` / `400` / `404` / `409` | `find-refs-for-anchor`; 대상 없음은 404, 모호함은 후보와 함께 409 |
+| `GET` | `/q/horizon` | `:read` | 선택 `lens`(`work`/`review`/`all`, 기본 `work`), `include-hidden`(기본 `false`), `include-archived`(기본 `true`), `as-of`(RFC3339) | `200` / `400` | `collect-entity-facts`와 `project-horizon`을 서버에서 조립한 `{:lens {:lens/id :lens/desc} :as-of :summary :items}` |
+| `GET` | `/q/ttt/queue` | `:read` | 선택 `as-of`(RFC3339), `limit` | `200` / `400` | 도래 TTT 레코드와 `{:as-of :items :count}` |
+| `GET` | `/q/ttt/:id` | `:read` | 경로 UUID | `200` / `400` / `404` | 부착된 `TttRecord`. 미부착·미존재는 404 |
 | `POST` | `/cmd/log` | `:append` | `LogEntryInput` 1건 | `201` / `200` | `append-log!`: 신규 `201`, 스킵 `200` |
 | `POST` | `/cmd/logs` | `:append` | `LogEntryInput` 벡터 | `201` / `200` | `append-logs!`: 한 건 이상 신규 `201`, 전부 스킵 `200` |
 | `POST` | `/cmd/day-focus` | `:admin` | 필수 `:day/key`; 선택 `:day/focus`, `:day/tz`, `:now` | `200` | `set-day-focus!`: 갱신된 일일 실체. 초점 철회 가능 |
@@ -255,10 +260,16 @@
 | `POST` | `/cmd/desig/retire` | `:admin` | `{:desig/id ...}` | `200` / `400` / `404` / `409` | `retire-desig!` |
 | `POST` | `/cmd/desig/primary` | `:admin` | `{:desig/id ...}` | `200` / `400` / `404` / `409` | `set-primary-desig!` |
 | `POST` | `/sys/rebuild-mentions` | `:admin` | — | `200` | `rebuild-mentions!`의 `{:scanned N :updated M}` |
+| `POST` | `/cmd/ttt/set` | `:admin` | `:ttt/target`; `:ttt/state`, 선택 `:ttt/rule`(기본 `:rule/effort`), `:ttt/until`, `:ttt/props` | `200` / `400` / `404` / `409` | `set-ttt!`의 `TttRecord` |
+| `POST` | `/cmd/ttt/transition` | `:admin` | `:ttt/target`; `:to`, 선택 `:rule`, `:until`, `:unseal?`, `:props` | `200` / `400` / `404` / `409` | `transition-ttt!`의 `TttRecord`. 봉인 보호 위반은 409 |
+| `POST` | `/cmd/ttt/touch` | `:admin` | `:ttt/target` | `200` / `400` / `404` / `409` | `touch-ttt!`의 `TttRecord` |
+| `POST` | `/sys/ttt/tick` | `:admin` | 선택 `{:dry-run? ... :as-of ... :limit ...}`; 바디 생략 시 미리보기 | `200` / `400` | `run-ttt-tick!`의 `TickReport`. `:dry-run?`은 명시 불리언이며 **미지정 기본 `true`** |
+| `POST` | `/sys/ttt/recompute` | `:admin` | — | `200` | `recompute-due-at!`의 `{:scanned N :updated M}` |
 
 - 하루 조회: `tz`는 IANA 시간대(기본 `"Asia/Seoul"`), `include-retroactive`는 `true`/`false` 문자열(기본 `false`).
 - 로그 조회: `axis=valid`(`:log/at`, 기본) 또는 `axis=recorded`(`:log/sys-at`); `from`·`to`는 ISO-8601 양 끝 포함. `tags`는 쉼표로 구분하며 모두 일치해야 한다. `text`는 전문 검색, `limit`은 정렬 뒤 적용하는 양의 정수다.
 - 지칭 조회: `GET /q/resolve`는 `sign` 없이 요청하면 400이며 `scheme`을 명시하면 그 스킴만 사용한다. `GET /q/refs`는 정확히 하나의 `sign`/`id`를 요구하고 `include-absorbed` 기본값은 `true`다. 변이형 `/q/resolve/:sign`은 존재하지 않는다.
+- 시야·전이 조회: `GET /q/horizon`의 불리언 쿼리는 문자열 `true`/`false`만 허용하며 `"false"`를 truthy로 취급하지 않는다. `include-hidden=false`, `include-archived=true`가 기본이다. `POST /sys/ttt/tick`은 `:admin`만 호출할 수 있고 `:dry-run?` 생략·바디 생략 시 `true`다. 허용된 `:as-of`는 큐 조회와 미리보기·적용 모두에 같은 기준 시각을 쓴다. 응답의 `TickReport`는 `{:mode :dry-run|:apply :now :checked :transitioned :extended :items}`다.
 
 ## 5. CLI 경계 계약 (`bases/cli`)
 
@@ -275,6 +286,8 @@
 | `qs sync` | `--status`는 네트워크 없이 스풀 경로와 대기 건수(`{:path ... :pending N}`)를 출력한다. 일반 실행은 모든 줄을 먼저 검증해 손상 시 파일을 보존하고 종료 `1`한다. 정상 스풀은 최대 100건씩 `POST /cmd/logs`(Bearer)로 보내고, 성공한 배치의 엔트리를 제거해 남은 미전송 엔트리만 원자적으로 재기록한다. 일부 실패 시 미확정 엔트리를 보존한다. 성공 출력은 `{:inserted N :skipped M :pending 0}`이다. |
 | `qs anchor` | `new`는 `@...` 포지셔널을 핸들, 그 외를 코드로 해석하고 `--code`/`--handle`/`--label`/`--nick`/`--uri`/`--tag`를 지원한다. `new`·`archive`·`unarchive`·`merge`·`desig add|primary|retire`는 `:admin` 전용이며 비-UUID 대상은 먼저 `GET /q/resolve`로 해소한다. 해소 실패 시 `/cmd/*`를 호출하지 않고 종료 `1`; 가변 명령은 스풀을 사용하지 않는다. |
 | `qs ref` | `GET /q/refs` 역추적. `--scheme`/`--day`/`--limit`/`--include-absorbed`와 `--resolve-only`를 지원한다. `--resolve-only`는 `GET /q/resolve`만 호출하고 실패 시 종료 `1`이다. `pretty`는 `:retired-desig`/`:merged-anchor`에서 리다이렉트 배너를 먼저 출력하고, `tsv`와 `edn`은 응답 데이터만 출력한다. |
+| `qs horizon` | `GET /q/horizon`. `--lens work|review|all`(기본 `work`), `--all`(숨김 포함), `--include-archived true|false`(기본 `true`), `--as-of`(RFC3339)와 `pretty`/`edn`/`tsv`를 지원한다. `tsv`는 `tier`, `display_sign`, `state`, `idle_days`, `due_in_days`(마감 없음 `-`), `flags`(쉼표 연결), `entity_id`의 **7열 고정**이다. |
+| `qs ttt` | 조회(`:read`): `show <sign-or-id>`, `queue [--as-of] [--limit]`. 변경(`:admin`): `set`, `move`, `touch`, `snooze`, `seal`, `unseal`, `tick`, `recompute`. 비-UUID 대상은 `GET /q/resolve`로 먼저 해소하며 실패 시 `/cmd/*` 호출 없이 종료 `1`, 가변 명령은 스풀에 적재하지 않는다. `--until YYYY-MM-DD`는 설정 `:tz`(미설정 시 시스템 TZ)의 로컬 자정을 UTC Instant로 확장하며 RFC3339는 그대로 검증·전달한다. `snooze`는 `--until`이 필수이고 `move`·`set`에서 `:snoozed`를 선택하면 같은 규칙을 적용한다. `tick`은 기본 미리보기이며 `[DRY-RUN]` 배너를 출력하고, `--apply`일 때만 `:dry-run? false`를 보낸다. |
 | 종료 코드 | `0` 성공 · `1` 서버 오류(`4xx`/`5xx`), 연결·파일 작업 실패, 지칭 해소 실패 · `2` 인자·설정 오류 또는 백업 경로 충돌(`--force` 없음) · `3` `qs add` 연결 실패/`5xx`로 오프라인 스풀에 적재 |
 
 - 체크섬 사이드카의 한 줄은 `<소문자 64자리 SHA-256>  <파일 basename>\n`이다(공백 두 개, UTF-8, `sha256sum -c` 호환). 해시는 파일에 쓰인 정확한 바이트를 대상으로 한다. 복원은 사이드카가 있으면 항상 검증하며, `--require-checksum`으로 존재까지 요구할 수 있다. [백업·복원 절차](operations.md#6-라이브-백업과-복원)를 참고한다.

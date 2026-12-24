@@ -755,3 +755,30 @@
     (is (true? (get-in desig-body [:data :desig/primary?])))
     (is (= (str anchor-id) (get-in desig-body [:data :desig/target])))
     (is (= 200 (:status (get-edn (str "/q/anchors/" anchor-id)))))))
+
+(deftest ttt-routes-over-http-default-to-preview-and-project-horizon
+  (let [{:keys [id response]} (create-anchor
+                               {:desigs [{:desig/scheme "handle"
+                                          :desig/value "@http-ttt"}]})]
+    (is (= 201 (:status response)))
+    (let [set-response (post-edn "/cmd/ttt/set" {:ttt/target id
+                                                 :ttt/state :active
+                                                 :ttt/rule :rule/effort})
+          detail (get-edn (str "/q/ttt/" id))
+          horizon (get-edn "/q/horizon?lens=work&include-hidden=false&include-archived=false")
+          invalid-bool (get-edn "/q/horizon?include-hidden=false&include-archived=maybe")
+          preview-response (request "POST" "/sys/ttt/tick")
+          preview (parse-edn preview-response)
+          apply-response (post-json "/sys/ttt/tick"
+                                    {:dry-run? false
+                                     :as-of "2020-01-01T00:00:00Z"})]
+      (is (= 200 (:status set-response)))
+      (is (= :active (get-in (parse-edn set-response) [:data :ttt/state])))
+      (is (= 200 (:status detail)))
+      (is (= 200 (:status horizon)))
+      (is (= id (get-in (parse-edn horizon) [:data :items 0 :entity/id])))
+      (is (= 400 (:status invalid-bool)))
+      (is (= 200 (:status preview-response)))
+      (is (= :dry-run (get-in preview [:data :mode])))
+      (is (= 200 (:status apply-response)))
+      (is (= "apply" (get-in (parse-json apply-response) [:data :mode]))))))

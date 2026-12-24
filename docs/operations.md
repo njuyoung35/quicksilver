@@ -385,3 +385,45 @@ curl -fsS -X POST \
 ```
 
 - 본문 언급 추출은 URL과 이메일을 배제하고, 한국어 조사·문장부호로 경계를 나눈다. `@handle`은 활성 지칭 규칙으로, 코드는 **원문 대문자**이면서 숫자나 구분자(`-`/`_`)를 포함한 유연한 `:code`만 색인한다. 따라서 소문자 산문(`utf-8`, `sha-256`, `v1`)과 URL 안의 `TX-99`는 역추적 대상이 아니다.
+
+## 11. 시야 점검과 TTT 전환 운영
+
+`qs horizon`은 저장소의 앵커·TTT 사실과 TX-026 언급 역추적을 서버에서 읽어 `:lens/work`(기본)·`:lens/review`·`:lens/all`의 순수 시야를 보여 준다. 이 명령은 DB에 쓰지 않으며, `--all`은 숨겨진 행까지 보여 주고 `--include-archived`의 기본값은 `true`다. `--as-of`는 RFC3339로 미래·과거 시점의 시야를 미리 계산할 수 있다.
+
+```sh
+export QS_URL="http://127.0.0.1:18081"
+export QS_TOKEN="$READ_TOKEN"
+qs horizon --lens work
+qs horizon --lens review --as-of 2027-01-08T00:00:00Z
+qs horizon --lens work --format tsv   # 7열: tier, sign, state, idle, due, flags, id
+qs ttt queue --as-of 2027-01-11T00:00:00Z
+qs ttt show @aidlab --format edn
+```
+
+시야의 `pretty` 헤더는 lens, visible/total, focus WIP/한도와 `[OVERFLOW]`, flagged 수를 표시한다. 각 행은 `[tier] 표시기호 상태 idle Nd due Md !flag...` 형식이다. WIP 한도는 설정된 렌즈에만 적용되고, 투영의 `:zombie`·`:cooling`·`:stale`·`:expiring-soon`은 저장 상태를 바꾸지 않는 읽기 플래그다.
+
+TTT를 변경하는 명령은 모두 `:admin` 전용이다. 핸들 같은 비-UUID 대상은 먼저 서버에서 정본 앵커로 해소하며, 해소에 실패하면 변경 요청을 보내지 않는다. 가변 명령은 오프라인 스풀에 적재하지 않는다.
+
+```sh
+export QS_TOKEN="$ADMIN_TOKEN"
+qs ttt set @aidlab --state active --rule effort
+qs ttt snooze @old-proj --until 2027-01-10
+qs ttt move @aidlab inbox --rule manual
+qs ttt touch @aidlab
+qs ttt seal @aidlab
+qs ttt move @aidlab active            # 409: 명시 --unseal 필요
+qs ttt unseal @aidlab --to active
+```
+
+- `--rule`은 `effort`/`manual` 축약을 `:rule/effort`/`:rule/manual`로 정규화한다. `--until YYYY-MM-DD`는 설정 `:tz`(없으면 시스템 TZ)의 로컬 자정을 UTC Instant로 확장하고, 시간대가 붙은 RFC3339는 그대로 검증해 전달한다. `:snoozed`은 미래의 `--until`이 필수다.
+- `qs ttt tick`은 **기본 미리보기**다. `[DRY-RUN]` 배너와 `:checked`/`:transitioned`/`:extended`/항목 계획만 출력하며 DB와 언급 보호 계산을 변경하지 않는다. 실제 전이는 `--apply`를 명시했을 때만 수행한다. `--as-of`는 미리보기와 적용 모두에서 허용된다.
+- Janitor는 큐의 도래 항목을 1홉씩 평가한다. 유휴 만료 원인에 최근 언급이 있으면 `:extend`로 `touched-at`을 언급 시각까지 올리고 보관을 미룬다. `:sealed`·`:archived` 및 병합 앵커는 보호되며, 종단 상태로 들어간 일정의 `:ttt/due-at`은 물리 철회된다.
+
+```sh
+qs ttt tick --as-of 2027-01-11T00:00:00Z
+qs ttt tick --apply --as-of 2027-01-11T00:00:00Z
+qs ttt recompute
+qs export -o "$HOME/backups/quicksilver-$(date -u +%Y%m%dT%H%M%SZ).edn"
+```
+
+`recompute`는 현재 규칙표와 정본 사실의 차분으로 Derived `:ttt/due-at`만 갱신하고 `{:scanned N :updated M}`를 반환한다. `qs export`의 Primary 스냅샷에는 `:ttts` 정본만 담고 `:ttt/due-at`은 절대 쓰지 않는다. 복원 시 AVET 큐는 자동 다시 계산되며, 복원 뒤에는 `just backup-drill`과 위 `qs horizon`·`qs ttt queue`로 큐 생존을 확인한다.

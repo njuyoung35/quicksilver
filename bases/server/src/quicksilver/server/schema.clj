@@ -4,9 +4,11 @@
             [malli.core :as m]
             [malli.error :as me]
             [quicksilver.entity.api :as entity]
+            [quicksilver.horizon.api :as horizon]
             [quicksilver.log.api :as log]
             [quicksilver.proto.api :as proto]
-            [quicksilver.store.api :as store])
+            [quicksilver.store.api :as store]
+            [quicksilver.ttt.api :as ttt])
   (:import [java.time LocalDate]
            [java.time.format DateTimeParseException]
            [org.httpkit.server HttpServer]))
@@ -230,6 +232,32 @@
    [:scanned nat-int?]
    [:updated nat-int?]])
 
+(def horizon-data
+  [:map {:closed true}
+   [:lens [:map {:closed true}
+           [:lens/id [:enum :lens/work :lens/review :lens/all]]
+           [:lens/desc proto/non-blank-string]]]
+   [:as-of inst?]
+   [:summary horizon/horizon-summary]
+   [:items [:vector horizon/projected-entity]]])
+
+(def ttt-queue-data
+  [:map {:closed true}
+   [:as-of inst?]
+   [:items [:vector ttt/ttt-record]]
+   [:count nat-int?]])
+
+(def ttt-tick-report
+  [:map {:closed true}
+   [:mode [:enum :dry-run :apply]]
+   [:now inst?]
+   [:checked nat-int?]
+   [:transitioned nat-int?]
+   [:extended nat-int?]
+   [:items [:vector ttt/janitor-item]]])
+
+(def ttt-recompute-data rebuild-mentions-data)
+
 (def response-envelope
   [:or
    (success-envelope health-data)
@@ -247,7 +275,12 @@
    (success-envelope [:vector entity/anchor])
    (success-envelope entity/resolve-result)
    (success-envelope refs-data)
-   (success-envelope rebuild-mentions-data)
+   ;; Recompute and rebuild-mentions have the same report shape.
+   (success-envelope ttt-recompute-data)
+   (success-envelope horizon-data)
+   (success-envelope ttt-queue-data)
+   (success-envelope ttt/ttt-record)
+   (success-envelope ttt-tick-report)
    error-envelope])
 
 (def log-entry-body log/log-entry-input)
@@ -334,6 +367,51 @@
    [:tags {:optional true} [:set :keyword]]
    [:text {:optional true} [:string {:min 1}]]
    [:limit {:optional true} [:int {:min 1}]]])
+
+(def horizon-query
+  [:map {:closed true}
+   [:lens [:enum "work" "review" "all"]]
+   [:include-hidden? :boolean]
+   [:include-archived? :boolean]
+   [:as-of inst?]])
+
+(def ttt-queue-query
+  [:map {:closed true}
+   [:as-of inst?]
+   [:limit {:optional true} pos-int?]])
+
+(def ttt-set-body
+  [:map {:closed true}
+   [:ttt/target :uuid]
+   [:ttt/state ttt/ttt-state]
+   [:ttt/rule {:optional true} :keyword]
+   [:ttt/until {:optional true} proto/timestamp]
+   [:ttt/props {:optional true} proto/props-schema]])
+
+(def ttt-transition-body
+  (conj ttt/transition-input [:ttt/target :uuid]))
+
+(def ttt-touch-body
+  [:map {:closed true}
+   [:ttt/target :uuid]])
+
+(def ttt-tick-body
+  [:map {:closed true}
+   [:dry-run? {:optional true} :boolean]
+   [:as-of {:optional true} proto/timestamp]
+   [:limit {:optional true} pos-int?]])
+
+(defn- input-errors [input-schema]
+  (let [explain (m/explainer input-schema)]
+    (fn [input]
+      (some-> (explain input) me/humanize))))
+
+(def horizon-query-errors (input-errors horizon-query))
+(def ttt-queue-query-errors (input-errors ttt-queue-query))
+(def ttt-set-body-errors (input-errors ttt-set-body))
+(def ttt-transition-body-errors (input-errors ttt-transition-body))
+(def ttt-touch-body-errors (input-errors ttt-touch-body))
+(def ttt-tick-body-errors (input-errors ttt-tick-body))
 
 (def ^:private day-key-validator (m/validator day-key))
 (def ^:private day-key-explainer (m/explainer day-key))

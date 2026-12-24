@@ -538,6 +538,48 @@
             (is (= 201 (:status response)))
             (is (uuid? (get-in (parse-edn response) [:data :anchor/id])))))))))
 
+(deftest ttt-endpoint-role-matrix-test
+  (with-server (token-config)
+    (fn []
+      (let [admin (bearer admin-token)
+            read-only (bearer read-token)
+            append-only (bearer append-token)
+            invalid (bearer "wrong-token")
+            anchor (post-edn "/cmd/anchor" {} admin)
+            target (get-in (parse-edn anchor) [:data :anchor/id])
+            commands [["/cmd/ttt/set" {:ttt/target target :ttt/state :active}]
+                      ["/cmd/ttt/transition" {:ttt/target target :to :inbox}]
+                      ["/cmd/ttt/touch" {:ttt/target target}]
+                      ["/sys/ttt/tick" {:dry-run? false :as-of #inst "2020-01-01T00:00:00Z"}]
+                      ["/sys/ttt/recompute" {}]]]
+        (is (= 201 (:status anchor)))
+        (doseq [[path body] commands]
+          (testing path
+            (assert-unauthorized (post-edn path body nil) :missing-token)
+            (assert-unauthorized (post-edn path body invalid) :invalid-token)
+            (assert-forbidden (post-edn path body read-only) :admin :read)
+            (assert-forbidden (post-edn path body append-only) :admin :append)
+            (let [response (post-edn path body admin)]
+              (is (= 200 (:status response)))
+              (is (true? (:ok (parse-edn response)))))))
+        (doseq [path ["/q/horizon" "/q/ttt/queue" (str "/q/ttt/" target)]]
+          (testing path
+            (assert-unauthorized (get-edn path nil) :missing-token)
+            (assert-unauthorized (get-edn path invalid) :invalid-token)
+            (assert-forbidden (get-edn path append-only) :read :append)
+            (doseq [token [read-only admin]]
+              (let [response (get-edn path token)]
+                (is (= 200 (:status response)))
+                (is (true? (:ok (parse-edn response))))))))
+        (testing "the shared middleware authorizes before decoding or validating TTT commands"
+          (let [options {:accept "application/json" :content-type "application/json" :body "{"}]
+            (doseq [[token status code] [[append-only 403 "qs/unauthorized"]
+                                         [admin 400 "qs/invalid-input"]]]
+              (let [response (request "POST" "/sys/ttt/tick" (assoc options :authorization token))]
+                (is (= status (:status response)))
+                (is (str/starts-with? (:content-type response) "application/json"))
+                (is (match? {:ok false :error {:code code :details map?}} (parse-json response)))))))))))
+
 (deftest error-format-test
   (with-server (token-config)
     (fn []

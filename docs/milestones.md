@@ -59,7 +59,7 @@
 - [x] **`TX-025`**: 두 번째 도메인 `components/entity`(`:anchor/*`·`:desig/*`)와 저장소 연동. `components/proto`(Malli만 의존)로 공통 봉투·시간·스키마·`props`를 추출하고 유일성·병합·구버전 스냅샷 복원까지 검증([TX 원장](tx/2026-12.md#tx-025)).
 - [x] **`TX-026`**: HTTP·CLI 지칭 해석과 언급 역추적. `GET /q/resolve`·`/q/refs`, `qs anchor`·`qs ref`, Derived `:log/mention-keys`와 병합·핸들 재할당 기간 필터를 구현하고 HTTP 12경로 권한을 검증([TX 원장](tx/2026-12.md#tx-026)).
 - [x] **`TX-027`**: `components/ttt`·`:ttt/due-at` AVET 글로벌 큐, 최근 언급을 보호하는 Janitor, `components/horizon` 순수 시야 투영. `:ttts` Primary 정본과 파생 큐의 복원 경계를 검증([TX 원장](tx/2026-12.md#tx-027)).
-- [ ] **`TX-028`**: TTT·시야·Janitor의 HTTP·CLI 노출과 `bases/cli` 서브커맨드 분할. Babashka 무의존 경계를 유지.
+- [x] **`TX-028`**: TTT·시야·Janitor HTTP 8경로와 `qs horizon`·`qs ttt`, `bases/cli` 서브커맨드 모듈 분할. Babashka `:deps {}` 경계를 유지하고 Polylith Warning 207을 해소([TX 원장](tx/2026-12.md#tx-028)).
 - [ ] **`TX-029`**: `components/evt`의 단일 비인간 `:evt/*` 원장, 종류별 `retain-days` 정책표, 별도 `.edn.zst` 아카이브 및 GC. 참조되거나 고정된 이벤트를 보호하고 Primary 백업을 분리하며 Janitor 실행 결과를 `:ops/ttt-tick`으로 기록.
 
 ### M5 — 물리 문서·파생 검색·후속 인터페이스

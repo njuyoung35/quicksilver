@@ -8,6 +8,7 @@
             [reitit.ring.middleware.parameters :as parameters]
             [quicksilver.log.api :as log]
             [quicksilver.server.auth :as auth]
+            [quicksilver.server.routes-ttt :as routes-ttt]
             [quicksilver.server.schema :as schema]
             [quicksilver.store.api :as store])
   (:import [java.time Instant OffsetDateTime]
@@ -484,38 +485,49 @@
                                  [middleware/wrap-format-request muuntaja-options]
                                  parameters/parameters-middleware]})]
     (ring/router
-     [["/sys/health" {:get (endpoint :public (health-handler conn auth-runtime))}]
-      ["/sys/whoami" {:get (endpoint :authenticated (whoami-handler conn))}]
-      ["/sys/stats" {:get (endpoint :read (stats-handler conn))}]
-      ["/sys/export" {:get (endpoint :admin (export-handler conn))}]
-      ["/q/today" {:get (endpoint :read (today-handler conn))}]
-      ["/q/day/:day" {:get (endpoint :read (day-handler conn))}]
-      ["/q/logs" {:get (endpoint :read (logs-handler conn))}]
-      ["/q/props" {:get (endpoint :read (props-handler conn))}]
-      ["/q/resolve" {:get (endpoint :read (resolve-handler conn))}]
-      ["/q/anchors" {:get (endpoint :read (list-anchors-handler conn))}]
-      ["/q/anchors/:id" {:get (endpoint :read (anchor-detail-handler conn))}]
-      ["/q/refs" {:get (endpoint :read (refs-handler conn))}]
-      ["/cmd/log" {:post (endpoint :append (log-command-handler conn))}]
-      ["/cmd/logs" {:post (endpoint :append (logs-command-handler conn))}]
-      ["/cmd/day-focus" {:post (endpoint :admin (day-focus-command-handler conn))}]
-      ["/cmd/anchor" {:post (endpoint :admin (anchor-command-handler conn))}]
-      ["/cmd/anchor/archive" {:post (endpoint :admin
-                                              (anchor-status-command-handler
-                                               conn store/archive-anchor!))}]
-      ["/cmd/anchor/unarchive" {:post (endpoint :admin
-                                                (anchor-status-command-handler
-                                                 conn store/unarchive-anchor!))}]
-      ["/cmd/anchor/merge" {:post (endpoint :admin (merge-command-handler conn))}]
-      ["/cmd/desig" {:post (endpoint :admin (desig-command-handler conn))}]
-      ["/cmd/desig/retire" {:post (endpoint :admin
-                                            (desig-ref-command-handler
-                                             conn store/retire-desig!))}]
-      ["/cmd/desig/primary" {:post (endpoint :admin
+     (into
+      [["/sys/health" {:get (endpoint :public (health-handler conn auth-runtime))}]
+       ["/sys/whoami" {:get (endpoint :authenticated (whoami-handler conn))}]
+       ["/sys/stats" {:get (endpoint :read (stats-handler conn))}]
+       ["/sys/export" {:get (endpoint :admin (export-handler conn))}]
+       ["/q/today" {:get (endpoint :read (today-handler conn))}]
+       ["/q/day/:day" {:get (endpoint :read (day-handler conn))}]
+       ["/q/logs" {:get (endpoint :read (logs-handler conn))}]
+       ["/q/props" {:get (endpoint :read (props-handler conn))}]
+       ["/q/resolve" {:get (endpoint :read (resolve-handler conn))}]
+       ["/q/anchors" {:get (endpoint :read (list-anchors-handler conn))}]
+       ["/q/anchors/:id" {:get (endpoint :read (anchor-detail-handler conn))}]
+       ["/q/refs" {:get (endpoint :read (refs-handler conn))}]
+       ["/cmd/log" {:post (endpoint :append (log-command-handler conn))}]
+       ["/cmd/logs" {:post (endpoint :append (logs-command-handler conn))}]
+       ["/cmd/day-focus" {:post (endpoint :admin (day-focus-command-handler conn))}]
+       ["/cmd/anchor" {:post (endpoint :admin (anchor-command-handler conn))}]
+       ["/cmd/anchor/archive" {:post (endpoint :admin
+                                               (anchor-status-command-handler
+                                                conn store/archive-anchor!))}]
+       ["/cmd/anchor/unarchive" {:post (endpoint :admin
+                                                 (anchor-status-command-handler
+                                                  conn store/unarchive-anchor!))}]
+       ["/cmd/anchor/merge" {:post (endpoint :admin (merge-command-handler conn))}]
+       ["/cmd/desig" {:post (endpoint :admin (desig-command-handler conn))}]
+       ["/cmd/desig/retire" {:post (endpoint :admin
                                              (desig-ref-command-handler
-                                              conn store/set-primary-desig!))}]
-      ["/sys/rebuild-mentions" {:post (endpoint :admin
-                                                (rebuild-mentions-handler conn))}]])))
+                                              conn store/retire-desig!))}]
+       ["/cmd/desig/primary" {:post (endpoint :admin
+                                              (desig-ref-command-handler
+                                               conn store/set-primary-desig!))}]
+       ["/sys/rebuild-mentions" {:post (endpoint :admin
+                                                 (rebuild-mentions-handler conn))}]]
+      (routes-ttt/routes conn endpoint
+                         {:query-param query-param
+                          :parse-boolean-param parse-boolean-param
+                          :parse-limit parse-limit
+                          :parse-instant parse-instant
+                          :value->keyword value->keyword
+                          :invalid! invalid!
+                          :respond-ok #(success-response 200 % (store/tx-id conn))
+                          :error-response error-response
+                          :command-result #(store-envelope-response % 200)})))))
 
 (defn- exception->response [exception]
   (let [data (ex-data exception)

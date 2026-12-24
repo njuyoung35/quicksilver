@@ -1,6 +1,7 @@
 (ns quicksilver.cli.format
   "Pure output formatters for the Quicksilver CLI."
-  (:require [clojure.string :as str]
+  (:require [clojure.math :as math]
+            [clojure.string :as str]
             [quicksilver.cli.config :as config])
   (:import [java.time Instant ZoneId ZonedDateTime]
            [java.time.format DateTimeFormatter]
@@ -182,6 +183,36 @@
        (contains? data :exists?)
        (map? (:settings data))))
 
+(defn- ttt-record? [data]
+  (and (map? data)
+       (contains? data :ttt/target)
+       (contains? data :ttt/state)))
+
+(defn- horizon-data? [data]
+  (and (map? data)
+       (contains? data :lens)
+       (contains? data :summary)
+       (vector? (:items data))))
+
+(defn- ttt-queue-data? [data]
+  (and (map? data)
+       (contains? data :as-of)
+       (contains? data :count)
+       (vector? (:items data))))
+
+(defn- ttt-tick-data? [data]
+  (and (map? data)
+       (contains? data :mode)
+       (contains? data :checked)
+       (contains? data :transitioned)
+       (contains? data :extended)
+       (vector? (:items data))))
+
+(defn- recompute-data? [data]
+  (and (map? data)
+       (contains? data :scanned)
+       (contains? data :updated)))
+
 (defn- pretty-day-view [{:keys [day zone-id focus entries checkpoints retroactive-recorded]}]
   (let [view-zone (or zone-id (str (ZoneId/systemDefault)))
         options {:view-zone view-zone}]
@@ -346,6 +377,115 @@
          ", token id: " (if (nil? token-id) "nil" (str token-id))
          ", role: " (if (nil? role) "nil" (keyword-name role)))))
 
+(defn- instant-text [value]
+  (when value (str (->instant value))))
+
+(defn- number-text [value]
+  (cond
+    (nil? value) "-"
+    (integer? value) (str value)
+    (number? value) (let [number (double value)]
+                      (if (== number (math/rint number))
+                        (str (long number))
+                        (format "%.2f" number)))
+    :else (str value)))
+
+(defn- flag-texts [flags]
+  (sort (map keyword-name flags)))
+
+(defn- horizon-item-pretty
+  [{:keys [tier idle-days due-in-days flags] :ttt/keys [state]
+    :facts/keys [display-sign] :entity/keys [id]}]
+  (str "[" (keyword-name tier) "] "
+       (or (not-empty display-sign) (str id))
+       " " (keyword-name state)
+       " idle " (number-text idle-days) "d"
+       " due " (if (nil? due-in-days) "-" (str (number-text due-in-days) "d"))
+       (when (seq flags)
+         (str " " (str/join " " (map #(str "!" %) (flag-texts flags)))))))
+
+(defn- pretty-horizon
+  [{:keys [as-of summary items] :as data}]
+  (let [{:keys [lens-id total visible focus-wip wip-max wip-overflow? flagged-count]} summary
+        lens-name (or lens-id (get data :lens/id))
+        lens-name (if (keyword? lens-name) (name lens-name)
+                      (last (str/split (str lens-name) #"/")))
+        header (str "Lens: " lens-name
+                    " | visible " (or visible 0) "/" (or total 0)
+                    " | focus WIP: " (or focus-wip 0) "/"
+                    (if (nil? wip-max) "-" wip-max)
+                    (when wip-overflow? " [OVERFLOW]")
+                    " | flagged: " (or flagged-count 0))
+        body (if (seq items)
+               (str/join "\n" (map horizon-item-pretty items))
+               "no horizon items")]
+    (str header
+         (when as-of (str "\nAs of: " (instant-text as-of)))
+         "\n" body)))
+
+(defn- ttt-rule-name [record]
+  (keyword-name (or (:ttt/rule record) "-")))
+
+(defn- ttt-record-line
+  [{:ttt/keys [target state rule touched-at until due-at props]}]
+  (str target
+       " " (keyword-name state)
+       " " (keyword-name rule)
+       " idle since " (or (instant-text touched-at) "-")
+       " due " (or (instant-text due-at) "-")
+       (when until (str " until " (instant-text until)))
+       (when props (str " props " (pr-str props)))))
+
+(defn- pretty-ttt-record [record]
+  (str/join "\n"
+            (remove nil?
+                    [(str "Target: " (:ttt/target record))
+                     (str "State: " (keyword-name (:ttt/state record)))
+                     (str "Rule: " (ttt-rule-name record))
+                     (when-let [entered (:ttt/entered-at record)]
+                       (str "Entered: " (instant-text entered)))
+                     (when-let [touched (:ttt/touched-at record)]
+                       (str "Touched: " (instant-text touched)))
+                     (when-let [until (:ttt/until record)]
+                       (str "Until: " (instant-text until)))
+                     (when-let [due (:ttt/due-at record)]
+                       (str "Due: " (instant-text due)))
+                     (when (contains? record :ttt/props)
+                       (str "Props: " (pr-str (:ttt/props record))))])))
+
+(defn- pretty-ttt-queue [{:keys [as-of items] total :count}]
+  (str "As of: " (or (instant-text as-of) "-")
+       " | due: " (or total 0)
+       "\n"
+       (if (seq items)
+         (str/join "\n" (map ttt-record-line items))
+         "no due records")))
+
+(defn- pretty-ttt-tick
+  [{:keys [mode now checked transitioned extended items]}]
+  (let [banner (str "[" (if (= :apply mode) "APPLY" "DRY-RUN") "]"
+                    " checked " checked
+                    ", transitioned " transitioned
+                    ", extended " extended)
+        detail (map (fn [{:keys [action reason from to next-record]}]
+                      (let [{:ttt/keys [target touched-at due-at]} next-record]
+                        (if (= :extend action)
+                          (str "  extend " target " touched "
+                               (or (instant-text touched-at) "-")
+                               " due " (or (instant-text due-at) "-")
+                               " (" (keyword-name reason) ")")
+                          (str "  transition " target " "
+                               (keyword-name from) " -> " (keyword-name to)
+                               " due " (or (instant-text due-at) "-")
+                               " (" (keyword-name reason) ")"))))
+                    items)]
+    (str banner
+         "\nNow: " (or (instant-text now) "-")
+         (when (seq detail) (str "\n" (str/join "\n" detail))))))
+
+(defn- pretty-recompute [{:keys [scanned updated]}]
+  (str "scanned " (or scanned 0) ", updated " (or updated 0)))
+
 (defn- config-value-text [setting value]
   (case setting
     :format (if (keyword? value) (name value) (str value))
@@ -387,6 +527,11 @@
     (spool-status? data) (pretty-spool-status data)
     (append-data? data) (pretty-append data)
     (refs-data? data) (pretty-refs data)
+    (horizon-data? data) (pretty-horizon data)
+    (ttt-tick-data? data) (pretty-ttt-tick data)
+    (ttt-queue-data? data) (pretty-ttt-queue data)
+    (ttt-record? data) (pretty-ttt-record data)
+    (recompute-data? data) (pretty-recompute data)
     (anchor-detail? data) (pretty-anchor-detail data)
     (anchor-list-map? data) (pretty-anchor-list (:anchors data))
     (anchor? data) (pretty-anchor data)
@@ -469,6 +614,29 @@
                  (str (keyword-name (:desig/scheme desig)) " " (:desig/value desig))
                  "")])))
 
+(defn- horizon-tsv-row
+  [{:keys [tier idle-days due-in-days flags] :ttt/keys [state]
+    :facts/keys [display-sign] :entity/keys [id]}]
+  (str/join "\t"
+            [(keyword-name tier)
+             (or (not-empty display-sign) (str id))
+             (keyword-name state)
+             (str idle-days)
+             (if (nil? due-in-days) "-" (str due-in-days))
+             (str/join "," (flag-texts flags))
+             (str id)]))
+
+(defn- ttt-tsv-row
+  [{:ttt/keys [target state rule entered-at touched-at until due-at]}]
+  (str/join "\t"
+            [(str target)
+             (keyword-name state)
+             (keyword-name rule)
+             (or (instant-text entered-at) "-")
+             (or (instant-text touched-at) "-")
+             (or (instant-text until) "-")
+             (or (instant-text due-at) "-")]))
+
 (defn format-tsv
   "Render log records as tab-separated rows.
 
@@ -486,6 +654,15 @@
 
     (refs-data? data)
     (tsv-entries (:logs data))
+
+    (horizon-data? data)
+    (str/join "\n" (map horizon-tsv-row (:items data)))
+
+    (ttt-queue-data? data)
+    (str/join "\n" (map ttt-tsv-row (:items data)))
+
+    (ttt-record? data)
+    (ttt-tsv-row data)
 
     (anchor-list-map? data)
     (tsv-anchors (:anchors data))

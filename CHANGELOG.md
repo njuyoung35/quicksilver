@@ -4,6 +4,19 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.0.16] - 2026-12-24
+
+### Added
+
+- HTTP 8경로를 추가했습니다. `:read`의 `/q/horizon`·`/q/ttt/queue`·`/q/ttt/:id`와 `:admin`의 `/cmd/ttt/{set,transition,touch}`·`/sys/ttt/{tick,recompute}`가 TTT·시야를 노출하며, 서버 베이스가 Store 사실과 Horizon 투영을 조립합니다.
+- CLI에 `qs horizon`과 `qs ttt show|queue|set|move|touch|snooze|seal|unseal|tick|recompute`를 추가했습니다. `--until YYYY-MM-DD`는 설정 시간대의 자정을 UTC Instant로 확장하고, `qs ttt tick`은 기본 미리보기이며 `--apply`일 때만 커밋합니다.
+- `bases/cli`를 `opts.clj`와 `cmd/{log,sys,anchor,ttt}.clj`로 분리했습니다. `main/run`과 기존 명령·출력·종료 코드를 유지하며 `cmd/*` 상호 의존은 없습니다.
+
+### Changed
+
+- `qs horizon --format tsv`는 7열 고정 형식을 제공하고, `qs horizon`의 요약·항목은 `pretty`·`edn`·`tsv`로 확인할 수 있습니다. 서버의 `include-hidden`·`include-archived`는 문자열 `true`/`false`만 허용합니다.
+- `POST /sys/ttt/tick`은 본문 생략과 `:dry-run?` 미지정 시 미리보기로 동작합니다. `:sealed` 해제는 명시 `unseal` 전이로만 가능하며 가변 TTT 명령은 `:admin` 전용입니다.
+
 ## [0.0.15] - 2026-12-24
 
 ### Added
