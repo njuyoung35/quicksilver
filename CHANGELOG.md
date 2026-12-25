@@ -4,6 +4,23 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
+M0~M4(`TX-001`~`TX-030`) 완료 기준선 — 5원소 커널과 운영·백업 경계가 모두 갖춰진 첫 상주 배포 가능 릴리스.
+
+### Summary
+- **아키텍처 (Polylith):** 8개 컴포넌트(`id`, `proto`, `log`, `entity`, `ttt`, `horizon`, `evt`, `store`), 2개 베이스(`cli`, `server`), 3개 프로젝트(`cli`, `server`, `development`). `.clj-depend` 단방향 경계 잠금 및 `poly check` 경고 0건.
+- **3계층 저장 경계 (`ADR-0008`):**
+  - **Primary (복구 불가 정본):** 불변 발생체 `log`·자연 좌표 `day`, 프레게식 지속체 `:anchor/*`·`:desig/*`, 확정 시간 전이 `:ttt/*`. 무손실 `.edn` 스냅샷 + SHA-256 검증 + `just backup-drill` / `just restore`.
+  - **Aux (선택 보존 보조 원장):** 단일 비인간 원장 `:evt/*` (`dedupe-key` UUIDv5 멱등 적재, 보존 정책표, pin·Primary 참조 GC 보호, `zstd-jni` 분리 `.edn.zst` 아카이브 및 `just evt-{archive,verify,import,gc}`).
+  - **Derived (완전 재계산):** `:desig/unique-key`, `:log/mention-keys`(본문 `@handle`/대문자 `:code` 역추적), `:ttt/due-at`(AVET 글로벌 큐), DB 쓰기 0인 상위 읽기 렌즈 `components/horizon` (`:lens/work`, `:lens/review`, `:lens/all`).
+- **인터페이스 & 보안:**
+  - **HTTP (`bases/server`):** 37개 라우트, 256비트 `qs_` Bearer 토큰 + 3역할 권한 분리(`:read`, `:append`, `:admin`), `SIGTERM` 멱등 종료(`scripts/qs-server.sh`) 및 `systemd` 상주·타이머 런북.
+  - **CLI (`bases/cli`, Babashka `:deps {}` 무의존):** `qs add|logs|day|focus|sync|stats|props|whoami|export|anchor|ref|horizon|ttt|evt`, 불변 `qs add` 오프라인 스풀, `rg`/`fzf` 직결 TSV 출력.
+
+### Notes
+- `0.0.1`~`0.0.18` 구간은 M0~M4 개발 이력으로 아래에 보존하며, 본 `v0.1.0`부터 정식 SemVer 태깅을 시작함.
+
 ## [0.0.18] - 2026-12-24
 
 ### Added
