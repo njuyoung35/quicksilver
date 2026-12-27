@@ -4,4 +4,5 @@
  :compact-views #{}
  :vcs {:name "git"
        :auto-add false}
- :projects {"development" {:alias "dev"}}}
+ :projects {"development" {:alias "dev"}
+             "web" {:alias "web" :necessary ["workbench"]}}}

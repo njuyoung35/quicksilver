@@ -16,3 +16,8 @@ data/
 target/
 node_modules/
 .DS_Store
+# Web build and test output
+.shadow-cljs/
+projects/web/dist/
+projects/web/test-results/
+projects/web/playwright-report/

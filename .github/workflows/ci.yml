@@ -25,4 +25,26 @@ jobs:
         # bb check runs the CLI tests through projects/cli/bb.edn.
         run: mise x -- bb check
 
-  # Future: add web bundle and static hosting jobs after doctor passes.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          cache: false
+      - name: Install web dependencies
+        working-directory: projects/web
+        run: mise x -- npm ci
+      - name: Run focused CLJS tests
+        working-directory: projects/web
+        run: mise x -- npm run test:cljs
+      - name: Install Chromium for Playwright
+        working-directory: projects/web
+        run: mise x -- npx playwright install --with-deps chromium
+      - name: Run browser tests against a disposable backend
+        working-directory: projects/web
+        run: mise x -- npm run test:browser

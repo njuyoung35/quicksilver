@@ -18,4 +18,10 @@
           :server {:defined-by "^quicksilver\\.server\\..*"
                    :accesses-layers #{:id :proto :log :entity :ttt :horizon :store}}
           :cli    {:defined-by "^quicksilver\\.cli\\..*"
-                   :accesses-layers #{:id}}}}
+                   :accesses-layers #{:id}}
+          :ui     {:defined-by "^quicksilver\\.ui\\..*"
+                   :accesses-layers #{}}
+          :workbench {:defined-by "^quicksilver\\.workbench\\..*"
+                      :accesses-layers #{:ui :log :proto}}
+          :web    {:defined-by "^quicksilver\\.web\\..*"
+                   :accesses-layers #{:ui :workbench :id :log :proto}}}}

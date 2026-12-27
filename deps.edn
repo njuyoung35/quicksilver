@@ -18,6 +18,8 @@
                      quicksilver/horizon {:local/root "components/horizon"}
                      quicksilver/evt {:local/root "components/evt"}
                      quicksilver/store {:local/root "components/store"}
+                     quicksilver/ui {:local/root "components/ui"}
+                     quicksilver/workbench {:local/root "components/workbench"}
                      quicksilver/server {:local/root "bases/server"}
                      quicksilver/cli {:local/root "bases/cli"}
                      integrant/repl {:mvn/version "0.5.1"}
@@ -28,7 +30,9 @@
                    "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
   :nrepl {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}}}
   :test {:extra-paths ["components/id/test" "components/proto/test" "components/log/test"
-                        "components/entity/test" "components/store/test" "bases/server/test"]
+                        "components/entity/test" "components/store/test"
+                        "components/ui/test" "components/workbench/test"
+                        "bases/server/test"]
          :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"
                     "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"]}
   :fmt {:extra-deps {dev.weavejester/cljfmt {:mvn/version "0.16.6"}}

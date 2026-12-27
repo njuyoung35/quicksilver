@@ -16,7 +16,7 @@
 
 - 로컬·전역 `git config`의 `user.name`과 `user.email`은 변경하지 않습니다. 에이전트 커밋에는 모델명을 넣지 않고 `--author="DeepSeek Harness <deepseek-harness@noreply.deepseek.com>"`를 사용합니다.
 - 커밋 메시지는 Conventional Commits 형식인 `<type>(<scope>): <요약> [TX-xxx]`를 따릅니다.
-- 초기 개발 버전은 SemVer `0.0.x`를 사용하며, `TX-008`에서 `0.0.1`로 시작합니다. Git 태그는 사람이 생성하고 관리합니다.
+- 개발 버전은 SemVer `0.1.x`를 사용하며, `v0.1.0`은 M4(`TX-001`~`TX-030`) 기준선입니다. Git 태그와 릴리스는 사람이 생성하고 관리합니다.
 - 작업 변경분과 함께 해당 TX 문서와 관련 변경 이력·ADR을 하나의 커밋으로 묶습니다.
 - 명시적 지시 없이 `git push`를 실행하지 않습니다.
 

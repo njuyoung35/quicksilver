@@ -1,0 +1,5 @@
+{:paths ["src"]
+ :deps {metosin/malli {:mvn/version "0.20.0"}
+        no.cjohansen/replicant {:mvn/version "2026.07.1"}
+        no.cjohansen/nexus {:mvn/version "2026.08.1"}}
+ :aliases {:test {:extra-paths ["test"]}}}

@@ -94,6 +94,29 @@ fmt:
 test:
     mise x -- bb test
 
+# Install web dependencies from the committed npm lockfile.
+web-install:
+    cd projects/web && mise x -- npm ci
+
+# Run the web client preview with the local API reverse proxy (default port 4173).
+web-dev:
+    cd projects/web && mise x -- npm run dev
+
+# Build the release static web bundle into projects/web/dist.
+web-build:
+    cd projects/web && mise x -- npm run build
+
+# Run focused ClojureScript (Node) tests for the web client.
+web-test-cljs:
+    cd projects/web && mise x -- npm run test:cljs
+
+# Run Playwright browser tests against a disposable authenticated backend.
+web-test-browser:
+    cd projects/web && mise x -- npm run test:browser
+
+# Run the web CLJS and real-browser test suites.
+web-test: web-test-cljs web-test-browser
+
 # Run clj-kondo without the other checks.
 lint:
     mise x -- bb kondo

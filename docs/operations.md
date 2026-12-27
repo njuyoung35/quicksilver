@@ -565,3 +565,53 @@ journalctl --user -u quicksilver-evt-archive -n 50
 
 - 두 타이머를 같은 시각에 겹치지 않게 둔다. GC 타이머는 HTTP만 사용하고, 아카이브 타이머는 서버를 정지시키므로 주간 창구 밖에서는 수동으로 실행하지 않는다. `quicksilver-evt-archive.service`가 비정상 종료되어 서버가 내려간 경우에는 `systemctl --user start quicksilver.service`를 먼저 확인한다.
 - 아카이브 파일 보관 기간·복제 정책과 `evt-gc --purge-archived` 시점은 운영 정책으로 정한다. 최신 아카이브의 `just evt-verify ... --require-checksum`과 복원 드릴이 성공하기 전에는 이전 `.edn.zst`·`.sha256` 쌍을 삭제하지 않는다.
+
+## 13. 웹 워크벤치 미리보기·검증·TLS same-origin
+
+웹 클라이언트는 M4 HTTP API만 소비한다. 빌드 산출물은 `projects/web/dist/`이며, 정적 파일과 `/sys`·`/q`·`/cmd`가 **같은 출처**가 되도록 리버스 프록시를 둔다. 브라우저 코드에 서버 주소나 토큰을 번들하지 않는다. 배경은 [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md)를 따른다.
+
+### 13.1 로컬 미리보기
+
+```sh
+mise x -- just web-install
+mise x -- just web-dev
+```
+
+- 기본 웹 주소는 `http://127.0.0.1:4173`, API 프록시 기본값은 `http://127.0.0.1:18081`이다.
+- 다른 서버 포트는 `QS_API_ORIGIN=http://127.0.0.1:18082`로 지정한다. `QS_WEB_HOST=0.0.0.0`은 사설 LAN/Tailnet에서만 사용하고 공개 HTTP 노출은 하지 않는다.
+- 미리보기 서버는 `/sys`, `/q`, `/cmd`를 API로 프록시하고 나머지는 정적 파일로 제공한다. 캐시는 `no-store`/`no-cache`이며 개인 응답을 정적 캐시에 남기지 않는다.
+- 브라우저에서 연결 설정을 열고 **읽기 토큰**과 **추가 토큰**을 각각 입력한다. 토큰은 그 탭 메모리에만 있고 새로고침·탭 종료로 사라진다. admin 토큰은 입력하지 않는다.
+
+### 13.2 릴리스 빌드와 테스트
+
+```sh
+mise x -- just web-build
+mise x -- just web-test-cljs
+mise x -- just web-test-browser
+```
+
+- `web-test-cljs`는 shadow-cljs Node 테스트로 `components/id`·`components/log`의 JavaScript 시간·UUID·정렬 분기를 확인한다.
+- `web-test-browser`는 임시 DB·임시 인증 토큰·임시 API 서버·미리보기 서버를 띄우고 Playwright를 실행한다. 실행마다 `/tmp/qs-web-e2e`에 임시 자격 증명을 생성하므로 저장소에 시크릿을 커밋하지 않는다.
+- 이 환경의 Chromium이 처음이면 `cd projects/web && mise x -- npx playwright install chromium`으로 브라우저를 설치한다. Linux에서 시스템 라이브러리가 부족하면 같은 명령에 `--with-deps`를 사용한다. 실제 스마트폰·공개 HTTPS 검증은 별도다.
+
+### 13.3 TLS same-origin 정적+API 관문
+
+프로덕션에서는 TLS 종료 리버스 프록시가 `projects/web/dist`를 정적으로 제공하고 `/sys/*`, `/q/*`, `/cmd/*`를 루프백 API로 보낸다. 예를 들어 Caddy를 Tailscale 안에서만 열면 다음과 같다.
+
+```caddy
+quicksilver.tailnet.example {
+  @api path /sys/* /q/* /cmd/*
+  handle @api {
+    reverse_proxy 127.0.0.1:18081
+  }
+  handle {
+    root * /home/USER/quicksilver/projects/web/dist
+    file_server
+  }
+}
+```
+
+- `dist/`를 서버 루트로 공개하면 정적 자산만 노출된다. 저장소·DB·`tokens.edn`·`.local/`을 정적 루트에 두지 않는다.
+- 브라우저에서 API를 호출할 때는 항상 현재 출처의 상대 경로를 쓴다. CORS·교차 출처 API·쿼리 문자열 토큰을 추가하지 않는다.
+- HTTPS와 인증이 모두 없으면 사설 Tailnet/루프백을 벗어나지 않는다. 공개 터널·포트 포워딩·HTTP 평문은 사용하지 않는다.
+- PWA manifest·서비스 워커·IndexedDB 오프라인 스풀은 TX-036의 범위이며, 이 단계의 정적 셸 캐시는 없는 것이 정상이다.

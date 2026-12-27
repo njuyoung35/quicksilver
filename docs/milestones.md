@@ -11,9 +11,9 @@
 | **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `bases/cli`, `projects/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
 | **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id` | Tailscale, Bearer 토큰, `components/id`, EDN Lines 스풀, Datalevin EDN 백업, Babashka, SecureRandom, systemd | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 완료 |
 | **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`·`components/entity`·`components/ttt`·`components/horizon`·`components/evt`(활성) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 완료 |
-| **M5** | 사용자 문서 핸들, 파생 검색 캐시, 후속 인터페이스 | `/home/user/*`, `:doc/*`, 벡터 캐시, 모바일·`/mcp`·`/cal/*` 진입점(예정) | `.md`, CAS, Datalevin HNSW, PWA/Android, MCP, 캘린더 어댑터 후보 | 외부 파일 저장 충돌 확인, 정본과 독립된 캐시 재구축, 후속 인터페이스 경계 연동 | 예정 |
+| **M5** | 생활 접점 워크벤치: Capture·Today/Timeline·Knowledge 판정·Resume·Go TUI·오프라인 Pocket Capture·Calendar/Effort/Horizon | `components/ui`, `components/workbench`, `components/planning`, `bases/web`, `projects/web`, `native/tui`, `docs/knowledge` | Replicant/Nexus, shadow-cljs, ClojureScript, Playwright, Go Bubble Tea/Lip Gloss/Bubbles, PWA/IndexedDB | `TX-031`~`TX-038`의 실제 브라우저·TUI·오프라인·전체 회귀 검증, 동일 UUID 정확히 한 건, 기존 M4 API·복구 경계 유지 | 진행 |
 
-등록된 M0–M3 경로는 `/q/*`, `/cmd/*`, `/sys/*`다. `DEFAULT_USER = "user"`인 `/home/user/*`와 후속 어댑터 경로는 예약 상태이며 활성화는 각각의 후속 TX에서 결정한다.
+등록된 M0–M4 경로는 `/q/*`, `/cmd/*`, `/sys/*`다. M5 클라이언트도 같은 경로만 소비하며 서버 라우트·DB 스키마·권한 계약을 추가하지 않는다. `DEFAULT_USER = "user"`인 `/home/user/*`, `:doc/*`, MCP와 외부 캘린더 어댑터는 번호 없는 보류 항목이다.
 
 > **운영 전환점 (M2 → M3):** M2 완료 직후 최소 2주간 신규 추상화를 멈추고 `qs add`, `qs focus`, `qs today`로 일상 데이터를 축적한다. 속성 승격은 실제 반복 조회가 입증될 때 별도 TX에서 검토한다.
 
@@ -63,17 +63,25 @@
 - [x] **`TX-029`**: `components/evt`의 단일 비인간 `:evt/*` 원장, 종류별 `retain-days` 정책표, Primary 참조·핀 GC 보호, `zstd-jni` `.edn.zst` 분리 아카이브, Primary 스냅샷 격리와 Janitor `:ops/ttt-tick` 기록([TX 원장](tx/2026-12.md#tx-029)).
 - [x] **`TX-030`**: 비인간 `:evt/*` 원장을 HTTP 6경로·CLI(`qs evt`)·오프라인 `just evt-*` 래퍼로 노출하고 `qs horizon` TSV `%.2f`·CLI 테스트 정식 등록을 마감해 M4를 완료([TX 원장](tx/2026-12.md#tx-030)).
 
-### M5 — 물리 문서·파생 검색·후속 인터페이스
+### M5 — 생활 접점 워크벤치 (v0.1.x)
 
-- [ ] **`TX-031`**: 사용자 공간의 외부 `.md` 파일을 `:doc/*` 핸들로 연결. 에디터 undo/redo, `:doc/rev` CAS, Git 이력을 분리.
-- [ ] **`TX-032`**: Datalevin HNSW 벡터 인덱스를 Derived 검색 캐시로 도입. 정본 백업과 분리해 재구축을 검증하고, 실제 소비자가 있을 때만 `:cue/*` 결합 탐색을 검토.
-- [ ] **`TX-033+`**: PWA(IndexedDB 스풀) 또는 Android HTTP 캡처, `/mcp` 및 `/cal/*` 연동을 후속 TX로 검토. 모바일은 멱등 배치 적재와 결합하고, `/mcp`는 Malli 기반 Tool/Resource 후보(`latacora/mcp-sdk`, 대안 `plumcp`)를 검토한다.
+M5는 M4 커널을 유지하면서 사람의 하루와 계획을 다루는 클라이언트 접점을 만든다. Calendar/Effort/Atlas는 별도 저장소가 아니라 같은 기록·시야의 접근 관점이며, Atlas는 이번 M5에서 구현하지 않는다. 외부 캘린더 연동과 MCP는 별도 TX로 남긴다. 자세한 책임 구분은 [아키텍처](architecture.md#product-responsibility)와 [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md)를 따른다.
+
+- [x] **`TX-031`**: M5 Web 기반·Capture·TX 번호 재배정. Polylith `ui`/`workbench`/`web` 경계, Replicant/Nexus, in-memory read/append 토큰, same-origin EDN HTTP, 실제 브라우저 Capture, CLJS Node 테스트, Playwright 화면 크기·IME·401/재시도 검증.
+- [ ] **`TX-032`**: Today/Timeline. `/q/today`·`/q/day/:day`·`/q/logs` 재사용, 날짜·시간대·소급 지정, 로딩/빈/오류/권한 상태, 요청 경쟁 방지와 저장 확인 후 재조회.
+- [ ] **`TX-033`**: Knowledge와 계획 판정. `components/planning` 순수 `.cljc` 규칙·가용 시간·추정 요약, JVM/CLJS 동일 fixture, 지식 EDN 버전 경계.
+- [ ] **`TX-034`**: Candidate와 Resume. Today의 후보 작업·계획 선택, 명시적 기록만 실제 로그로 저장, Resume는 `:planning/resume` 사실만으로 투영.
+- [ ] **`TX-035`**: Go TUI. `native/tui` 독립 모듈, Bubble Tea/Lip Gloss/Bubbles, EDN HTTP 클라이언트, 60×20·80×24·120×32·160×40 검증.
+- [ ] **`TX-036`**: PWA·오프라인 Pocket Capture. 정적 셸만 캐시, IndexedDB outbox, 멱등 재시도·다중 탭·날짜 경계·권한 만료 복구.
+- [ ] **`TX-037`**: Calendar/Effort/Horizon 워크벤치. 기존 로그·`:day/focus`·앵커·시야 읽기만 사용하고 날짜·선택·스크롤 복귀를 보존.
+- [ ] **`TX-038`**: M5 경험 검증·패키징. 전체 품질 게이트, Go test/build, 브라우저·백업 드릴, 실행 문서·스크린샷, 8개 TX 커밋과 통합 PR.
 
 ---
 
 ## 3. 번호 미배정·보류 항목
 
 - **과거 기록 가져오기·속성 승격:** `qs import` 파이프라인(결정론적 UUIDv5, `:import/key` 보존, 재적재 시 `:inserted 0 :skipped N`)과 `inspect-props` 기반 상위 키 1~3개의 일회성 백필은 별도 TX에서 검토한다.
-- **캘린더 브리지:** `/cal/*`는 예약 상태다. Radicale(`.ics`), `vdirsyncer`(Google Calendar), DAVx5 컬렉션(`personal` / `shared-bridge` / `external-sub`) 및 `components/cal`을 통한 공통 시간축·`GET /q/today` 합류의 구체 번호는 `TX-033+`에서 별도 배정한다.
-- **시각 워크벤치:** 사용자 공간의 노트·프로젝트 작업대·아티팩트, 폴더 단위 tldraw 캔버스 및 `nextjournal/beholder` 워처는 후속 검토 대상이다.
+- **캘린더 브리지:** `/cal/*`와 외부 캘린더 어댑터는 번호 없는 보류 항목이다. Radicale(`.ics`), `vdirsyncer`(Google Calendar), DAVx5 컬렉션(`personal` / `shared-bridge` / `external-sub`) 및 `components/cal`을 통한 공통 시간축·`GET /q/today` 합류는 별도 TX에서 검토한다. `TX-037`은 외부 캘린더가 아니라 기존 로그·`:day/focus`의 Calendar Day/Week 읽기 관점만 다룬다.
+- **시각 워크벤치:** 사용자 공간의 노트·프로젝트 작업대·아티팩트, 폴더 단위 tldraw 캔버스, `nextjournal/beholder` 워처와 Atlas는 후속 검토 대상이다.
+- **문서 핸들·파생 검색:** 이전 M5 예약 번호였던 `TX-031` Doc(`:doc/*` 외부 `.md` 핸들·`:doc/rev` CAS·undo/redo)과 `TX-032` HNSW(Datalevin 벡터 Derived 캐시)는 각각 번호 없는 보류 항목으로 이동했다. 실제 파일 핸들·검색 소비자가 생길 때 별도 TX로 재승격한다.
 - **인프라와 도구:** [아키텍처의 보류·승격 기준](architecture.md#메타-속성-채택과-점진적-형식화)을 따른다. 데이터 백엔드가 3개 이상일 때 Pathom 3(EQL)을 검토한다. SCI·Missionary·Cognitect Transit 직접 도입은 필요 시 검토하며 현재 Muuntaja 협상과는 별개다.

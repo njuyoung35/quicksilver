@@ -4,6 +4,18 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+### Added
+
+- M5 `TX-031`의 M4 기준선 위에 웹 워크벤치 기반을 추가했습니다. `components/ui`가 테마 역할·`vloc`/container/view 명세·Hiccup primitive를, `components/workbench`가 순수 Capture 상태와 Nexus 효과 요청을, `bases/web`가 Replicant 렌더·Nexus effect·메모리 자격 증명·same-origin EDN HTTP를 담당합니다.
+- `projects/web`에 shadow-cljs 3.5.15, Node 22, Playwright 1.65.2 기반 빌드·정적 자산·미리보기 리버스 프록시·CLJS Node 테스트·실제 브라우저 테스트를 추가했습니다. `just web-install|web-dev|web-build|web-test-cljs|web-test-browser|web-test`로 실행합니다.
+- Capture 화면은 UUIDv7·발생 시각·IANA 시간대를 전송 전에 확정하고, 서버 timeout·401/403 후 같은 UUID payload를 재사용하며, 실패 시 초안을 유지합니다. read/append 토큰은 탭 메모리에만 보관하고 admin 토큰을 웹에 넣지 않습니다.
+- `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
+
+### Changed
+
+- `AGENTS.md`의 개발 SemVer 안내를 `0.1.x`로 갱신하고 `v0.1.0`을 M4 기준선으로 명시했습니다.
+- CI에 웹 CLJS·실제 브라우저 테스트 작업을 추가했고, 아키텍처에 Core/Knowledge/Life/Clients 제품 책임과 구 Workbench 자산 계승 판정을 기록했습니다.
+
 ## [0.1.0] - 2026-12-25
 
 M0~M4(`TX-001`~`TX-030`) 완료 기준선 — 5원소 커널과 운영·백업 경계가 모두 갖춰진 첫 상주 배포 가능 릴리스.
