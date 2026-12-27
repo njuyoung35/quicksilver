@@ -19,6 +19,7 @@ const mimeTypes = new Map([
   [".js", "text/javascript; charset=utf-8"],
   [".mjs", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"],
+  [".edn", "application/edn; charset=utf-8"],
   [".webmanifest", "application/manifest+json; charset=utf-8"],
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
@@ -119,6 +120,9 @@ const server = http.createServer((req, res) => {
   if (dev && relative.startsWith("/js/")) {
     root = devJsRoot;
     relative = relative.slice("/js/".length);
+  } else if (dev && relative.startsWith("/knowledge/")) {
+    root = path.resolve(projectRoot, "../../docs/knowledge");
+    relative = relative.slice("/knowledge/".length);
   } else if (dev && relative === "/js") {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     res.end("Not found\n");

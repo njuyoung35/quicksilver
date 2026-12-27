@@ -3,6 +3,8 @@
   this namespace never performs I/O or mutates state."
   (:require [clojure.string :as str]
             [quicksilver.log.api :as log]
+            [quicksilver.planning.api :as planning]
+            [quicksilver.workbench.candidate :as candidate-api]
             [quicksilver.workbench.date :as date]))
 
 (defn- state-apply [patch]
@@ -48,8 +50,32 @@
 (defn- online-changed [state online?]
   [(state-apply {:ui (assoc (:ui state) :ui/online? (boolean online?))})])
 
+(declare observations-load-request)
+
 (defn- read-configured? [state]
   (get-in state [:connection :connection/read-configured?]))
+
+(defn- parse-positive-int [value]
+  (let [text (str/trim (str value))]
+    (when (re-matches #"[1-9]\d*" text)
+      #?(:clj (Long/parseLong text)
+         :cljs (js/parseInt text 10)))))
+
+(def ^:private candidate-time-fields
+  #{:candidate/window-start :candidate/window-end
+    :candidate/prep-start :candidate/prep-end
+    :candidate/appointment1-start :candidate/appointment1-end
+    :candidate/appointment2-start :candidate/appointment2-end
+    :candidate/finish-start :candidate/finish-end})
+
+(def ^:private candidate-fields
+  (into candidate-time-fields
+        #{:candidate/name :candidate/estimate-min :candidate/continuous?
+          :candidate/prerequisites :candidate/equipment
+          :candidate/call-cancelled?}))
+
+(defn- validation-error [message]
+  {:kind :validation :message message :status nil :code nil})
 
 (defn- today-load-request
   "Start one Today request. A nil day requests server `/q/today`; otherwise load
@@ -156,12 +182,18 @@
       [])))
 
 (defn- mode-changed [state mode]
-  (if (contains? #{:today :capture} mode)
+  (if (contains? #{:today :capture :resume} mode)
     (let [base [(state-apply {:mode mode})]
-          next-state (assoc state :mode mode)]
-      (if (and (= mode :today) (read-configured? state))
-        (into base (today-load-request next-state (get-in state [:today :today/day])))
-        base))
+          next-state (assoc state :mode mode)
+          observations-status (get-in state [:observations :observations/status])]
+      (cond-> base
+        (and (= mode :today) (read-configured? state))
+        (into (today-load-request next-state (get-in state [:today :today/day])))
+
+        (and (= mode :resume)
+             (read-configured? state)
+             (not (contains? #{:loading :loaded} observations-status)))
+        (into (observations-load-request next-state))))
     []))
 
 (defn- connection-configure [state read-token append-token]
@@ -208,19 +240,52 @@
                       (nil? (:connection/error connection)))
         base [(state-apply {:connection (assoc connection :connection/open? (not healthy?))})]
         next-state (assoc state :connection connection)]
-    (if (and healthy?
-             (:connection/read-configured? connection)
-             (= :today (:mode state)))
-      (into base (today-load-request next-state (get-in state [:today :today/day])))
-      base)))
+    (cond-> base
+      (and healthy?
+           (:connection/read-configured? connection)
+           (= :today (:mode state)))
+      (into (today-load-request next-state (get-in state [:today :today/day])))
+
+      (and healthy? (:connection/read-configured? connection))
+      (into (observations-load-request next-state)))))
 
 (defn- capture-input [state value]
   [(state-apply {:capture (:capture (editing-capture state (or value "")))})])
 
+(defn- capture-props [state]
+  (let [capture (:capture state)
+        spent-text (str/trim (or (:capture/spent-min capture) ""))
+        spent (when-not (str/blank? spent-text)
+                (parse-positive-int spent-text))
+        resume (str/trim (or (:capture/resume capture) ""))
+        context (:capture/context capture)]
+    (cond
+      (and (not (str/blank? spent-text)) (nil? spent))
+      {:capture-props-error "실제 소요는 1분 이상의 정수로 입력해 주세요."}
+
+      :else
+      (let [props (cond-> {}
+                    spent (assoc :planning/spent-min spent)
+                    (:capture/outcome capture) (assoc :planning/outcome (:capture/outcome capture))
+                    (not (str/blank? resume)) (assoc :planning/resume resume)
+                    context (assoc :planning/action-kind (:capture/action-kind context)
+                                   :planning/action (:capture/action-title context)))]
+        {:capture-props (when (seq props) props)}))))
+
+(defn- same-capture-submission? [state]
+  (let [pending (get-in state [:capture :capture/pending])
+        draft (str/trim (get-in state [:capture :capture/draft] ""))
+        {props :capture-props error :capture-props-error} (capture-props state)]
+    (and (nil? error)
+         pending
+         (= draft (:log/body pending))
+         (= props (:log/props pending)))))
+
 (defn- capture-submit [state]
   (let [draft (str/trim (get-in state [:capture :capture/draft] ""))
         status (get-in state [:capture :capture/status])
-        pending (get-in state [:capture :capture/pending])]
+        pending (get-in state [:capture :capture/pending])
+        {props :capture-props error :capture-props-error} (capture-props state)]
     (cond
       (str/blank? draft)
       [(state-apply {:capture (-> (:capture state)
@@ -228,10 +293,16 @@
                                          :capture/error {:kind :validation
                                                          :message "한 줄 이상 입력해 주세요."}))})]
 
+      error
+      [(state-apply {:capture (-> (:capture state)
+                                  (assoc :capture/status :editing
+                                         :capture/error {:kind :validation
+                                                         :message error}))})]
+
       (contains? #{:preparing :sending} status)
       []
 
-      (and pending (= draft (:log/body pending)))
+      (same-capture-submission? state)
       [(state-apply {:capture (-> (:capture state)
                                   (assoc :capture/status :sending
                                          :capture/pending pending
@@ -239,11 +310,13 @@
        [:http/append-log pending]]
 
       :else
-      [(state-apply {:capture (-> (:capture state)
-                                  (assoc :capture/status :preparing
-                                         :capture/pending nil
-                                         :capture/error nil))})
-       [:capture/prepare {:body draft}]])))
+      (let [prepare (cond-> {:body draft}
+                      (seq props) (assoc :props props))]
+        [(state-apply {:capture (-> (:capture state)
+                                    (assoc :capture/status :preparing
+                                           :capture/pending nil
+                                           :capture/error nil))})
+         [:capture/prepare prepare]]))))
 
 (defn- capture-preparation-failed [state error]
   (if (= :preparing (get-in state [:capture :capture/status]))
@@ -269,21 +342,29 @@
              (nat-int? inserted)
              (nat-int? skipped)
              (pos? (+ inserted skipped)))
-      (let [current-draft (get-in state [:capture :capture/draft] "")
-            same-draft? (= (str/trim current-draft) (:log/body pending))
-            draft (if same-draft? "" current-draft)
+      (let [same-submission? (same-capture-submission? state)
+            current-draft (get-in state [:capture :capture/draft] "")
+            draft (if same-submission? "" current-draft)
             capture-day (log/instant->day (:log/at pending) (:log/tz pending))
-            base [(state-apply {:capture (assoc capture
-                                                :capture/draft draft
-                                                :capture/status (if same-draft? :saved :editing)
-                                                :capture/pending nil
-                                                :capture/receipt {:log/id id
-                                                                  :inserted inserted
-                                                                  :skipped skipped}
-                                                :capture/error nil)})]]
-        (if (and (read-configured? state) (date/valid-day? capture-day))
-          (into base (today-load-request state capture-day))
-          base))
+            next-capture (cond-> (assoc capture
+                                        :capture/draft draft
+                                        :capture/status (if same-submission? :saved :editing)
+                                        :capture/pending nil
+                                        :capture/receipt {:log/id id
+                                                          :inserted inserted
+                                                          :skipped skipped}
+                                        :capture/error nil)
+                           same-submission? (assoc :capture/spent-min ""
+                                                   :capture/outcome nil
+                                                   :capture/resume ""
+                                                   :capture/context nil))
+            base [(state-apply {:capture next-capture})]]
+        (cond-> base
+          (and (read-configured? state) (date/valid-day? capture-day))
+          (into (today-load-request state capture-day))
+
+          (read-configured? state)
+          (into (observations-load-request state))))
       [])))
 
 (defn- capture-fail [state id error]
@@ -304,6 +385,304 @@
                                      :capture/error nil)})
        [:http/append-log pending]]
       [])))
+
+(defn- knowledge-load [state]
+  (if (contains? #{:loading :loaded} (get-in state [:knowledge :knowledge/status]))
+    []
+    [(state-apply {:knowledge {:knowledge/status :loading
+                               :knowledge/version (get-in state [:knowledge :knowledge/version])
+                               :knowledge/rule (get-in state [:knowledge :knowledge/rule])
+                               :knowledge/error nil}})
+     [:http/load-knowledge]]))
+
+(defn- knowledge-loaded [_state data]
+  (let [version (when (map? data) (:knowledge/version data))
+        rule (when (map? data) (:rule/now data))
+        result (when (and (integer? version) (map? rule))
+                 (planning/evaluate rule {}))]
+    (if (and (integer? version)
+             (= 1 version)
+             (map? rule)
+             (map? result)
+             (contains? result :decision/state))
+      [(state-apply {:knowledge {:knowledge/status :loaded
+                                 :knowledge/version version
+                                 :knowledge/rule rule
+                                 :knowledge/error nil}})]
+      [(state-apply {:knowledge {:knowledge/status :error
+                                 :knowledge/version nil
+                                 :knowledge/rule nil
+                                 :knowledge/error "지원하지 않거나 잘못된 계획 지식입니다."}})])))
+
+(defn- knowledge-failed [_state message]
+  [(state-apply {:knowledge {:knowledge/status :error
+                             :knowledge/version nil
+                             :knowledge/rule nil
+                             :knowledge/error (or message "계획 지식을 불러오지 못했습니다.")}})])
+
+(defn- observations-load-request [state]
+  (if-not (read-configured? state)
+    []
+    (let [observations (:observations state)
+          request-id (inc (:observations/sequence observations))]
+      [(state-apply {:observations (assoc observations
+                                          :observations/status :loading
+                                          :observations/request-id request-id
+                                          :observations/sequence (inc (:observations/sequence observations))
+                                          :observations/error nil)})
+       [:http/load-observations request-id]])))
+
+(defn- observations-loaded [state request-id logs]
+  (if (and (integer? request-id)
+           (= request-id (get-in state [:observations :observations/request-id]))
+           (vector? logs))
+    [(state-apply {:observations (assoc (:observations state)
+                                        :observations/status :loaded
+                                        :observations/data logs
+                                        :observations/error nil)})]
+    []))
+
+(defn- observations-failed [state request-id error]
+  (if (and (integer? request-id)
+           (= request-id (get-in state [:observations :observations/request-id])))
+    [(state-apply {:observations (assoc (:observations state)
+                                        :observations/status :error
+                                        :observations/error error)})]
+    []))
+
+(defn- observations-refresh [state]
+  (observations-load-request state))
+
+(declare candidate-evaluate-actions)
+
+(defn- clear-window-resolution [candidate]
+  (assoc candidate :candidate/window-status :idle
+         :candidate/request-id nil
+         :candidate/resolved nil
+         :candidate/error nil))
+
+(defn- candidate-set [state field value]
+  (let [candidate (:candidate state)]
+    (if-not (contains? candidate-fields field)
+      []
+      (let [time-change? (contains? candidate-time-fields field)
+            [next-candidate error]
+            (cond
+              (= field :candidate/name)
+              [(assoc candidate :candidate/name (or value "")) nil]
+
+              (= field :candidate/estimate-min)
+              [(assoc candidate :candidate/estimate-min
+                      (when-not (str/blank? (str value)) (parse-positive-int value))) nil]
+
+              (contains? #{:candidate/continuous? :candidate/call-cancelled?} field)
+              [(assoc candidate field (boolean value)) nil]
+
+              (= field :candidate/prerequisites)
+              (let [value (if (keyword? value) value (keyword (str value)))]
+                (if (contains? #{:unknown :met :unmet} value)
+                  [(assoc candidate field value) nil]
+                  [candidate (validation-error "선행 준비 값을 해석하지 못했습니다.")]))
+
+              (= field :candidate/equipment)
+              (let [value (if (keyword? value) value (keyword (str value)))]
+                (if (contains? #{:unknown :ready :unavailable} value)
+                  [(assoc candidate field value) nil]
+                  [candidate (validation-error "장비 값을 해석하지 못했습니다.")]))
+
+              :else
+              (let [text (some-> value str str/trim)
+                    local-time (when-not (str/blank? text)
+                                 (when (date/valid-local-time? text) text))]
+                (if (and (not (str/blank? text)) (nil? local-time))
+                  [candidate (validation-error "시간은 HH:mm 형식으로 입력해 주세요.")]
+                  [(assoc candidate field local-time) nil])))]
+        (if error
+          [(state-apply {:candidate (assoc candidate :candidate/error error)})]
+          (let [cleared (cond-> next-candidate
+                          (or time-change? (= field :candidate/call-cancelled?))
+                          clear-window-resolution)
+                next-state (assoc state :candidate cleared)]
+            (if (and (= field :candidate/call-cancelled?)
+                     (= :resolved (get-in state [:candidate :candidate/window-status])))
+              (candidate-evaluate-actions next-state)
+              [(state-apply {:candidate cleared})])))))))
+
+(defn- candidate-evaluate-actions [state]
+  (let [candidate (:candidate state)
+        request-id (inc (:candidate/sequence candidate))
+        host (candidate-api/host-window-request state request-id)
+        base (assoc candidate
+                    :candidate/sequence (inc (:candidate/sequence candidate))
+                    :candidate/error nil)]
+    (cond
+      (:error host)
+      [(state-apply {:candidate (assoc base
+                                       :candidate/window-status :error
+                                       :candidate/request-id nil
+                                       :candidate/resolved nil
+                                       :candidate/error (validation-error (:error host)))})]
+
+      (:missing host)
+      [(state-apply {:candidate (assoc base
+                                       :candidate/window-status :unresolved
+                                       :candidate/request-id nil
+                                       :candidate/resolved nil)})]
+
+      :else
+      [(state-apply {:candidate (assoc base
+                                       :candidate/window-status :resolving
+                                       :candidate/request-id request-id
+                                       :candidate/resolved nil)})
+       [:host/resolve-candidate-window (:request host)]])))
+
+(defn- candidate-load-demo [state]
+  (let [candidate (:candidate state)
+        demo (assoc candidate
+                    :candidate/demo? true
+                    :candidate/name "검사 오류 재현"
+                    :candidate/estimate-min 35
+                    :candidate/continuous? true
+                    :candidate/window-start "19:00"
+                    :candidate/window-end "21:00"
+                    :candidate/prep-start "19:00"
+                    :candidate/prep-end "19:15"
+                    :candidate/appointment1-start "19:40"
+                    :candidate/appointment1-end "20:10"
+                    :candidate/appointment2-start "20:00"
+                    :candidate/appointment2-end "20:20"
+                    :candidate/finish-start "20:50"
+                    :candidate/finish-end "21:00"
+                    :candidate/prerequisites :met
+                    :candidate/equipment :ready
+                    :candidate/call-cancelled? false
+                    :candidate/selected nil
+                    :candidate/deferred? false
+                    :candidate/show-evidence? false
+                    :candidate/observation-ids []
+                    :candidate/error nil)
+        next-state (assoc state :candidate demo)]
+    (candidate-evaluate-actions next-state)))
+
+(defn- candidate-reset [state]
+  (let [candidate (:candidate state)
+        cleared (assoc candidate
+                       :candidate/demo? false
+                       :candidate/name ""
+                       :candidate/estimate-min nil
+                       :candidate/continuous? true
+                       :candidate/window-start nil
+                       :candidate/window-end nil
+                       :candidate/prep-start nil
+                       :candidate/prep-end nil
+                       :candidate/appointment1-start nil
+                       :candidate/appointment1-end nil
+                       :candidate/appointment2-start nil
+                       :candidate/appointment2-end nil
+                       :candidate/finish-start nil
+                       :candidate/finish-end nil
+                       :candidate/prerequisites :unknown
+                       :candidate/equipment :unknown
+                       :candidate/call-cancelled? false
+                       :candidate/selected nil
+                       :candidate/deferred? false
+                       :candidate/show-evidence? false
+                       :candidate/window-status :idle
+                       :candidate/request-id nil
+                       :candidate/resolved nil
+                       :candidate/error nil
+                       :candidate/observation-ids [])]
+    [(state-apply {:candidate cleared})]))
+
+(defn- candidate-evaluate [state]
+  (candidate-evaluate-actions state))
+
+(defn- candidate-window-resolved [state request-id resolved]
+  (let [candidate (:candidate state)]
+    (if (and (integer? request-id)
+             (= request-id (:candidate/request-id candidate))
+             (= :resolving (:candidate/window-status candidate)))
+      [(state-apply {:candidate (assoc candidate
+                                       :candidate/window-status :resolved
+                                       :candidate/resolved resolved
+                                       :candidate/error nil)})]
+      [])))
+
+(defn- candidate-window-failed [state request-id error]
+  (let [candidate (:candidate state)]
+    (if (and (integer? request-id)
+             (= request-id (:candidate/request-id candidate)))
+      [(state-apply {:candidate (assoc candidate
+                                       :candidate/window-status :error
+                                       :candidate/resolved nil
+                                       :candidate/error error)})]
+      [])))
+
+(defn- candidate-select [state kind]
+  (if (contains? #{:main :precheck} kind)
+    [(state-apply {:candidate (assoc (:candidate state) :candidate/selected kind)})]
+    []))
+
+(defn- candidate-record [state kind]
+  (let [candidate (:candidate state)
+        capture (:capture state)]
+    (if (or (:candidate/demo? candidate)
+            (not (contains? #{:main :precheck} kind))
+            (contains? #{:preparing :sending} (:capture/status capture)))
+      []
+      (let [title (candidate-api/action-title candidate kind)]
+        [(state-apply {:mode :capture
+                       :candidate (assoc candidate :candidate/selected kind)
+                       :capture (assoc capture
+                                       :capture/context {:capture/action-kind kind
+                                                         :capture/action-title title}
+                                       :capture/spent-min ""
+                                       :capture/outcome nil
+                                       :capture/resume ""
+                                       :capture/receipt nil
+                                       :capture/error nil
+                                       :capture/status :editing)})]))))
+
+(defn- candidate-defer [state]
+  [(state-apply {:candidate (assoc (:candidate state)
+                                   :candidate/deferred? true
+                                   :candidate/show-evidence? false)})])
+
+(defn- candidate-reconsider [state]
+  [(state-apply {:candidate (assoc (:candidate state) :candidate/deferred? false)})])
+
+(defn- candidate-toggle-evidence [state]
+  [(state-apply {:candidate (update (:candidate state) :candidate/show-evidence? not)})])
+
+(defn- candidate-toggle-observation [state id]
+  (let [ids (get-in state [:candidate :candidate/observation-ids])]
+    (if (uuid? id)
+      [(state-apply {:candidate (assoc (:candidate state)
+                                       :candidate/observation-ids
+                                       (if (some #(= id %) ids)
+                                         (vec (remove #(= id %) ids))
+                                         (conj (vec ids) id)))})]
+      [])))
+
+(defn- capture-field [state field value]
+  (let [capture (:capture state)]
+    [(state-apply {:capture (assoc capture field value
+                                   :capture/error nil)})]))
+
+(defn- capture-spent-changed [state value]
+  (capture-field state :capture/spent-min (or value "")))
+
+(defn- capture-outcome-changed [state value]
+  (let [outcome (cond
+                  (contains? #{:completed :incomplete :not-started} value) value
+                  (= "completed" value) :completed
+                  (= "incomplete" value) :incomplete
+                  (= "not-started" value) :not-started
+                  :else nil)]
+    (capture-field state :capture/outcome outcome)))
+
+(defn- capture-resume-changed [state value]
+  (capture-field state :capture/resume (or value "")))
 
 (def ^:private expanders
   {:ui/theme-toggle theme-toggle
@@ -332,7 +711,28 @@
    :capture/prepared capture-prepared
    :capture/ack capture-ack
    :capture/fail capture-fail
-   :capture/retry capture-retry})
+   :capture/retry capture-retry
+   :capture/spent-changed capture-spent-changed
+   :capture/outcome-changed capture-outcome-changed
+   :capture/resume-changed capture-resume-changed
+   :knowledge/load knowledge-load
+   :knowledge/loaded knowledge-loaded
+   :knowledge/failed knowledge-failed
+   :observations/refresh observations-refresh
+   :observations/loaded observations-loaded
+   :observations/failed observations-failed
+   :candidate/set candidate-set
+   :candidate/load-demo candidate-load-demo
+   :candidate/reset candidate-reset
+   :candidate/evaluate candidate-evaluate
+   :candidate/window-resolved candidate-window-resolved
+   :candidate/window-failed candidate-window-failed
+   :candidate/select candidate-select
+   :candidate/record candidate-record
+   :candidate/defer candidate-defer
+   :candidate/reconsider candidate-reconsider
+   :candidate/toggle-evidence candidate-toggle-evidence
+   :candidate/toggle-observation candidate-toggle-observation})
 
 (def expandable-actions (set (keys expanders)))
 

@@ -95,6 +95,19 @@
                  7)]
       (mod (+ h 5) 7))))
 
+(defn valid-local-time?
+  "Return true for a 24-hour HH:mm local clock label."
+  [value]
+  (and (string? value)
+       (boolean (re-matches #"(?:[01]\d|2[0-3]):[0-5]\d" value))))
+
+(defn ordered-local-times?
+  "Return true for two valid HH:mm labels whose first is earlier than the second."
+  [start end]
+  (and (valid-local-time? start)
+       (valid-local-time? end)
+       (neg? (compare start end))))
+
 (defn week-dates
   "Return Monday through Sunday of the local week containing day."
   [day]

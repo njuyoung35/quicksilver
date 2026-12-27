@@ -13,6 +13,14 @@
   (is (= "2023-12-31" (date/add-days "2024-01-01" -1)))
   (is (= "2026-12-28" (date/add-days "2026-12-27" 1)))
   (is (= "2026-12-26" (date/add-days "2026-12-27" -1)))
+  (testing "local clock labels for candidate windows"
+    (is (date/valid-local-time? "00:00"))
+    (is (date/valid-local-time? "23:59"))
+    (is (not (date/valid-local-time? "24:00")))
+    (is (not (date/valid-local-time? "9:00")))
+    (is (date/ordered-local-times? "19:00" "21:00"))
+    (is (not (date/ordered-local-times? "21:00" "19:00")))
+    (is (not (date/ordered-local-times? "19:00" "19:00"))))
   (testing "week and weekday boundaries"
     (is (= 6 (date/day-of-week "2026-12-27")))
     (is (zero? (date/day-of-week "2026-12-21")))

@@ -24,6 +24,6 @@
           :ui     {:defined-by "^quicksilver\\.ui\\..*"
                    :accesses-layers #{}}
           :workbench {:defined-by "^quicksilver\\.workbench\\..*"
-                      :accesses-layers #{:ui :log :proto}}
+                      :accesses-layers #{:ui :log :proto :planning}}
           :web    {:defined-by "^quicksilver\\.web\\..*"
                    :accesses-layers #{:ui :workbench :id :log :proto}}}}

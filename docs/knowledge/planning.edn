@@ -26,7 +26,9 @@
  {:canonical-file "docs/knowledge/planning.edn"
   :current-version 1
   :consumer "quicksilver.planning.api/evaluate는 규칙을 인자로 받는 순수 함수이며 이 파일을 직접 읽지 않는다. 호출자가 이 파일의 전체 :rule/now를 데이터로 전달한다. evaluator는 전달된 requires만 적용하므로 부분 규칙은 Version 1 정책을 약화한다."
-  :bundle "현재 구현은 이 파일을 앱 번들에 로딩하지 않는다. 향후 번들에 포함한다면 이 파일에서 생성한 파생물이어야 하고 :knowledge/version을 기록해야 한다. 손으로 유지하는 두 번째 정본을 두지 않는다."
+  :bundle "웹 앱은 이 파일에서 파생한 /knowledge/planning.edn 정적 자산을 시작 시 로딩한다. 빌드·개발 서버가 같은 정본을 제공하며 손으로 유지하는 두 번째 규칙을 두지 않는다. 번들에 포함하거나 파생물을 만들 때 :knowledge/version을 기록한다."
+  :web-asset "/knowledge/planning.edn"
+  :derived-from "docs/knowledge/planning.edn (single canonical file; build copy, not a second source)"
   :trust "EDN 확장과 규칙은 신뢰된 코드만 로딩한다. LLM은 어휘와 정책을 읽고 설명할 수 있지만 EDN을 실행하거나 규칙을 임의로 확장하지 않는다."
   :storage "이 지식은 Datalevin·HTTP·UI·Task/Plan 저장소에 직접 연결하지 않는다. 판정 결과를 저장하지 않는다."}
 
@@ -245,7 +247,14 @@
    :decision/text "동일 비교조건에서 완료되고 근거가 확인된 관측만 추정 표본으로 쓴다."
    :decision/why ["중단·미착수·누락·근거 미확인은 완료 사례가 아니다."
                   "표본이 없을 때 통계나 성공 확률을 발명하지 않는다."]
-   :decision/revisit-trigger "비교조건을 묶거나 가중치·확률을 도입하는 별도 지식 버전이 승인되는 경우"}]
+   :decision/revisit-trigger "비교조건을 묶거나 가중치·확률을 도입하는 별도 지식 버전이 승인되는 경우"}
+  {:decision/id :decision/web-knowledge-loading
+   :decision/status :accepted
+   :decision/text "웹 앱은 이 정본에서 파생한 /knowledge/planning.edn 정적 자산을 로딩한다."
+   :decision/why ["손으로 유지하는 두 번째 규칙을 만들지 않는다."
+                  "정적 자산이라 읽기 토큰 없이 후보 판단의 규칙을 확인할 수 있고, 비밀 정보를 포함하지 않는다."
+                  "지식 버전과 규칙 버전을 결과에 남겨 어느 정본으로 판단했는지 추적한다."]
+   :decision/revisit-trigger "지식이 여러 버전으로 분기되거나 동적으로 선택돼야 하는 별도 요구가 생기는 경우"}]
 
  :knowledge/open-questions
  [{:question/id :question/multi-task-packing
@@ -263,11 +272,7 @@
    :question/text "자동 추론·온톨로지·MCP·외부 registry가 필요한지."
    :question/current-boundary "현재는 사람이 읽는 지식과 명시적 데이터 evaluator만 둔다."
    :question/trigger "반복 조회와 실제 소비자가 확인되고 별도 승인이 있을 때만 검토한다."}
-  {:question/id :question/web-knowledge-loading
-   :question/status :open
-   :question/text "웹 앱이 정본 지식을 어떤 파생 자산으로 로딩할지."
-   :question/current-boundary "TX-033까지 웹 앱은 지식을 로딩하지 않고 규칙을 인자로 받는다."
-   :question/trigger "TX-034에서 후보 평가에 규칙이 필요해지면 단일 정본의 파생물과 버전 표시를 구현한다."}]
+  ]
 
  :review-conditions
  ["규칙 조건이나 허용 값이 늘어나면 knowledge 버전과 rule 버전을 올리고 evaluator 계약을 갱신한다."

@@ -65,12 +65,12 @@
 
 ### M5 — 생활 접점 워크벤치 (v0.1.x)
 
-M5는 M4 커널을 유지하면서 사람의 하루와 계획을 다루는 클라이언트 접점을 만든다. Calendar/Effort/Atlas는 별도 저장소가 아니라 같은 기록·시야의 접근 관점이며, Atlas는 이번 M5에서 구현하지 않는다. 외부 캘린더 연동과 MCP는 별도 TX로 남긴다. 자세한 책임 구분은 [아키텍처](architecture.md#product-responsibility)와 [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md), 계획 지식은 [ADR-0010](adr/ADR-0010-versioned-planning-knowledge-and-pure-evaluation.md)을 따른다.
+M5는 M4 커널을 유지하면서 사람의 하루와 계획을 다루는 클라이언트 접점을 만든다. Calendar/Effort/Atlas는 별도 저장소가 아니라 같은 기록·시야의 접근 관점이며, Atlas는 이번 M5에서 구현하지 않는다. 외부 캘린더 연동과 MCP는 별도 TX로 남긴다. 자세한 책임 구분은 [아키텍처](architecture.md#product-responsibility)와 [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md), 계획 지식은 [ADR-0010](adr/ADR-0010-versioned-planning-knowledge-and-pure-evaluation.md), 세션 후보와 로그 근거 Resume은 [ADR-0011](adr/ADR-0011-session-candidates-and-resume-log-evidence.md)을 따른다.
 
 - [x] **`TX-031`**: M5 Web 기반·Capture·TX 번호 재배정. Polylith `ui`/`workbench`/`web` 경계, Replicant/Nexus, in-memory read/append 토큰, same-origin EDN HTTP, 실제 브라우저 Capture, CLJS Node 테스트, Playwright 화면 크기·IME·401/재시도 검증.
 - [x] **`TX-032`**: Today/Timeline. `/q/today`·`/q/day/:day`·`/q/logs` 재사용, 날짜·시간대·소급 지정, 로딩/빈/오류/권한 상태, 요청 경쟁 방지와 저장 확인 후 재조회.
 - [x] **`TX-033`**: Knowledge와 계획 판정. `components/planning` 순수 `.cljc` 규칙·가용 시간·추정 요약, JVM/CLJS 동일 fixture, 지식 EDN 버전 경계.
-- [ ] **`TX-034`**: Candidate와 Resume. Today의 후보 작업·계획 선택, 명시적 기록만 실제 로그로 저장, Resume는 `:planning/resume` 사실만으로 투영.
+- [x] **`TX-034`**: Candidate와 Resume. 세션 임시 후보·가용 구간·장비/선행 준비 판단, 사용자 선택 완료 관측만의 추정, 명시적 가상 예시 경계, 사전 점검/선택/기록/근거/보기, 기존 Capture props와 Resume 파생.
 - [ ] **`TX-035`**: Go TUI. `native/tui` 독립 모듈, Bubble Tea/Lip Gloss/Bubbles, EDN HTTP 클라이언트, 60×20·80×24·120×32·160×40 검증.
 - [ ] **`TX-036`**: PWA·오프라인 Pocket Capture. 정적 셸만 캐시, IndexedDB outbox, 멱등 재시도·다중 탭·날짜 경계·권한 만료 복구.
 - [ ] **`TX-037`**: Calendar/Effort/Horizon 워크벤치. 기존 로그·`:day/focus`·앵커·시야 읽기만 사용하고 날짜·선택·스크롤 복귀를 보존.

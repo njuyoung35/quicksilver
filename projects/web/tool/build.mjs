@@ -25,4 +25,10 @@ fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 fs.cpSync(publicDir, dist, { recursive: true });
 fs.cpSync(builtJs, path.join(dist, "js"), { recursive: true });
-console.log(`Packaged static web assets into ${dist}`);
+const knowledge = path.resolve(projectRoot, "../../docs/knowledge");
+if (!fs.existsSync(path.join(knowledge, "planning.edn"))) {
+  console.error("Expected docs/knowledge/planning.edn was not found.");
+  process.exit(1);
+}
+fs.cpSync(knowledge, path.join(dist, "knowledge"), { recursive: true });
+console.log(`Packaged static web assets and planning knowledge into ${dist}`);

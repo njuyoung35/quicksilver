@@ -55,6 +55,22 @@
 - `normalize-entry`는 `[input]` 또는 `[input {:now inst :zone-id tz :preserve-sys-at? bool}]`을 받아 `{:ok true :data LogEntry}` 또는 `:qs/invalid-input` 오류 봉투를 반환한다. `:now`를 생략하면 현재 시각을 쓴다. 잘못된 시간대·날짜와 빈 본문은 거부한다.
 - 정규화 후 `:log/id`, `:log/at`, `:log/sys-at`, `:log/tz`, `:log/day`, `:log/kind`, `:log/body`가 필수다. `:log/tags`·`:log/props`는 선택이다.
 
+### 2.2.1 M5 후보 실행·재개 props (`TX-034`)
+
+기존 `:log/props` 자유 맵을 확장 계약 없이 사용하는 M5 언어다. 새 DB 속성·엔티티·HTTP 경로를 만들지 않는다. 값이 미상이면 키를 만들지 않는다.
+
+| Key | 값 | 의미 |
+|---|---|---|
+| `:planning/spent-min` | 양의 정수 | 사용자가 명시한 실제 소요 분. 계획/예상 소요는 넣지 않는다. |
+| `:planning/outcome` | `:completed`·`:incomplete`·`:not-started` | 사용자가 명시한 결과. 기록 아님 상태를 자동으로 만들지 않는다. |
+| `:planning/resume` | 비공백 문자열 | 다음에 이어서 볼 지점. 없으면 키 없음. |
+| `:planning/action-kind` | `:main`·`:precheck` | 선택한 후보 행동 문맥. 사전 점검 완료가 본 검사 완료를 뜻하지 않는다. |
+| `:planning/action` | 문자열 | 선택한 행동의 표시 이름. |
+
+- 위 props는 기존 `POST /cmd/log`의 Capture로만 기록한다. 자격은 기존 `:append` 토큰이다.
+- 관측 요약은 `:planning/outcome`·`:planning/spent-min`이 있는 기록 중 사용자가 직접 고른 집합만 사용한다. 선택 집합은 하나의 비교 조건으로 간주하며, 별도 비교 키를 영속화하지 않는다. 완료·근거·실제 소요가 없는 관측은 제외하고 표본이 없으면 추정하지 않는다.
+- Resume은 `:planning/resume`·실행 결과·소요가 있는 로그에서 파생한다. 기록 부재는 미수행의 증거가 아니다.
+
 ### 2.3 식별자와 일일 포매터
 
 - `:log/id`는 단일 UUID 타입(16바이트, EDN `#uuid`). ID를 생략하면 정규화에서 RFC 9562 UUIDv7을 생성하며, 재전송은 최초 ID를 재사용한다.

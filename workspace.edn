@@ -5,4 +5,4 @@
  :vcs {:name "git"
        :auto-add false}
  :projects {"development" {:alias "dev"}
-             "web" {:alias "web" :necessary ["workbench" "planning"]}}}
+             "web" {:alias "web" :necessary ["workbench"]}}}

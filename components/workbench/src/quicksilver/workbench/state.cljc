@@ -1,6 +1,11 @@
 (ns quicksilver.workbench.state
   "Pure initial state and state helpers. No clock, random, DOM, or network access.")
 
+(def ^:private default-plan-id #uuid "00000000-0000-7000-8000-000000000101")
+(def ^:private default-plan-revision-id #uuid "00000000-0000-7000-8000-000000000102")
+(def ^:private default-main-task-id #uuid "00000000-0000-7000-8000-000000000103")
+(def ^:private default-precheck-task-id #uuid "00000000-0000-7000-8000-000000000104")
+
 (defn- sidebar-default [viewport]
   (= :desktop viewport))
 
@@ -9,7 +14,8 @@
   The web host supplies the local date, IANA zones, viewport, origin URL, and
   online flag; presence of credentials is confirmed by a later host effect."
   ([] (initial-state {}))
-  ([{:keys [mode theme zone display-zone today viewport url online? sidebar-open?]
+  ([{:keys [mode theme zone display-zone today viewport url online? sidebar-open?
+            plan-id plan-revision-id main-task-id precheck-task-id]
      :or {mode :today
           theme :dark
           zone "UTC"
@@ -52,7 +58,50 @@
                 :capture/status :editing
                 :capture/pending nil
                 :capture/receipt nil
-                :capture/error nil}})))
+                :capture/error nil
+                :capture/spent-min ""
+                :capture/outcome nil
+                :capture/resume ""
+                :capture/context nil}
+      :knowledge {:knowledge/status :idle
+                  :knowledge/version nil
+                  :knowledge/rule nil
+                  :knowledge/error nil}
+      :observations {:observations/status :idle
+                     :observations/request-id nil
+                     :observations/sequence 0
+                     :observations/data []
+                     :observations/error nil}
+      :candidate {:candidate/demo? false
+                  :candidate/name ""
+                  :candidate/estimate-min nil
+                  :candidate/continuous? true
+                  :candidate/window-start nil
+                  :candidate/window-end nil
+                  :candidate/prep-start nil
+                  :candidate/prep-end nil
+                  :candidate/appointment1-start nil
+                  :candidate/appointment1-end nil
+                  :candidate/appointment2-start nil
+                  :candidate/appointment2-end nil
+                  :candidate/finish-start nil
+                  :candidate/finish-end nil
+                  :candidate/prerequisites :unknown
+                  :candidate/equipment :unknown
+                  :candidate/call-cancelled? false
+                  :candidate/selected nil
+                  :candidate/deferred? false
+                  :candidate/show-evidence? false
+                  :candidate/window-status :idle
+                  :candidate/request-id nil
+                  :candidate/sequence 0
+                  :candidate/resolved nil
+                  :candidate/error nil
+                  :candidate/observation-ids []
+                  :candidate/plan-id (or plan-id default-plan-id)
+                  :candidate/plan-revision-id (or plan-revision-id default-plan-revision-id)
+                  :candidate/main-task-id (or main-task-id default-main-task-id)
+                  :candidate/precheck-task-id (or precheck-task-id default-precheck-task-id)}})))
 
 (defn capture-busy? [state]
   (contains? #{:preparing :sending} (get-in state [:capture :capture/status])))

@@ -4,6 +4,7 @@
   (:require [clojure.string :as str]
             [nexus.core :as nexus]
             [replicant.dom :as r]
+            [quicksilver.id.api :as id]
             [quicksilver.ui.api :as ui]
             [quicksilver.web.effects :as effects]
             [quicksilver.workbench.api :as workbench]))
@@ -44,6 +45,7 @@
                           (.get "view"))]
     (case requested
       "capture" :capture
+      "resume" :resume
       "today" :today
       :today)))
 
@@ -69,6 +71,7 @@
     (let [placeholder (name value)]
       (cond
         (= "target.value" placeholder) (.-value (.-target event))
+        (= "target.checked" placeholder) (.-checked (.-target event))
         (= "key" placeholder) (.-key event)
         (= "ctrlKey" placeholder) (.-ctrlKey event)
         (= "metaKey" placeholder) (.-metaKey event)
@@ -104,8 +107,9 @@
    0))
 
 (defn- focus-mode! [mode]
-  (if (= :today mode)
-    (focus-selector! "#qs-main-content")
+  (case mode
+    :today (focus-selector! "#qs-main-content")
+    :resume (focus-selector! "#qs-main-content")
     (focus-selector! "#qs-capture-body")))
 
 (defn- restore-focus! [previous next-state]
@@ -242,7 +246,11 @@
                         :today (local-day zone)
                         :viewport (current-viewport)
                         :url (.-origin js/window.location)
-                        :online? (.-onLine js/navigator)}))]
+                        :online? (.-onLine js/navigator)
+                        :plan-id (id/uuid-v7)
+                        :plan-revision-id (id/uuid-v7)
+                        :main-task-id (id/uuid-v7)
+                        :precheck-task-id (id/uuid-v7)}))]
       (when-not root
         (throw (js/Error. "Missing #qs-root")))
       (reset! runtime {:root root :state state :last-state nil})
@@ -250,4 +258,5 @@
         (swap! runtime assoc :model model))
       (r/set-dispatch! replicant-dispatch)
       (install-listeners!)
-      (render!))))
+      (render!)
+      (dispatch! [[:knowledge/load]] {:replicant/trigger :quicksilver/init}))))

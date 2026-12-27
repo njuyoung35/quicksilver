@@ -3,12 +3,14 @@
   (:require [clojure.string :as str]
             [quicksilver.log.api :as log]
             [quicksilver.ui.api :as ui]
+            [quicksilver.workbench.candidate :as candidate-api]
             [quicksilver.workbench.date :as date]))
 
 (defn- mode-label [mode]
   (case mode
     :today "Today"
     :capture "Capture"
+    :resume "Resume"
     (name mode)))
 
 (defn- weekday-label [weekday]
@@ -106,7 +108,8 @@
 (defn- activity-bar [state]
   [:nav {:class "qs-activity" :aria-label "주요 작업"}
    (activity-button state :today "◷" "오늘" "activity-today")
-   (activity-button state :capture "✎" "기록" "activity-capture")])
+   (activity-button state :capture "✎" "기록" "activity-capture")
+   (activity-button state :resume "↺" "재개" "activity-resume")])
 
 (defn- calendar-day-button [state day]
   (let [selected? (= day (get-in state [:today :today/day]))
@@ -158,11 +161,12 @@
                    :on {:click [:ui/open-connection]}}
                   ["연결 설정"])]]]))
 
-(declare capture-sidebar)
+(declare capture-sidebar resume-sidebar)
 
 (defn- sidebar [state]
-  (if (= :today (:mode state))
-    (today-sidebar state)
+  (case (:mode state)
+    :today (today-sidebar state)
+    :resume (resume-sidebar state)
     (capture-sidebar state)))
 
 (defn- capture-sidebar [state]
@@ -187,7 +191,9 @@
        [:h2 {:class "qs-sidebar-section-title"} "입력"]
        [:p {:class "qs-meta-text"} "Enter는 줄바꿈, Ctrl/⌘ + Enter는 저장입니다."]
        [:p {:class "qs-meta-text"}
-        "저장 중에도 초안을 수정할 수 있습니다. 실패한 요청은 같은 UUID와 시각으로 다시 보냅니다."]]
+        "저장 중에도 초안을 수정할 수 있습니다. 실패한 요청은 같은 UUID와 시각으로 다시 보냅니다."]
+       [:p {:class "qs-meta-text"}
+        "실제 소요·결과·재개 메모는 선택 기록에만 넣고, 비워 둔 값은 :log/props에 기록하지 않습니다."]]
       (when (:capture/error capture)
         [:div {:class "qs-sidebar-section"}
          [:h2 {:class "qs-sidebar-section-title"} "마지막 오류"]
@@ -244,6 +250,51 @@
           "저장하지 않은 초안이 이 페이지에만 있습니다. 페이지를 닫으면 사라집니다.")])
      (capture-receipt-view capture)]))
 
+(defn- capture-context-view [capture]
+  (when-let [context (:capture/context capture)]
+    [:div {:class "qs-callout qs-capture-context" :data-testid "capture-context"}
+     [:p {:class "qs-callout-text"}
+      (str "선택한 후보: " (:capture/action-title context)
+           " · " (candidate-api/action-kind-label (:capture/action-kind context)))]
+     [:p {:class "qs-meta-text"}
+      "계획·예상 소요는 실적과 별개입니다. 실제 소요·결과·재개 메모는 아래 선택 기록에 남깁니다."]]))
+
+(defn- capture-optional-fields [capture]
+  [:details {:class "qs-capture-optional"
+             :data-testid "capture-optional"
+             :open (some? (:capture/context capture))}
+   [:summary {:class "qs-capture-optional-summary"
+              :data-testid "capture-optional-summary"}
+    "선택 기록 (실제 소요·결과·재개 메모)"]
+   [:div {:class "qs-capture-optional-grid"}
+    [:div {:class "qs-form-row"}
+     [:label {:class "qs-field-label" :for "qs-capture-spent"} "실제 소요 (분)"]
+     [:input {:id "qs-capture-spent" :class "qs-input" :type "number" :min 1
+              :step 1 :inputmode "numeric" :name "spent-min"
+              :value (or (:capture/spent-min capture) "")
+              :data-testid "capture-spent-min"
+              :on {:input [:capture/spent-changed :event/target.value]}}]]
+    [:div {:class "qs-form-row"}
+     [:label {:class "qs-field-label" :for "qs-capture-outcome"} "결과"]
+     [:select {:id "qs-capture-outcome" :class "qs-input" :name "outcome"
+               :value (or (:capture/outcome capture) "")
+               :data-testid "capture-outcome"
+               :on {:change [:capture/outcome-changed :event/target.value]}}
+      [:option {:value ""} "선택 안 함"]
+      [:option {:value "completed"} "완료"]
+      [:option {:value "incomplete"} "중단"]
+      [:option {:value "not-started"} "미착수"]]]
+    [:div {:class "qs-form-row qs-capture-optional-wide"}
+     [:label {:class "qs-field-label" :for "qs-capture-resume"} "재개 메모"]
+     [:textarea {:id "qs-capture-resume" :class "qs-input" :rows 2
+                 :name "resume" :spellcheck "false"
+                 :placeholder "다음에 이어서 볼 지점"
+                 :value (or (:capture/resume capture) "")
+                 :data-testid "capture-resume"
+                 :on {:input [:capture/resume-changed :event/target.value]}}]]]
+   [:p {:class "qs-meta-text"}
+    "비워 둔 값은 :log/props에 키를 만들지 않습니다. 자동 완료나 미상의 완료 처리도 하지 않습니다."]])
+
 (defn- capture-view [state]
   (let [capture (:capture state)
         busy? (capture-busy? capture)
@@ -260,6 +311,8 @@
                                 :on {:input [:capture/input :event/target.value]}})
                   [:p {:id "qs-capture-hint" :class "qs-field-hint"}
                    "Ctrl/⌘ + Enter로 저장합니다. IME 조합 중에는 제출하지 않습니다."]
+                  (capture-context-view capture)
+                  (capture-optional-fields capture)
                   [:div {:class "qs-capture-actions"}
                    (ui/button {:class "qs-button qs-button-primary"
                                :disabled busy?
@@ -483,6 +536,528 @@
                 :on {:change [:today/retroactive-toggle]}}]
        [:span {:class "qs-toggle-label"} "소급 기록 포함"]]]]))
 
+(defn- candidate-condition-label [condition]
+  (case condition
+    :membership "계획 포함"
+    :revision "계획 판"
+    :plan-state "계획 채택"
+    :task-state "Task 상태"
+    :prerequisites "선행 준비"
+    :resources "장비"
+    :window "연속 가용 구간"
+    (name condition)))
+
+(defn- candidate-observed-label [value]
+  (case value
+    :present "포함됨"
+    :absent "포함되지 않음"
+    :current "현재 판"
+    :superseded "대체됨"
+    :adopted "채택됨"
+    :draft "초안"
+    :paused "일시 중지"
+    :open "열림"
+    :done "완료"
+    :cancelled "취소됨"
+    :met "충족됨"
+    :unmet "미충족"
+    :ready "준비됨"
+    :unavailable "사용 불가"
+    :fits "연속 가능"
+    :too-short "연속 구간 부족"
+    :unknown "미확인"
+    :missing "입력 없음"
+    (name (or value :unknown))))
+
+(defn- candidate-state-label [decision knowledge]
+  (cond
+    (not= :loaded (:knowledge/status knowledge)) "규칙 확인 중"
+    (and (map? decision) (false? (:ok decision))) "판단 오류"
+    (nil? decision) "미확인"
+    :else (case (:decision/state decision)
+            :blocked "차단"
+            :unknown "미확인"
+            :eligible "가능"
+            "미확인")))
+
+(defn- candidate-state-class [decision knowledge]
+  (cond
+    (not= :loaded (:knowledge/status knowledge)) "is-unknown"
+    (and (map? decision) (false? (:ok decision))) "is-blocked"
+    (nil? decision) "is-unknown"
+    :else (case (:decision/state decision)
+            :blocked "is-blocked"
+            :unknown "is-unknown"
+            :eligible "is-eligible"
+            "is-unknown")))
+
+(defn- candidate-outcome-label [outcome]
+  (case outcome
+    :completed "완료"
+    :incomplete "중단"
+    :not-started "미착수"
+    :missing "미확인"
+    "결과 미기록"))
+
+(defn- candidate-decision-reasons [decision kind]
+  (cond
+    (nil? decision) nil
+
+    (and (map? decision) (false? (:ok decision)))
+    [:div {:class "qs-candidate-reasons" :data-testid (str "candidate-" (name kind) "-reasons")}
+     [:p {:class "qs-error-text" :role "alert"} (:message (:error decision))]]
+
+    :else
+    (let [blockers (:decision/blockers decision)
+          unknowns (:decision/unknowns decision)
+          state (:decision/state decision)]
+      [:div {:class "qs-candidate-reasons" :data-testid (str "candidate-" (name kind) "-reasons")
+             :data-decision-state (name state)}
+       (when (seq blockers)
+         [:div {:class "qs-reason-block"}
+          [:p {:class "qs-reason-title"} "확인된 차단"]
+          (into [:ul {:class "qs-reason-list"}]
+                (map (fn [{:keys [decision/condition decision/observed]}]
+                       [:li {:class "qs-reason-item is-blocked"
+                             :data-testid (str "candidate-" (name kind) "-blocker")}
+                        (str (candidate-condition-label condition) " · "
+                             (candidate-observed-label observed))])
+                     blockers))])
+       (when (seq unknowns)
+         [:div {:class "qs-reason-block"}
+          [:p {:class "qs-reason-title"} "미확인"]
+          (into [:ul {:class "qs-reason-list"}]
+                (map (fn [{:keys [decision/condition decision/observed decision/reason]}]
+                       [:li {:class "qs-reason-item is-unknown"
+                             :data-testid (str "candidate-" (name kind) "-unknown")}
+                        (str (candidate-condition-label condition) " · "
+                             (if (= :missing reason)
+                               "입력 없음"
+                               (candidate-observed-label observed)))])
+                     unknowns))])
+       (when (and (= state :eligible) (empty? blockers) (empty? unknowns))
+         [:p {:class "qs-reason-ok"}
+          "필요한 조건이 모두 확인되었습니다. 이 판단은 일정 확정이 아닙니다."])])))
+
+(defn- candidate-window-summary [projection]
+  (let [window (:project/window projection)
+        summary (:window/summary window)
+        error (:window/error window)]
+    [:div {:class "qs-candidate-window-summary" :data-testid "candidate-window-summary"}
+     (cond
+       error
+       [:p {:class "qs-error-text" :role "alert"}
+        (or (:message (:error error))
+            "가용 구간을 계산하지 못했습니다.")]
+
+       summary
+       (let [total (:window/total-minutes summary)
+             longest (or (get-in summary [:window/longest :window/minutes]) 0)
+             occupied (:window/occupied-minutes summary)
+             overlap (:window/occupied-overlap-minutes summary)]
+         [:div {:class "qs-window-summary-grid"}
+          [:p {:class "qs-window-summary-primary"}
+           (str "가용 합계 " total "분 · 최장 연속 " longest "분")]
+          [:p {:class "qs-meta-text"}
+           (str "점유 " occupied "분" (when (pos? overlap)
+                                     (str " · 겹침 " overlap "분")))]])
+
+       :else
+       [:p {:class "qs-meta-text"}
+        "가용 구간을 입력하고 평가하면 합계·최장 연속을 계산합니다."])]))
+
+(defn- candidate-action-record-label [record]
+  (if record
+    (let [props (:log/props record)
+          spent (:planning/spent-min props)]
+      (str "최근 기록: " (candidate-outcome-label (:planning/outcome props))
+           (when spent (str " · " spent "분"))
+           " · " (:log/body record)))
+    "기록 없음 · 실제 소요 미상"))
+
+(defn- candidate-action-view [state projection kind]
+  (let [action (if (= kind :main) (:project/main projection) (:project/precheck projection))
+        candidate (:project/candidate projection)
+        decision (:candidate/decision action)
+        knowledge (:project/knowledge projection)
+        selected? (= kind (:candidate/selected candidate))
+        demo? (:candidate/demo? candidate)
+        busy? (capture-busy? (:capture state))
+        record (:candidate/record action)
+        label (candidate-api/action-kind-label kind)
+        testid-prefix (if (= kind :main) "candidate-main" "candidate-precheck")
+        fit (:candidate/fit action)
+        estimate (:candidate/estimate-min action)]
+    [:section {:class "qs-candidate-action"
+               :data-testid (str testid-prefix "-action")}
+     [:div {:class "qs-candidate-action-head"}
+      [:div {}
+       [:p {:class "qs-eyebrow"} label]
+       [:h3 {:class "qs-candidate-action-title"}
+        (:candidate/title action)]]
+      [:div {:class "qs-candidate-action-badges"}
+       (when selected?
+         (ui/badge {:class "qs-candidate-selected" :data-testid (str testid-prefix "-selected")}
+                   "선택됨"))
+       (ui/badge {:class (str "qs-candidate-state " (candidate-state-class decision knowledge))
+                  :data-testid (str testid-prefix "-status")}
+                 (candidate-state-label decision knowledge))]]
+     [:p {:class "qs-meta-text"}
+      (str (if estimate (str "예상 " estimate "분") "예상 미입력")
+           (when (:candidate/continuous? action) " · 연속 필요")
+           (when (and fit (not (:candidate/continuous? action)))
+             (str " · 최장 연속 "
+                  (or (get-in fit [:window/summary :window/longest :window/minutes]) 0) "분")))]
+     (when (and (= kind :precheck) (not (:candidate/continuous? action)))
+       [:p {:class "qs-meta-text"}
+        "사전 점검은 별개 행동입니다. 완료해도 본 검사 완료로 바뀌지 않습니다."])
+     (candidate-decision-reasons decision kind)
+     (when (= kind :main)
+       [:p {:class "qs-meta-text"}
+        "M5는 연속 필요 여부와 무관하게 하나의 연속 가용 구간만 채웁니다."])
+     [:p {:class "qs-meta-text"
+          :data-testid (str testid-prefix "-task-state")}
+      "Task 상태: open (세션 임시) · 계획: 채택됨 · 현재 판"]
+     [:p {:class "qs-candidate-record-line"
+          :data-testid (str testid-prefix "-record")}
+      (candidate-action-record-label record)]
+     [:div {:class "qs-candidate-action-buttons"}
+      (ui/button {:class "qs-button qs-button-secondary"
+                  :aria-pressed (str selected?)
+                  :disabled demo?
+                  :data-testid (str testid-prefix "-select")
+                  :on {:click [:candidate/select kind]}}
+                 ["이 행동 선택"])
+      (ui/button {:class "qs-button qs-button-primary"
+                  :disabled (or demo? busy?)
+                  :data-testid (str testid-prefix "-record-button")
+                  :on {:click [:candidate/record kind]}}
+                 ["기록 남기기"])]
+     (when demo?
+       [:p {:class "qs-meta-text"}
+        "가상 예시에서는 선택·기록을 저장하지 않습니다."])]))
+
+(defn- candidate-field [{:keys [id label value testid on attrs] :as field}]
+  (let [field-name (:name field)
+        field-type (:type field)
+        input-type (or field-type "text")]
+    [:div {:class "qs-form-row"}
+     (when-not (= input-type "checkbox")
+       [:label {:class "qs-field-label" :for id} label])
+     (if (= input-type "select")
+       (into [:select (merge {:id id :class "qs-input" :name field-name
+                              :value (or value "") :data-testid testid :on on}
+                             attrs)]
+             (map (fn [option]
+                    [:option {:value (:value option)} (:label option)])
+                  (:options field)))
+       (if (= input-type "checkbox")
+         [:label {:class "qs-toggle qs-candidate-toggle" :for id}
+          [:input (merge {:id id :type "checkbox" :name field-name
+                          :checked (boolean value) :data-testid testid :on on}
+                         attrs)]
+          [:span {:class "qs-toggle-label"} label]]
+         [:input (merge {:id id :class "qs-input" :type input-type :name field-name
+                         :value (or value "") :data-testid testid :on on}
+                        attrs)]))]))
+
+(defn- candidate-pair-fields [candidate label start-key end-key start-id end-id]
+  [:div {:class "qs-candidate-pair"}
+   [:p {:class "qs-field-label"} label]
+   [:div {:class "qs-candidate-pair-inputs"}
+    [:input {:id start-id :class "qs-input" :type "time" :name (str start-key)
+             :value (or (get candidate start-key) "")
+             :aria-label (str label " 시작")
+             :data-testid start-id
+             :on {:change [:candidate/set start-key :event/target.value]}}]
+    [:span {:class "qs-pair-separator" :aria-hidden "true"} "–"]
+    [:input {:id end-id :class "qs-input" :type "time" :name (str end-key)
+             :value (or (get candidate end-key) "")
+             :aria-label (str label " 끝")
+             :data-testid end-id
+             :on {:change [:candidate/set end-key :event/target.value]}}]]])
+
+(defn- candidate-form [state]
+  (let [candidate (get state :candidate)
+        demo? (:candidate/demo? candidate)
+        window-label (if demo? "통화" "약속 2")]
+    [:details {:class "qs-candidate-form" :data-testid "candidate-form"}
+     [:summary {:class "qs-candidate-form-summary"} "후보 입력"]
+     [:form {:class "qs-candidate-form-body" :novalidate true
+             :on {:submit [:candidate/evaluate]}}
+      [:div {:class "qs-candidate-form-grid"}
+       (candidate-field {:id "qs-candidate-name" :label "작업명" :name "name"
+                         :value (:candidate/name candidate)
+                         :testid "candidate-name"
+                         :on {:input [:candidate/set :candidate/name :event/target.value]}})
+       (candidate-field {:id "qs-candidate-estimate" :label "예상 소요 (분)" :name "estimate"
+                         :type "number" :value (:candidate/estimate-min candidate)
+                         :testid "candidate-estimate"
+                         :attrs {:min 1 :step 1 :inputmode "numeric"}
+                         :on {:input [:candidate/set :candidate/estimate-min :event/target.value]}})
+       (candidate-field {:id "qs-candidate-equipment" :label "장비"
+                         :name "equipment" :type "select"
+                         :value (:candidate/equipment candidate)
+                         :testid "candidate-equipment"
+                         :options [{:value "unknown" :label "미확인"}
+                                   {:value "ready" :label "준비됨"}
+                                   {:value "unavailable" :label "사용 불가"}]
+                         :on {:change [:candidate/set :candidate/equipment :event/target.value]}})
+       (candidate-field {:id "qs-candidate-prerequisites" :label "선행 준비"
+                         :name "prerequisites" :type "select"
+                         :value (:candidate/prerequisites candidate)
+                         :testid "candidate-prerequisites"
+                         :options [{:value "unknown" :label "미확인"}
+                                   {:value "met" :label "충족됨"}
+                                   {:value "unmet" :label "미충족"}]
+                         :on {:change [:candidate/set :candidate/prerequisites :event/target.value]}})]
+      [:div {:class "qs-candidate-form-checks"}
+       (candidate-field {:id "qs-candidate-continuous" :label "연속 필요"
+                         :name "continuous" :type "checkbox"
+                         :value (:candidate/continuous? candidate)
+                         :testid "candidate-continuous"
+                         :on {:change [:candidate/set :candidate/continuous? :event/target.checked]}})]
+      [:div {:class "qs-candidate-window"}
+       [:p {:class "qs-field-label"} "가용 구간"]
+       [:div {:class "qs-candidate-pair-inputs"}
+        [:input {:id "qs-candidate-window-start" :class "qs-input" :type "time"
+                 :name "window-start" :value (or (:candidate/window-start candidate) "")
+                 :aria-label "가용 구간 시작" :data-testid "candidate-window-start"
+                 :on {:change [:candidate/set :candidate/window-start :event/target.value]}}]
+        [:span {:class "qs-pair-separator" :aria-hidden "true"} "–"]
+        [:input {:id "qs-candidate-window-end" :class "qs-input" :type "time"
+                 :name "window-end" :value (or (:candidate/window-end candidate) "")
+                 :aria-label "가용 구간 끝" :data-testid "candidate-window-end"
+                 :on {:change [:candidate/set :candidate/window-end :event/target.value]}}]]]
+      [:details {:class "qs-candidate-occupied" :data-testid "candidate-occupied" :open demo?}
+       [:summary {:class "qs-candidate-occupied-summary"} "준비·약속·마무리 시간 (선택)"]
+       [:div {:class "qs-candidate-occupied-grid"}
+        (candidate-pair-fields candidate "준비" :candidate/prep-start :candidate/prep-end
+                               "candidate-prep-start" "candidate-prep-end")
+        (candidate-pair-fields candidate "약속 1" :candidate/appointment1-start
+                               :candidate/appointment1-end "candidate-appointment1-start"
+                               "candidate-appointment1-end")
+        (candidate-pair-fields candidate window-label :candidate/appointment2-start
+                               :candidate/appointment2-end "candidate-appointment2-start"
+                               "candidate-appointment2-end")
+        (candidate-pair-fields candidate "마무리" :candidate/finish-start :candidate/finish-end
+                               "candidate-finish-start" "candidate-finish-end")]]
+      [:div {:class "qs-candidate-form-actions"}
+       (ui/button {:class "qs-button qs-button-primary" :type "submit"
+                   :data-testid "candidate-evaluate"}
+                  ["평가"])
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :data-testid "candidate-reset"
+                   :on {:click [:candidate/reset]}}
+                  ["초기화"])]]]))
+
+(defn- candidate-observation-row [state entry]
+  (let [selected (set (get-in state [:candidate :candidate/observation-ids]))
+        props (:log/props entry)
+        id (:log/id entry)
+        outcome (:planning/outcome props)
+        spent (:planning/spent-min props)
+        when-info (candidate-api/log-local-day-time entry (get-in state [:session :session/display-zone]))]
+    [:li {:class "qs-observation-row" :data-testid "candidate-observation-row"}
+     [:label {:class "qs-toggle qs-observation-toggle" :for (str "qs-observation-" id)}
+      [:input {:id (str "qs-observation-" id) :type "checkbox"
+               :checked (contains? selected id)
+               :data-testid (str "candidate-observation-" id)
+               :on {:change [:candidate/toggle-observation id]}}]
+      [:span {:class "qs-observation-label"}
+       (str (:log/body entry) " · " (:log/day when-info)
+            (when (not= :day (:local-time when-info)) (str " " (:local-time when-info)))
+            " · " (candidate-outcome-label outcome)
+            (when spent (str " · " spent "분")))]]]))
+
+(defn- candidate-estimate-summary [projection]
+  (let [estimate (:project/estimate projection)
+        selected (get-in projection [:project/candidate :candidate/observation-ids])]
+    [:div {:class "qs-estimate-summary" :data-testid "candidate-estimate-summary"}
+     (cond
+       (nil? estimate)
+       [:p {:class "qs-meta-text"}
+        (if (seq selected)
+          "선택한 관측을 계산하지 못했습니다."
+          "선택한 관측이 없습니다. 예상 소요만 사용하며 성공 추정을 만들지 않습니다.")]
+
+       (and (map? estimate) (false? (:ok estimate)))
+       [:p {:class "qs-error-text" :role "alert"} (:message (:error estimate))]
+
+       (= :known (:estimate/state estimate))
+       [:div {:class "qs-estimate-known"}
+        [:p {:class "qs-window-summary-primary"}
+         (str "표본 " (:estimate/sample-count estimate) "건 · 중앙값 "
+              (:estimate/median-minutes estimate) "분 · 최소 "
+              (:estimate/min-minutes estimate) "분 · 최대 "
+              (:estimate/max-minutes estimate) "분")]
+        [:p {:class "qs-meta-text"}
+         (str "근거 " (count (:estimate/evidence-ids estimate)) "건: "
+              (str/join ", " (map short-id (:estimate/evidence-ids estimate))))]
+        (when (some pos? (vals (:estimate/exclusion-counts estimate)))
+          [:p {:class "qs-meta-text"}
+           (str "제외: " (pr-str (:estimate/exclusion-counts estimate)))])]
+
+       :else
+       [:div {:class "qs-estimate-unknown"}
+        [:p {:class "qs-meta-text"}
+         "선택한 관측에 완료·근거·실제 소요가 확인된 표본이 없습니다. 추정하지 않습니다."]
+        (when (seq (:estimate/exclusions estimate))
+          [:p {:class "qs-meta-text"}
+           (str "제외 " (count (:estimate/exclusions estimate)) "건의 이유를 기록했습니다.")])])]))
+
+(defn- candidate-evidence [state projection]
+  (let [knowledge (:project/knowledge projection)
+        rule (:knowledge/rule knowledge)
+        plan (:project/plan projection)
+        window (:project/window projection)
+        observations (:project/observations projection)
+        candidates (candidate-api/observation-candidates state)]
+    [:div {:class "qs-candidate-evidence" :data-testid "candidate-evidence"}
+     [:h3 {:class "qs-section-title"} "판단 근거"]
+     [:div {:class "qs-evidence-grid"}
+      [:div {}
+       [:p {:class "qs-field-label"} "Knowledge"]
+       [:p {:class "qs-meta-text"}
+        (str "문서 버전 " (:knowledge/version knowledge)
+             (when rule (str " · 규칙 " (name (:rule/id rule)) " v" (:rule/version rule))))]]
+      [:div {}
+       [:p {:class "qs-field-label"} "세션 임시 계획"]
+       [:p {:class "qs-meta-text" :data-testid "candidate-plan-id"}
+        (str "plan " (:plan-id plan))]
+       [:p {:class "qs-meta-text" :data-testid "candidate-revision-id"}
+        (str "revision " (:plan-revision-id plan))]
+       [:p {:class "qs-meta-text" :data-testid "candidate-task-id"}
+        (str "main task " (get-in projection [:project/main :candidate/task-id]))]]
+      [:div {}
+       [:p {:class "qs-field-label"} "가용 구간"]
+       (when (:window/summary window)
+         [:p {:class "qs-meta-text"}
+          (str "원시 점유 " (get-in window [:window/summary :window/occupied-raw-minutes])
+               "분 · 합집합 " (get-in window [:window/summary :window/occupied-minutes])
+               "분 · 겹침 " (get-in window [:window/summary :window/occupied-overlap-minutes])
+               "분")])
+       [:p {:class "qs-meta-text"}
+        (str "조회/평가 시간대: " (get-in state [:session :session/zone]))]]
+      [:div {}
+       [:p {:class "qs-field-label"} "사용자 선택 관측"]
+       (cond
+         (not (get-in state [:connection :connection/read-configured?]))
+         [:p {:class "qs-meta-text"}
+          "읽기 토큰을 연결하면 실제 완료 기록 중에서 동질적인 관측을 선택할 수 있습니다."]
+
+         (= :loading (:observations/status observations))
+         [:p {:class "qs-meta-text"} "기록된 관측을 불러오는 중…"]
+
+         (= :error (:observations/status observations))
+         [:div {}
+          [:p {:class "qs-error-text" :role "alert"}
+           (or (:message (:observations/error observations)) "관측을 불러오지 못했습니다.")]
+          (ui/button {:class "qs-button qs-button-secondary"
+                      :data-testid "candidate-observations-refresh"
+                      :on {:click [:observations/refresh]}}
+                     ["관측 다시 불러오기"])]
+
+         (empty? candidates)
+         [:p {:class "qs-meta-text"}
+          "기록된 실행 관측이 없습니다. 계획한 예상 소요는 실제 소요 증거가 아닙니다."]
+
+         :else
+         [:div {}
+          [:p {:class "qs-meta-text"}
+           "같은 비교 조건으로 간주할 관측을 직접 선택합니다."]
+          (into [:ul {:class "qs-observation-list"}]
+                (map #(candidate-observation-row state %)) candidates)
+          (candidate-estimate-summary projection)])]]]))
+
+(defn- candidate-deferred-view [_state]
+  (ui/card {:class "qs-candidate-card qs-candidate-deferred"
+            :data-testid "candidate-card"}
+           [[:div {:class "qs-candidate-head"}
+             [:div {}
+              [:p {:class "qs-eyebrow"} "오늘의 후보"]
+              [:h2 {:class "qs-section-title"} "오늘의 후보를 나중에 보기로 표시했습니다."]]
+             (ui/badge {:class "qs-candidate-state is-unknown" :data-testid "candidate-status"}
+                       "나중에 보기")]
+            [:p {:class "qs-meta-text"}
+             "세션 표시만 바뀌었습니다. 계획·Task·기록은 자동으로 변경되지 않았습니다."]
+            (ui/button {:class "qs-button qs-button-secondary"
+                        :data-testid "candidate-reconsider"
+                        :on {:click [:candidate/reconsider]}}
+                       ["다시 보기"])]))
+
+(defn- candidate-card [state]
+  (let [candidate (get state :candidate)
+        projection (candidate-api/project state)
+        decision (get-in projection [:project/main :candidate/decision])
+        knowledge (:project/knowledge projection)
+        selected (:candidate/selected candidate)
+        demo? (:candidate/demo? candidate)]
+    (if (:candidate/deferred? candidate)
+      (candidate-deferred-view state)
+      (ui/card {:class "qs-candidate-card" :data-testid "candidate-card"}
+               [[:div {:class "qs-candidate-head"}
+                 [:div {}
+                  [:p {:class "qs-eyebrow"} "오늘의 후보"]
+                  [:h2 {:class "qs-section-title" :data-testid "candidate-heading"}
+                   "지금 할 수 있는 작은 행동"]]
+                 (ui/badge {:class (str "qs-candidate-state "
+                                        (candidate-state-class decision knowledge))
+                            :data-testid "candidate-status"}
+                           (candidate-state-label decision knowledge))]
+                [:p {:class "qs-meta-text"}
+                 "세션 안의 임시 계획 판과 Task에 대한 판단입니다. 저장된 계획을 만들거나 일정을 확정하지 않습니다."]
+                [:div {:class "qs-candidate-demo-bar"}
+                 (ui/button {:class "qs-button qs-button-secondary"
+                             :data-testid "candidate-load-demo"
+                             :on {:click [:candidate/load-demo]}}
+                            ["가상 예시로 보기"])
+                 (when demo?
+                   (ui/badge {:class "qs-candidate-demo-badge"
+                              :data-testid "candidate-demo-badge"}
+                             "가상 예시 · 실제 일정 아님"))]
+                (when demo?
+                  [:div {:class "qs-candidate-demo-controls"}
+                   [:p {:class "qs-meta-text" :data-testid "candidate-demo-note"}
+                    "19:00–21:00 예시입니다. 개인 일정처럼 섞지 않도록 이 예시에서는 선택·기록을 저장하지 않습니다. 초기화 후 실제 조건을 입력해 주세요."]
+                   [:label {:class "qs-toggle qs-candidate-toggle" :for "qs-candidate-call-cancelled"}
+                    [:input {:id "qs-candidate-call-cancelled" :type "checkbox"
+                             :name "call-cancelled"
+                             :checked (:candidate/call-cancelled? candidate)
+                             :data-testid "candidate-call-cancelled"
+                             :on {:change [:candidate/set :candidate/call-cancelled?
+                                           :event/target.checked]}}]
+                    [:span {:class "qs-toggle-label"} "통화 취소"]]])
+                (when (= :error (:knowledge/status knowledge))
+                  [:div {:class "qs-error-box" :role "alert"}
+                   [:p {:class "qs-error-text"} (:knowledge/error knowledge)]
+                   (ui/button {:class "qs-button qs-button-secondary"
+                               :data-testid "candidate-knowledge-retry"
+                               :on {:click [:knowledge/load]}}
+                              ["지식 다시 불러오기"])])
+                (candidate-form state)
+                (candidate-window-summary projection)
+                [:div {:class "qs-candidate-actions-grid"}
+                 (candidate-action-view state projection :main)
+                 (candidate-action-view state projection :precheck)]
+                [:div {:class "qs-candidate-evidence-toggle"}
+                 (ui/button {:class "qs-button qs-button-secondary"
+                             :aria-expanded (str (boolean (:candidate/show-evidence? candidate)))
+                             :data-testid "candidate-show-evidence"
+                             :on {:click [:candidate/toggle-evidence]}}
+                            [(if (:candidate/show-evidence? candidate)
+                               "근거 숨기기"
+                               "근거 보기")])
+                 (ui/button {:class "qs-button qs-button-quiet"
+                             :data-testid "candidate-defer"
+                             :on {:click [:candidate/defer]}}
+                            ["나중에 보기"])]
+                (when (:candidate/show-evidence? candidate)
+                  (candidate-evidence state projection))
+                (when selected
+                  [:p {:class "qs-meta-text" :data-testid "candidate-selection"}
+                   (str "세션 선택: " (candidate-api/action-kind-label selected))])]))))
+
 (defn- today-view [state]
   (let [today (:today state)
         read? (get-in state [:connection :connection/read-configured?])
@@ -500,13 +1075,170 @@
        [:p {:class "qs-page-lede"}
         (str "조회 시간대: " (:today/zone today)
              " · 기록 당시의 :log/tz는 그대로 보존됩니다.")]]
-      (today-nav state)
+      (when today?
+        (candidate-card state))
+      [:section {:class "qs-timeline-area" :data-testid "today-timeline"}
+       [:div {:class "qs-section-heading"}
+        [:h2 {:class "qs-section-title" :id "qs-timeline-heading"} "타임라인"]]
+       (today-nav state)
+       (cond
+         (not read?) (today-read-needed)
+         (= status :loading) (today-loading)
+         (= status :error) (today-error-view state)
+         (and (= status :loaded) data) (today-loaded-view projection)
+         :else (today-idle state))]]]))
+
+(defn- resume-record-view [state entry]
+  (let [props (:log/props entry)
+        when-info (candidate-api/log-local-day-time
+                   entry (get-in state [:session :session/display-zone]))
+        resume (:planning/resume props)
+        spent (:planning/spent-min props)
+        action-kind (:planning/action-kind props)
+        action-title (:planning/action props)]
+    (ui/card {:class "qs-resume-item"
+              :data-testid "resume-item"
+              :data-log-id (str (:log/id entry))
+              :data-action-kind (when action-kind (name action-kind))}
+             [[:div {:class "qs-resume-item-head"}
+               [:div {}
+                [:p {:class "qs-eyebrow"}
+                 (str (:log/day when-info)
+                      (when (not= :day (:local-time when-info))
+                        (str " " (:local-time when-info)))
+                      (when (not= :log/tz (:log/tz entry))
+                        (str " · " (:log/tz entry))))]
+                [:h3 {:class "qs-resume-item-title"} (:log/body entry)]]
+               [:div {:class "qs-resume-item-badges"}
+                (when action-kind
+                  (ui/badge {:class "qs-kind-badge"}
+                            (candidate-api/action-kind-label action-kind)))
+                (when (= :precheck action-kind)
+                  (ui/badge {:class "qs-candidate-selected"} "본 검사와 별개"))]]
+              (when action-title
+                [:p {:class "qs-meta-text"} (str "행동: " action-title)])
+              (when (or spent (:planning/outcome props))
+                [:p {:class "qs-meta-text"}
+                 (str "실제 기록: " (candidate-outcome-label (:planning/outcome props))
+                      (when spent (str " · " spent "분")))])
+              (when-not (str/blank? (or resume ""))
+                [:div {:class "qs-resume-memo" :data-testid "resume-memo"}
+                 [:p {:class "qs-field-label"} "다음 재개 지점"]
+                 [:p {:class "qs-resume-memo-text"} resume]])
+              [:div {:class "qs-timeline-foot"}
+               [:span {:class "qs-log-id" :title (str (:log/id entry))}
+                (str "log " (short-id (:log/id entry)))]]])))
+
+(defn- resume-read-needed []
+  [:div {:class "qs-callout qs-callout-stack" :role "status" :data-testid "resume-needs-read"}
+   [:p {:class "qs-callout-text"}
+    "읽기 토큰을 연결하면 기록된 근거에서 재개 지점을 불러옵니다. 기록이 없다고 과거를 미수행으로 단정하지 않습니다."]
+   (ui/button {:class "qs-button qs-button-secondary"
+               :on {:click [:ui/open-connection]}}
+              ["연결 설정"])])
+
+(defn- resume-error-view [state]
+  (let [error (get-in state [:observations :observations/error])]
+    [:div {:class "qs-error-box" :role "alert" :data-testid "resume-error"}
+     [:p {:class "qs-status-line"} "재개 기록을 불러오지 못했습니다."]
+     [:p {:class "qs-error-text"} (:message error)]
+     [:div {:class "qs-capture-actions"}
+      (ui/button {:class "qs-button qs-button-secondary"
+                  :data-testid "resume-retry"
+                  :on {:click [:observations/refresh]}}
+                 ["다시 시도"])
+      (when (= :auth (:kind error))
+        (ui/button {:class "qs-button qs-button-secondary"
+                    :on {:click [:ui/open-connection]}}
+                   ["연결 설정"]))]]))
+
+(defn- resume-empty []
+  [:div {:class "qs-empty-state" :data-testid "resume-empty"}
+   [:p {:class "qs-empty-title"} "아직 기록된 재개 지점이 없습니다."]
+   [:p {:class "qs-meta-text"}
+    "기록이 없다고 과거를 미수행으로 단정하지 않습니다. 수행한 일이 있다면 한 줄과 재개 메모를 남겨 주세요."]
+   (ui/button {:class "qs-button qs-button-primary"
+               :on {:click [:ui/mode-changed :capture]}}
+              ["기록 남기기"])])
+
+(defn- resume-view [state]
+  (let [read? (get-in state [:connection :connection/read-configured?])
+        observations (:observations state)
+        status (:observations/status observations)
+        records (candidate-api/resume-records state)
+        has-memo? (some (fn [entry]
+                          (not (str/blank? (or (:planning/resume (:log/props entry)) ""))))
+                        records)]
+    [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
+            :data-testid "resume-view"}
+     [:div {:class "qs-content qs-resume-content"}
+      [:div {:class "qs-page-heading"}
+       [:p {:class "qs-eyebrow"} "Resume"]
+       [:h1 {:class "qs-page-title" :data-testid "resume-heading"} "다음 재개 지점"]
+       [:p {:class "qs-page-lede"}
+        "사용자가 남긴 실제 기록과 재개 메모에서 이어서 볼 지점을 찾습니다. 기록 부재를 미수행으로 바꾸지 않습니다."]]
+      [:div {:class "qs-resume-toolbar"}
+       (ui/button {:class "qs-button qs-button-primary"
+                   :data-testid "resume-capture"
+                   :on {:click [:ui/mode-changed :capture]}}
+                  ["기록 남기기"])
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :data-testid "resume-refresh"
+                   :disabled (or (not read?) (= :loading status))
+                   :on {:click [:observations/refresh]}}
+                  ["관측 새로고침"])]
       (cond
-        (not read?) (today-read-needed)
+        (not read?) (resume-read-needed)
+
         (= status :loading) (today-loading)
-        (= status :error) (today-error-view state)
-        (and (= status :loaded) data) (today-loaded-view projection)
-        :else (today-idle state))]]))
+
+        (= status :error) (resume-error-view state)
+
+        (and (= status :loaded) (empty? records)) (resume-empty)
+
+        (= status :loaded)
+        [:div {:class "qs-resume-list" :data-testid "resume-list"}
+         [:p {:class "qs-meta-text"}
+          (if has-memo?
+            "재개 메모가 있는 기록을 먼저 보여줍니다. 기록은 저장된 로그의 :log/props에서 파생합니다."
+            "아직 재개 메모는 없지만 실제 실행 기록은 남아 있습니다. 기록 부재를 미수행으로 단정하지 않습니다.")]
+         (into [:div {:class "qs-resume-items"}]
+               (map #(resume-record-view state %) records))]
+
+        :else (today-loading))]]))
+
+(defn- resume-sidebar [state]
+  (let [connection (:connection state)
+        observations (:observations state)
+        read? (:connection/read-configured? connection)]
+    [:aside {:class "qs-sidebar" :aria-label "Resume 보조 정보"}
+     [:div {:class "qs-sidebar-inner"}
+      [:div {:class "qs-sidebar-heading"} "Resume"]
+      [:p {:class "qs-sidebar-copy"}
+       "기록된 근거에서 다음 재개 지점을 봅니다. 기록이 없다고 과거를 미수행으로 단정하지 않습니다."]
+      [:section {:class "qs-sidebar-section" :aria-labelledby "qs-resume-side-connection"}
+       [:h2 {:id "qs-resume-side-connection" :class "qs-sidebar-section-title"} "연결"]
+       [:p {:class "qs-meta-text"} (token-summary connection)]
+       [:p {:class "qs-meta-text"}
+        (str "읽기 역할: " (role-label (:connection/read-role connection)))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:ui/open-connection]}}
+                  ["연결 설정"])]
+      [:section {:class "qs-sidebar-section"}
+       [:h2 {:class "qs-sidebar-section-title"} "기록 근거"]
+       [:p {:class "qs-meta-text"}
+        (cond
+          (not read?) "읽기 토큰을 연결하면 관측을 불러옵니다."
+          (= :loading (:observations/status observations)) "관측을 불러오는 중…"
+          (= :error (:observations/status observations)) "관측을 불러오지 못했습니다."
+          :else (str "관측 " (count (:observations/data observations)) "건"))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :disabled (not read?)
+                   :on {:click [:observations/refresh]}}
+                  ["관측 새로고침"])
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:ui/mode-changed :capture]}}
+                  ["기록 남기기"])]]]))
 
 (defn- connection-dialog [state]
   (let [connection (:connection state)
@@ -601,7 +1333,8 @@
                              [:span {:class "qs-bottom-nav-label"} label]]))]
     [:nav {:class "qs-bottom-nav" :aria-label "주요 작업"}
      (button :today "◷" "오늘" "bottom-today")
-     (button :capture "✎" "기록" "bottom-capture")]))
+     (button :capture "✎" "기록" "bottom-capture")
+     (button :resume "↺" "재개" "bottom-resume")]))
 
 (defn render
   "Render immutable workbench state to one pure Hiccup node."
@@ -625,6 +1358,7 @@
         (sidebar state))
       (case (:mode state)
         :today (today-view state)
+        :resume (resume-view state)
         (capture-view state))]
      (when-not mobile?
        (statusbar state))

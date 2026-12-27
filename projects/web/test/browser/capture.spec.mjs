@@ -13,7 +13,7 @@ async function logsFor(request, body) {
   return envelope.data.filter((entry) => entry["log/body"] === body);
 }
 
-test("Today and Capture fit all supported viewport widths", async ({ page }) => {
+test("Today, Capture, and Resume fit all supported viewport widths", async ({ page }) => {
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 412, height: 915 },
@@ -36,7 +36,9 @@ test("Today and Capture fit all supported viewport widths", async ({ page }) => 
     if (viewport.width < 768) {
       await expect(page.getByTestId("bottom-today")).toBeVisible();
       await expect(page.getByTestId("bottom-capture")).toBeVisible();
+      await expect(page.getByTestId("bottom-resume")).toBeVisible();
       await expect(page.getByTestId("activity-today")).toHaveCount(0);
+      await expect(page.getByTestId("activity-resume")).toHaveCount(0);
       await expect(page.getByTestId("sidebar-toggle")).toHaveCount(0);
       const mainBox = await page.locator("#qs-main-content").boundingBox();
       const navBox = await page.locator(".qs-bottom-nav").boundingBox();
@@ -48,6 +50,7 @@ test("Today and Capture fit all supported viewport widths", async ({ page }) => 
     } else {
       await expect(page.getByTestId("bottom-today")).toHaveCount(0);
       await expect(page.getByTestId("activity-today")).toBeVisible();
+      await expect(page.getByTestId("activity-resume")).toBeVisible();
       await expect(page.getByTestId("sidebar-toggle")).toBeVisible();
       const activityBox = await page.locator(".qs-activity").boundingBox();
       expect(activityBox.width, `${viewport.width}x${viewport.height}`).toBe(48);
