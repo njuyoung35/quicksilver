@@ -594,7 +594,7 @@ mise x -- just web-test-browser
 
 - `web-test-cljs`는 shadow-cljs Node 테스트로 `components/id`·`components/log`·`components/planning`의 JavaScript 시간·UUID·정렬·판정 분기를 확인한다.
 - `web-test-browser`는 임시 DB·임시 인증 토큰·임시 API 서버·미리보기 서버를 띄우고 Playwright를 실행한다. 실행마다 `/tmp/qs-web-e2e`에 임시 자격 증명을 생성하므로 저장소에 시크릿을 커밋하지 않는다.
-- Playwright는 Capture/Today/Resume/후보·Resume, 5 viewport, IME·포커스, 401/403/연결 실패·ACK 유실, 브라우저 탭·서버 오류를 실제 HTTP로 확인한다. TX-036 PWA 테스트는 manifest·아이콘·서비스 워커 정적 셸, 오프라인 재열기, 자정 전 기록→앱 닫기→다음 날 인증, 로컬 IndexedDB 실패, 5xx 재시도, 멀티탭 ACK, 서비스 워커 갱신 후 큐 보존을 추가로 확인한다.
+- Playwright는 Capture/Today/Resume/후보·Resume, 5 viewport, IME·포커스, 401/403/연결 실패·ACK 유실, 브라우저 탭·서버 오류를 실제 HTTP로 확인한다. TX-036 PWA 테스트는 manifest·아이콘·서비스 워커 정적 셸, 오프라인 재열기, 자정 전 기록→앱 닫기→다음 날 인증, 로컬 IndexedDB 실패, 5xx 재시도, 멀티탭 ACK, 서비스 워커 갱신 후 큐 보존을 추가로 확인한다. TX-037 탐색 테스트는 Calendar Day/Week·소급·체크포인트·빈 날짜·부분 실패·늦은 응답, Effort의 앵커 상세·모호 후보·병합/퇴역, Horizon 렌즈·읽기 전용 TTT 큐, 기록→앵커→관련 기록→원래 날짜 복귀, 5 viewport, 읽기 토큰 없음 상태를 확인한다.
 - 이 환경의 Chromium이 처음이면 `cd projects/web && mise x -- npx playwright install chromium`으로 브라우저를 설치한다. Linux에서 시스템 라이브러리가 부족하면 같은 명령에 `--with-deps`를 사용한다. 실제 스마트폰·공개 HTTPS 검증은 별도다.
 
 ### 13.3 TLS same-origin 정적+API 관문
@@ -649,6 +649,18 @@ cd projects/web && mise x -- npm run preview
 - 서비스 워커 갱신·앱 재시작 뒤에도 대기열은 남는다. `sw.js` 갱신은 정적 캐시만 교체하며 IndexedDB를 지우지 않는다. 새 버전을 배포한 뒤에는 앱을 한 번 새로고침해 새 정적 셸을 받는다.
 - 사이트 데이터·앱 데이터·기기 데이터를 삭제하거나 시크릿 모드를 종료하면 아직 서버가 확인하지 않은 대기 항목이 사라질 수 있다. UI에도 이 위험을 표시한다. 대기열 삭제 버튼은 사용자가 명시적으로 항목을 버리는 경우에만 사용한다.
 - Playwright는 360/412 등 모바일 폭에서 하단 56px+safe area와 44px 터치 목표를 확인한다. 실제 스마트폰의 설치·홈 화면 바로가기·IME·safe area·백그라운드 종료는 **미검증**이며, 이 문서의 절차는 데스크톱 Chromium 에뮬레이션과 서비스 워커 테스트로 확인한 범위다.
+
+### 13.5 Calendar·Effort·Horizon 읽기 탐색
+
+`Calendar`·`Effort`·`Horizon`은 Today·Capture·Resume와 같은 Life 사실을 다른 관점에서 읽는 M5 화면이다. M4의 기존 읽기 API만 사용하고 서버·DB·인증·CLI·TUI 계약을 바꾸지 않는다. 웹은 admin 토큰을 받지 않으며, 탐색 화면 어디에도 앵커 병합·보관·TTT 변경·분류 명령이 없다.
+
+- **Calendar:** 상단 도구 모음에서 Day/Week, 이전/다음, 날짜, 오늘, 새로고침을 제공한다. Week는 선택한 현지 날짜의 월요일–일요일을 일곱 `/q/day` 요청으로 조회한다. 주 경계는 현지 날짜 기준이며 일부 날짜 요청이 실패하면 성공한 날짜를 유지하고 실패한 날짜 카드와 재시도 안내를 보여준다. 날짜를 바꾼 뒤 도착한 이전 응답은 요청 ID로 버린다. 소급 기록은 발생일·적재일을 함께 표시하고 체크포인트를 별도로 표시한다. 빈 날짜는 "기록 없음"으로만 표시하며 가용 시간으로 해석하지 않는다.
+- **Effort:** 검색 입력은 `@handle` 또는 `CODE` 같은 지칭을 받는다. `/q/resolve` 결과가 모호하면 후보를 나열하고 사용자가 고른 뒤에만 상세를 조회한다. 앵커 상세는 상태·태그·대표/퇴역 지칭·병합 이전 출처·해석 출처·리다이렉트 체인과 `/q/refs` 관련 기록(최대 200건)을 보여준다. 병합된 앵커는 병합 대상과 "병합됨" 상태를 유지한다. 웹에는 앵커 병합·보관·TTT·분류 명령이 없다.
+- **Horizon:** `작업`·`검토`·`전체` 렌즈를 전환하면 `/q/horizon?lens=`을 다시 읽는다. 항목은 서버의 tier·rank·state·rule·flags·idle/age/due만 표시한다. `/q/ttt/queue`는 "임박한 TTT"로 표시하되 읽기 전용이고, admin 명령·전이·마감 조정·외부 캘린더 연동을 제공하지 않는다. 도래한 작업이 없으면 빈 상태를 표시한다.
+- **선택 복귀:** Calendar에서 기록을 선택하면 상세 카드가 열리고 본문에서 파생한 앵커 지칭 버튼을 보여준다. 그 버튼으로 Effort에 가면 원래 날짜와 선택한 기록이 세션에 남는다. Effort의 관련 기록에서 "Calendar에서 보기"를 누르거나 "원래 날짜로 돌아가기"를 누르면 Calendar가 같은 날짜를 다시 읽고 선택 행으로 스크롤·포커스한다. 새로고침하면 선택·복귀 상태는 사라지지만 날짜와 기록은 서버에서 다시 얻는다.
+- **내비게이션:** 데스크톱·태블릿 활동 막대는 Today·Capture·Resume·Calendar·Effort·Horizon 여섯 목적지다. 데스크톱은 260px 보조 사이드바와 760px 읽기 폭을 유지한다. 모바일은 상단 Calendar·Effort·Horizon 전환(44px)과 하단 Today·Capture·Resume(56px+safe area) 세 동작을 함께 쓴다. Timeline은 Today 안에 머물고 Atlas는 표시하지 않는다.
+- **자격:** 탐색 API는 모두 `:read` 자격이 필요하다. 읽기 토큰이 없으면 Calendar·Effort·Horizon 각각 "읽기 토큰이 필요합니다" 안내와 연결 설정만 보여주고 `/q` 요청을 보내지 않는다. 토큰은 계속 탭 메모리에만 있다.
+- **검증:** `mise x -- just web-test`가 실제 disposable 백엔드에서 Day/Week·소급·체크포인트·빈 날짜·부분 실패·늦은 응답, 모호한 후보·병합·퇴역·not-found, Horizon 렌즈·읽기 전용 TTT 큐, 기록→앵커→관련 기록→날짜 복귀와 포커스, 5 viewport를 확인한다. 앵커·TTT fixture를 준비할 때만 `/tmp/qs-web-e2e`의 테스트 전용 admin 토큰을 사용하며 브라우저 앱에는 넣지 않는다. 실제 스마트폰 HTTPS·SSH PTY 실측은 별도 미검증이다.
 
 ## 14. Go TUI (`qs-tui`)
 

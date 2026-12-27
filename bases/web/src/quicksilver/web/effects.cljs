@@ -315,6 +315,171 @@
                                      {:kind :network
                                       :message "서버에 연결할 수 없습니다. 연결을 확인해 주세요."}]])))))))
 
+(defn- read-data [result]
+  (let [envelope (:data result)]
+    (when (and (:ok result)
+               (= 200 (:status result))
+               (true? (:ok envelope)))
+      (:data envelope))))
+
+(defn- calendar-day-result! [day zone]
+  (-> (http/request! {:path (str "/q/day/" day)
+                      :query {:tz zone :include-retroactive true}
+                      :token (credentials/read-token)
+                      :timeout-ms 12000})
+      (.then (fn [result]
+               (let [envelope (:data result)
+                     data (:data envelope)]
+                 (if (and (:ok result)
+                          (= 200 (:status result))
+                          (true? (:ok envelope))
+                          (map? data)
+                          (string? (:day data)))
+                   {:ok true :day day :data data}
+                   {:ok false :day day :error (day-view-error result)}))))))
+
+(defn- load-calendar! [ctx {:keys [view day days zone request-id]}]
+  (if (= :week view)
+    (-> (js/Promise.all (clj->js (mapv #(calendar-day-result! % zone) days)))
+        (.then (fn [results]
+                 (let [entries (vec (array-seq results))
+                       views (vec (keep #(when (:ok %) (:data %)) entries))
+                       errors (vec (keep #(when-not (:ok %)
+                                            {:day (:day %) :error (:error %)})
+                                         entries))]
+                   (dispatch! ctx [[:calendar/week-loaded request-id views errors]])))))
+    (-> (calendar-day-result! day zone)
+        (.then (fn [entry]
+                 (if (:ok entry)
+                   (dispatch! ctx [[:calendar/loaded request-id (:data entry)]])
+                   (dispatch! ctx [[:calendar/failed request-id (:error entry)]])))))))
+
+(defn- load-anchors! [ctx {:keys [request-id]}]
+  (-> (http/request! {:path "/q/anchors"
+                      :query {:status :all :limit 200}
+                      :token (credentials/read-token)
+                      :timeout-ms 12000})
+      (.then (fn [result]
+               (let [data (read-data result)]
+                 (if (vector? data)
+                   (dispatch! ctx [[:effort/anchors-loaded request-id data]])
+                   (dispatch! ctx [[:effort/anchors-failed request-id (day-view-error result)]])))))
+      (.catch (fn [_]
+                (dispatch! ctx [[:effort/anchors-failed
+                                 request-id
+                                 {:kind :network
+                                  :message "앵커 목록을 불러오지 못했습니다."}]])))))
+
+(defn- resolve-candidates! [ctx request-id query]
+  (-> (http/request! {:path "/q/refs"
+                      :query (assoc query :limit 1)
+                      :token (credentials/read-token)
+                      :timeout-ms 12000})
+      (.then (fn [result]
+               (let [candidates (get-in result [:data :error :details :candidates])]
+                 (when (vector? candidates)
+                   (dispatch! ctx [[:effort/candidates request-id candidates]])))))
+      (.catch (fn [_] nil))))
+
+(defn- resolve-anchor! [ctx {:keys [request-id sign scheme]}]
+  (let [query (cond-> {:sign sign} scheme (assoc :scheme scheme))]
+    (-> (http/request! {:path "/q/resolve"
+                        :query query
+                        :token (credentials/read-token)
+                        :timeout-ms 12000})
+        (.then (fn [result]
+                 (let [data (read-data result)]
+                   (if (map? data)
+                     (do
+                       (dispatch! ctx [[:effort/resolved request-id data]])
+                       (when (= :ambiguous (:status data))
+                         (resolve-candidates! ctx request-id query)))
+                     (dispatch! ctx [[:effort/query-failed
+                                      request-id
+                                      (day-view-error result)]])))))
+        (.catch (fn [_]
+                  (dispatch! ctx [[:effort/query-failed
+                                   request-id
+                                   {:kind :network
+                                    :message "앵커를 찾지 못했습니다. 연결을 확인해 주세요."}]]))))))
+
+(defn- load-anchor-detail! [ctx {:keys [request-id id]}]
+  (-> (http/request! {:path (str "/q/anchors/" id)
+                      :token (credentials/read-token)
+                      :timeout-ms 12000})
+      (.then (fn [result]
+               (let [data (read-data result)]
+                 (if (map? data)
+                   (dispatch! ctx [[:effort/detail-loaded request-id data]])
+                   (dispatch! ctx [[:effort/detail-failed
+                                    request-id
+                                    (if (= 404 (:status result))
+                                      {:kind :http
+                                       :message "앵커를 찾을 수 없습니다."
+                                       :status 404}
+                                      (day-view-error result))]])))))
+      (.catch (fn [_]
+                (dispatch! ctx [[:effort/detail-failed
+                                 request-id
+                                 {:kind :network
+                                  :message "앵커를 불러오지 못했습니다."}]])))))
+
+(defn- load-refs! [ctx {:keys [request-id id]}]
+  (-> (http/request! {:path "/q/refs"
+                      :query {:id id :include-absorbed true :limit 200}
+                      :token (credentials/read-token)
+                      :timeout-ms 12000})
+      (.then (fn [result]
+               (let [data (read-data result)]
+                 (if (map? data)
+                   (dispatch! ctx [[:effort/refs-loaded request-id data]])
+                   (dispatch! ctx [[:effort/refs-failed request-id (day-view-error result)]])))))
+      (.catch (fn [_]
+                (dispatch! ctx [[:effort/refs-failed
+                                 request-id
+                                 {:kind :network
+                                  :message "관련 기록을 불러오지 못했습니다."}]])))))
+
+(defn- load-horizon! [ctx {:keys [request-id lens]}]
+  (let [horizon (http/request! {:path "/q/horizon"
+                                :query {:lens lens}
+                                :token (credentials/read-token)
+                                :timeout-ms 12000})
+        queue (http/request! {:path "/q/ttt/queue"
+                              :token (credentials/read-token)
+                              :timeout-ms 12000})]
+    (-> (js/Promise.all (clj->js [horizon queue]))
+        (.then (fn [results]
+                 (let [[horizon-result queue-result] (vec (array-seq results))
+                       horizon-data (read-data horizon-result)
+                       queue-data (read-data queue-result)]
+                   (if (map? horizon-data)
+                     (dispatch! ctx [[:horizon/loaded request-id horizon-data]])
+                     (dispatch! ctx [[:horizon/failed request-id (day-view-error horizon-result)]]))
+                   (if (map? queue-data)
+                     (dispatch! ctx [[:horizon/queue-loaded request-id queue-data]])
+                     (dispatch! ctx [[:horizon/queue-failed request-id (day-view-error queue-result)]])))))
+        (.catch (fn [_]
+                  (dispatch! ctx [[:horizon/failed
+                                   request-id
+                                   {:kind :network
+                                    :message "시야를 불러오지 못했습니다."}]])
+                  (dispatch! ctx [[:horizon/queue-failed
+                                   request-id
+                                   {:kind :network
+                                    :message "임박한 작업을 불러오지 못했습니다."}]]))))))
+
+(defn- scroll-to-calendar-record! [_ctx {:keys [log-id]}]
+  (when (or (string? log-id) (uuid? log-id))
+    (js/setTimeout
+     (fn []
+       (when-let [node (js/document.querySelector
+                        (str "[data-testid=\"calendar-record\"][data-log-id=\"" log-id "\"]"))]
+         (.scrollIntoView node #js {:block "center" :behavior "smooth"})
+         (when (fn? (.-focus node))
+           (.focus node #js {:preventScroll true}))))
+     0)))
+
 (defn- capture-payload [system body props]
   (let [zone (get-in @system [:session :session/zone])
         at (js/Date.)
@@ -559,4 +724,39 @@
    :host/resolve-candidate-window
    (fn [ctx system request]
      (resolve-candidate-window! ctx system request)
+     nil)
+
+   :http/load-calendar
+   (fn [ctx _system request]
+     (load-calendar! ctx request)
+     nil)
+
+   :http/load-anchors
+   (fn [ctx _system request]
+     (load-anchors! ctx request)
+     nil)
+
+   :http/resolve-anchor
+   (fn [ctx _system request]
+     (resolve-anchor! ctx request)
+     nil)
+
+   :http/load-anchor-detail
+   (fn [ctx _system request]
+     (load-anchor-detail! ctx request)
+     nil)
+
+   :http/load-refs
+   (fn [ctx _system request]
+     (load-refs! ctx request)
+     nil)
+
+   :http/load-horizon
+   (fn [ctx _system request]
+     (load-horizon! ctx request)
+     nil)
+
+   :ui/scroll-to
+   (fn [ctx _system request]
+     (scroll-to-calendar-record! ctx request)
      nil)})

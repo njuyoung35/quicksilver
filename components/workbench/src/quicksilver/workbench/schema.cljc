@@ -1,11 +1,14 @@
 (ns quicksilver.workbench.schema
   "Malli contracts for the pure product workbench state and action vocabulary."
-  (:require [quicksilver.log.api :as log]
+  (:require [quicksilver.entity.api :as entity]
+            [quicksilver.horizon.api :as horizon]
+            [quicksilver.log.api :as log]
             [quicksilver.planning.api :as planning]
             [quicksilver.proto.api :as proto]
+            [quicksilver.ttt.api :as ttt]
             [quicksilver.ui.api :as ui]))
 
-(def workbench-mode [:enum :today :capture :resume])
+(def workbench-mode [:enum :today :capture :resume :calendar :effort :horizon])
 (def local-hm [:re #"\d{2}:\d{2}"])
 (def candidate-action-kind [:enum :main :precheck])
 (def theme-mode ui/theme-mode)
@@ -176,6 +179,98 @@
    [:today/data [:maybe day-view]]
    [:today/error [:maybe today-error]]])
 
+(def calendar-week-day
+  [:map {:closed true}
+   [:calendar/day proto/iso-day]
+   [:calendar/status [:enum :loaded :error]]
+   [:calendar/data [:maybe day-view]]
+   [:calendar/error [:maybe capture-error]]])
+
+(def calendar-return
+  [:map {:closed true}
+   [:calendar/day proto/iso-day]
+   [:calendar/selected-id [:maybe :uuid]]])
+
+(def calendar-state
+  [:map {:closed true}
+   [:calendar/view [:enum :day :week]]
+   [:calendar/day proto/iso-day]
+   [:calendar/zone proto/iana-tz]
+   [:calendar/status [:enum :idle :loading :loaded :partial :error]]
+   [:calendar/request-id [:maybe nat-int?]]
+   [:calendar/sequence nat-int?]
+   [:calendar/data [:maybe day-view]]
+   [:calendar/week [:vector calendar-week-day]]
+   [:calendar/error [:maybe capture-error]]
+   [:calendar/selected-id [:maybe :uuid]]
+   [:calendar/return [:maybe calendar-return]]])
+
+(def anchor-detail
+  [:map {:closed true}
+   [:anchor entity/anchor]
+   [:desigs [:vector entity/desig]]
+   [:absorbed-desigs [:vector entity/desig]]])
+
+(def refs-data
+  [:map {:closed true}
+   [:resolution entity/resolve-result]
+   [:keys [:vector :string]]
+   [:logs [:vector log/log-entry]]
+   [:count nat-int?]])
+
+(def effort-state
+  [:map {:closed true}
+   [:effort/anchors-status [:enum :idle :loading :loaded :error]]
+   [:effort/anchors-request-id [:maybe nat-int?]]
+   [:effort/sequence nat-int?]
+   [:effort/anchors [:vector entity/anchor]]
+   [:effort/anchors-error [:maybe capture-error]]
+   [:effort/query :string]
+   [:effort/query-status [:enum :idle :loading :resolved :redirected :ambiguous :not-found :error]]
+   [:effort/query-request-id [:maybe nat-int?]]
+   [:effort/query-result [:maybe entity/resolve-result]]
+   [:effort/query-error [:maybe capture-error]]
+   [:effort/candidates [:vector entity/desig]]
+   [:effort/selected-id [:maybe :uuid]]
+   [:effort/detail-status [:enum :idle :loading :loaded :error]]
+   [:effort/detail-request-id [:maybe nat-int?]]
+   [:effort/detail [:maybe anchor-detail]]
+   [:effort/detail-error [:maybe capture-error]]
+   [:effort/refs-status [:enum :idle :loading :loaded :error]]
+   [:effort/refs-request-id [:maybe nat-int?]]
+   [:effort/refs [:maybe refs-data]]
+   [:effort/refs-error [:maybe capture-error]]])
+
+(def horizon-lens
+  [:map {:closed true}
+   [:lens/id :keyword]
+   [:lens/desc proto/non-blank-string]])
+
+(def horizon-response
+  [:map {:closed true}
+   [:items [:vector horizon/projected-entity]]
+   [:summary horizon/horizon-summary]
+   [:lens horizon-lens]
+   [:as-of proto/timestamp]])
+
+(def ttt-queue
+  [:map {:closed true}
+   [:as-of proto/timestamp]
+   [:items [:vector ttt/ttt-record]]
+   [:count nat-int?]])
+
+(def horizon-state
+  [:map {:closed true}
+   [:horizon/lens [:enum :work :review :all]]
+   [:horizon/status [:enum :idle :loading :loaded :error]]
+   [:horizon/request-id [:maybe nat-int?]]
+   [:horizon/sequence nat-int?]
+   [:horizon/data [:maybe horizon-response]]
+   [:horizon/error [:maybe capture-error]]
+   [:horizon/queue-status [:enum :idle :loading :loaded :error]]
+   [:horizon/queue [:maybe ttt-queue]]
+   [:horizon/queue-error [:maybe capture-error]]])
+
 (def workbench-state
   [:map {:closed true}
    [:workbench/version [:= 1]]
@@ -189,7 +284,10 @@
    [:knowledge knowledge-state]
    [:outbox outbox-state]
    [:observations observations-state]
-   [:candidate candidate-state]])
+   [:candidate candidate-state]
+   [:calendar calendar-state]
+   [:effort effort-state]
+   [:horizon horizon-state]])
 
 (def initial-opts
   [:map {:closed true}

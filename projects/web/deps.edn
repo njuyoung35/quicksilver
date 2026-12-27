@@ -3,6 +3,9 @@
         quicksilver/proto {:local/root "../../components/proto"}
         quicksilver/log {:local/root "../../components/log"}
         quicksilver/planning {:local/root "../../components/planning"}
+        quicksilver/entity {:local/root "../../components/entity"}
+        quicksilver/horizon {:local/root "../../components/horizon"}
+        quicksilver/ttt {:local/root "../../components/ttt"}
         quicksilver/ui {:local/root "../../components/ui"}
         quicksilver/workbench {:local/root "../../components/workbench"}
         quicksilver/web {:local/root "../../bases/web"}}}

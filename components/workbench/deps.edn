@@ -3,5 +3,8 @@
         quicksilver/proto {:local/root "../proto"}
         quicksilver/log {:local/root "../log"}
         quicksilver/planning {:local/root "../planning"}
+        quicksilver/entity {:local/root "../entity"}
+        quicksilver/horizon {:local/root "../horizon"}
+        quicksilver/ttt {:local/root "../ttt"}
         quicksilver/ui {:local/root "../ui"}}
  :aliases {:test {:extra-paths ["test"]}}}

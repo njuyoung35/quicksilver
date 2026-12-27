@@ -48,6 +48,9 @@
     (case requested
       "capture" :capture
       "resume" :resume
+      "calendar" :calendar
+      "effort" :effort
+      "horizon" :horizon
       "today" :today
       :today)))
 
@@ -112,6 +115,9 @@
   (case mode
     :today (focus-selector! "#qs-main-content")
     :resume (focus-selector! "#qs-main-content")
+    :calendar (focus-selector! "#qs-main-content")
+    :effort (focus-selector! "#qs-main-content")
+    :horizon (focus-selector! "#qs-main-content")
     (focus-selector! "#qs-capture-body")))
 
 (defn- restore-focus! [previous next-state]

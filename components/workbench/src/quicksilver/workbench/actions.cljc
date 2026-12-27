@@ -56,7 +56,7 @@
     (cond-> [(state-apply {:ui (:ui next-state)})]
       flush-effect (conj flush-effect))))
 
-(declare observations-load-request)
+(declare observations-load-request calendar-load-request effort-anchors-load-request horizon-load-request)
 
 (defn- outbox-has? [state id]
   (boolean (some #(= id (:outbox/id %)) (get-in state [:outbox :outbox/items]))))
@@ -91,9 +91,6 @@
         #{:candidate/name :candidate/estimate-min :candidate/continuous?
           :candidate/prerequisites :candidate/equipment
           :candidate/call-cancelled?}))
-
-(defn- validation-error [message]
-  {:kind :validation :message message :status nil :code nil})
 
 (defn- today-load-request
   "Start one Today request. A nil day requests server `/q/today`; otherwise load
@@ -200,7 +197,7 @@
       [])))
 
 (defn- mode-changed [state mode]
-  (if (contains? #{:today :capture :resume} mode)
+  (if (contains? #{:today :capture :resume :calendar :effort :horizon} mode)
     (let [base [(state-apply {:mode mode})]
           next-state (assoc state :mode mode)
           observations-status (get-in state [:observations :observations/status])]
@@ -211,7 +208,16 @@
         (and (= mode :resume)
              (read-configured? state)
              (not (contains? #{:loading :loaded} observations-status)))
-        (into (observations-load-request next-state))))
+        (into (observations-load-request next-state))
+
+        (and (= mode :calendar) (read-configured? state))
+        (into (calendar-load-request next-state {:preserve-selection? true}))
+
+        (and (= mode :effort) (read-configured? state))
+        (into (effort-anchors-load-request next-state))
+
+        (and (= mode :horizon) (read-configured? state))
+        (into (horizon-load-request next-state))))
     []))
 
 (defn- connection-configure [state read-token append-token]
@@ -266,6 +272,15 @@
 
       (and healthy? (:connection/read-configured? connection))
       (into (observations-load-request next-state))
+
+      (and healthy? (:connection/read-configured? connection) (= :calendar (:mode state)))
+      (into (calendar-load-request next-state {:preserve-selection? true}))
+
+      (and healthy? (:connection/read-configured? connection) (= :effort (:mode state)))
+      (into (effort-anchors-load-request next-state))
+
+      (and healthy? (:connection/read-configured? connection) (= :horizon (:mode state)))
+      (into (horizon-load-request next-state))
 
       (and healthy?
            (:connection/append-configured? connection)
@@ -503,6 +518,538 @@
   (observations-load-request state))
 
 (declare candidate-evaluate-actions)
+
+(defn- validation-error [message]
+  {:kind :validation :message message :status nil :code nil})
+
+(defn- calendar-entry-ids [data]
+  (set (map :log/id (concat (:entries data)
+                            (:checkpoints data)
+                            (:retroactive-recorded data)))))
+
+(defn- calendar-selected-visible? [calendar selected]
+  (or (some #(contains? (calendar-entry-ids %) selected)
+            (keep :calendar/data (:calendar/week calendar)))
+      (contains? (calendar-entry-ids (:calendar/data calendar)) selected)))
+
+(defn- calendar-load-request
+  ([state] (calendar-load-request state {}))
+  ([state {:keys [view day preserve-selection?]}]
+   (let [calendar (:calendar state)
+         view (or view (:calendar/view calendar))
+         day (or day (:calendar/day calendar))]
+     (cond
+       (not (date/valid-day? day))
+       []
+
+       (not (read-configured? state))
+       [(state-apply
+         {:calendar (cond-> (assoc calendar
+                                   :calendar/view view
+                                   :calendar/day day
+                                   :calendar/status :idle
+                                   :calendar/request-id nil
+                                   :calendar/data nil
+                                   :calendar/week []
+                                   :calendar/error nil)
+                      (not preserve-selection?) (assoc :calendar/selected-id nil))})]
+
+       :else
+       (let [next-seq (inc (:calendar/sequence calendar))
+             request-id next-seq
+             days (when (= :week view) (date/week-dates day))
+             request {:request-id request-id
+                      :view view
+                      :day day
+                      :days days
+                      :zone (:calendar/zone calendar)}]
+         [(state-apply
+           {:calendar (cond-> (assoc calendar
+                                     :calendar/view view
+                                     :calendar/day day
+                                     :calendar/status :loading
+                                     :calendar/request-id request-id
+                                     :calendar/sequence next-seq
+                                     :calendar/data nil
+                                     :calendar/week []
+                                     :calendar/error nil)
+                        (not preserve-selection?) (assoc :calendar/selected-id nil))})
+          [:http/load-calendar request]])))))
+
+(defn- calendar-loaded [state request-id data]
+  (let [calendar (:calendar state)]
+    (if (and (integer? request-id)
+             (= request-id (:calendar/request-id calendar))
+             (map? data)
+             (date/valid-day? (:day data))
+             (every? vector? [(:entries data) (:checkpoints data) (:retroactive-recorded data)]))
+      (let [next-calendar (assoc calendar
+                                 :calendar/day (:day data)
+                                 :calendar/zone (or (:zone-id data) (:calendar/zone calendar))
+                                 :calendar/status :loaded
+                                 :calendar/data (select-keys data
+                                                             [:day :zone-id :focus :entries
+                                                              :checkpoints :retroactive-recorded])
+                                 :calendar/error nil)]
+        (cond-> [(state-apply {:calendar next-calendar})]
+          (calendar-selected-visible? next-calendar (:calendar/selected-id next-calendar))
+          (conj [:ui/scroll-to {:log-id (:calendar/selected-id next-calendar)}])))
+      [])))
+
+(defn- calendar-week-loaded [state request-id views errors]
+  (let [calendar (:calendar state)]
+    (if (and (integer? request-id)
+             (= request-id (:calendar/request-id calendar))
+             (vector? views)
+             (vector? errors))
+      (let [week-days (date/week-dates (:calendar/day calendar))
+            by-day (into {} (map (juxt :day identity)) views)
+            error-by-day (into {} (map (juxt :day :error)) errors)
+            week (mapv (fn [day]
+                         (if-let [view (get by-day day)]
+                           {:calendar/day day
+                            :calendar/status :loaded
+                            :calendar/data (select-keys view
+                                                        [:day :zone-id :focus :entries
+                                                         :checkpoints :retroactive-recorded])
+                            :calendar/error nil}
+                           {:calendar/day day
+                            :calendar/status :error
+                            :calendar/data nil
+                            :calendar/error (or (get error-by-day day)
+                                                (validation-error "이 날짜를 불러오지 못했습니다."))}))
+                       week-days)
+            loaded-count (count (filter #(= :loaded (:calendar/status %)) week))
+            status (cond
+                     (= loaded-count (count week)) :loaded
+                     (pos? loaded-count) :partial
+                     :else :error)
+            next-calendar (assoc calendar
+                                 :calendar/status status
+                                 :calendar/week week
+                                 :calendar/data nil
+                                 :calendar/error (when (not= :loaded status)
+                                                   {:kind :server
+                                                    :message "일부 날짜를 불러오지 못했습니다. 다시 시도할 수 있습니다."
+                                                    :status nil}))]
+        (cond-> [(state-apply {:calendar next-calendar})]
+          (calendar-selected-visible? next-calendar (:calendar/selected-id next-calendar))
+          (conj [:ui/scroll-to {:log-id (:calendar/selected-id next-calendar)}])))
+      [])))
+
+(defn- calendar-failed [state request-id error]
+  (let [calendar (:calendar state)]
+    (if (and (integer? request-id) (= request-id (:calendar/request-id calendar)))
+      [(state-apply {:calendar (assoc calendar
+                                      :calendar/status :error
+                                      :calendar/data nil
+                                      :calendar/week []
+                                      :calendar/error (or error
+                                                          (validation-error "달력을 불러오지 못했습니다.")))})]
+      [])))
+
+(defn- calendar-date-changed [state day]
+  (calendar-load-request state {:day day :preserve-selection? false}))
+
+(defn- calendar-view-changed [state view]
+  (if (contains? #{:day :week} view)
+    (calendar-load-request state {:view view :preserve-selection? false})
+    []))
+
+(defn- calendar-step [state delta]
+  (let [calendar (:calendar state)
+        step (if (= :week (:calendar/view calendar)) 7 1)]
+    (if-let [day (date/add-days (:calendar/day calendar) (* delta step))]
+      (calendar-load-request state {:day day :preserve-selection? false})
+      [])))
+
+(defn- calendar-prev [state] (calendar-step state -1))
+(defn- calendar-next [state] (calendar-step state 1))
+
+(defn- calendar-reload [state]
+  (calendar-load-request state {:preserve-selection? true}))
+
+(defn- calendar-open-day [state day]
+  (calendar-load-request state {:day day :view :day :preserve-selection? false}))
+
+(defn- calendar-select-log [state id]
+  (if (uuid? id)
+    [(state-apply {:calendar (assoc (:calendar state) :calendar/selected-id id)})
+     [:ui/scroll-to {:log-id id}]]
+    []))
+
+(defn- calendar-close-detail [state]
+  [(state-apply {:calendar (assoc (:calendar state) :calendar/selected-id nil)})])
+
+(defn- mention-query [mention-key]
+  (when (string? mention-key)
+    (let [[scheme value] (str/split mention-key #":" 2)]
+      (case scheme
+        "handle" {:sign (str "@" value) :scheme :handle}
+        "code" {:sign value :scheme :code}
+        nil))))
+
+(defn- effort-anchors-load-request [state]
+  (if-not (read-configured? state)
+    []
+    (let [effort (:effort state)
+          next-seq (inc (:effort/sequence effort))
+          request-id next-seq]
+      [(state-apply {:effort (assoc effort
+                                    :effort/anchors-status :loading
+                                    :effort/anchors-request-id request-id
+                                    :effort/sequence next-seq
+                                    :effort/anchors-error nil)})
+       [:http/load-anchors {:request-id request-id}]])))
+
+(defn- effort-anchors-loaded [state request-id anchors]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id)
+             (= request-id (:effort/anchors-request-id effort))
+             (vector? anchors))
+      [(state-apply {:effort (assoc effort
+                                    :effort/anchors-status :loaded
+                                    :effort/anchors anchors
+                                    :effort/anchors-error nil)})]
+      [])))
+
+(defn- effort-anchors-failed [state request-id error]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id) (= request-id (:effort/anchors-request-id effort)))
+      [(state-apply
+        {:effort (assoc effort
+                        :effort/anchors-status :error
+                        :effort/anchors-error (or error
+                                                  (validation-error "앵커 목록을 불러오지 못했습니다.")))})]
+      [])))
+
+(defn- effort-resolve-request [state sign scheme]
+  (if-not (read-configured? state)
+    []
+    (let [effort (:effort state)
+          next-seq (inc (:effort/sequence effort))
+          request-id next-seq]
+      [(state-apply {:effort (assoc effort
+                                    :effort/query (str sign)
+                                    :effort/query-status :loading
+                                    :effort/query-request-id request-id
+                                    :effort/sequence next-seq
+                                    :effort/query-result nil
+                                    :effort/query-error nil
+                                    :effort/candidates []
+                                    :effort/selected-id nil
+                                    :effort/detail nil
+                                    :effort/detail-status :idle
+                                    :effort/detail-error nil
+                                    :effort/refs nil
+                                    :effort/refs-status :idle
+                                    :effort/refs-error nil)})
+       [:http/resolve-anchor {:request-id request-id
+                              :sign sign
+                              :scheme scheme}]])))
+
+(defn- effort-search [state]
+  (let [query (str/trim (or (get-in state [:effort :effort/query]) ""))]
+    (cond
+      (str/blank? query)
+      [(state-apply {:effort (assoc (:effort state)
+                                    :effort/query-status :idle
+                                    :effort/query-error (validation-error "지칭을 입력해 주세요."))})]
+
+      :else
+      (effort-resolve-request state query nil))))
+
+(defn- effort-query-changed [state value]
+  [(state-apply {:effort (assoc (:effort state)
+                                :effort/query (or value "")
+                                :effort/query-error nil)})])
+
+(defn- effort-selection-state [effort id]
+  (let [detail-id (inc (:effort/sequence effort))
+        refs-id (inc detail-id)]
+    (assoc effort
+           :effort/sequence refs-id
+           :effort/selected-id id
+           :effort/detail-status :loading
+           :effort/detail-request-id detail-id
+           :effort/detail nil
+           :effort/detail-error nil
+           :effort/refs-status :loading
+           :effort/refs-request-id refs-id
+           :effort/refs nil
+           :effort/refs-error nil)))
+
+(defn- effort-anchor-load-actions [state id]
+  (if (and (uuid? id) (read-configured? state))
+    (let [effort (:effort state)
+          next-effort (effort-selection-state effort id)]
+      [(state-apply {:effort next-effort})
+       [:http/load-anchor-detail
+        {:request-id (:effort/detail-request-id next-effort) :id id}]
+       [:http/load-refs
+        {:request-id (:effort/refs-request-id next-effort) :id id}]])
+    []))
+
+(defn- effort-open-anchor [state id] (effort-anchor-load-actions state id))
+
+(defn- effort-select [state id] (effort-open-anchor state id))
+
+(defn- effort-select-candidate [state candidate]
+  (if (and (map? candidate) (uuid? (:desig/target candidate)))
+    (effort-open-anchor state (:desig/target candidate))
+    []))
+
+(defn- effort-resolved [state request-id result]
+  (let [effort (:effort state)
+        status (when (map? result) (:status result))]
+    (if (and (integer? request-id)
+             (= request-id (:effort/query-request-id effort))
+             (contains? #{:resolved :redirected :ambiguous :not-found} status))
+      (let [anchor-id (when (contains? #{:resolved :redirected} status)
+                        (get-in result [:anchor :anchor/id]))]
+        (if-let [anchor-id anchor-id]
+          (let [base-effort (assoc effort
+                                   :effort/query-status status
+                                   :effort/query-result result
+                                   :effort/query-error nil
+                                   :effort/candidates []
+                                   :effort/selected-id anchor-id)]
+            (effort-anchor-load-actions (assoc state :effort base-effort) anchor-id))
+          [(state-apply
+            {:effort (assoc effort
+                            :effort/query-status status
+                            :effort/query-result result
+                            :effort/query-error nil
+                            :effort/candidates []
+                            :effort/selected-id nil
+                            :effort/detail nil
+                            :effort/detail-status :idle
+                            :effort/refs nil
+                            :effort/refs-status :idle)})]))
+      [])))
+
+(defn- effort-candidates [state request-id candidates]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id)
+             (= request-id (:effort/query-request-id effort))
+             (vector? candidates))
+      [(state-apply {:effort (assoc effort :effort/candidates candidates)})]
+      [])))
+
+(defn- effort-query-failed [state request-id error]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id) (= request-id (:effort/query-request-id effort)))
+      [(state-apply {:effort (assoc effort
+                                    :effort/query-status :error
+                                    :effort/query-error (or error
+                                                            (validation-error "앵커를 찾지 못했습니다.")))})]
+      [])))
+
+(defn- effort-detail-loaded [state request-id detail]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id)
+             (= request-id (:effort/detail-request-id effort))
+             (map? detail)
+             (map? (:anchor detail)))
+      [(state-apply {:effort (assoc effort
+                                    :effort/detail-status :loaded
+                                    :effort/detail detail
+                                    :effort/detail-error nil)})]
+      [])))
+
+(defn- effort-detail-failed [state request-id error]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id) (= request-id (:effort/detail-request-id effort)))
+      [(state-apply {:effort (assoc effort
+                                    :effort/detail-status :error
+                                    :effort/detail-error (or error
+                                                             (validation-error "앵커를 불러오지 못했습니다.")))})]
+      [])))
+
+(defn- effort-refs-loaded [state request-id refs]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id)
+             (= request-id (:effort/refs-request-id effort))
+             (map? refs)
+             (vector? (:logs refs)))
+      [(state-apply {:effort (assoc effort
+                                    :effort/refs-status :loaded
+                                    :effort/refs refs
+                                    :effort/refs-error nil)})]
+      [])))
+
+(defn- effort-refs-failed [state request-id error]
+  (let [effort (:effort state)]
+    (if (and (integer? request-id) (= request-id (:effort/refs-request-id effort)))
+      [(state-apply {:effort (assoc effort
+                                    :effort/refs-status :error
+                                    :effort/refs-error (or error
+                                                           (validation-error "관련 기록을 불러오지 못했습니다.")))})]
+      [])))
+
+(defn- effort-open-log [state day id]
+  (if (and (date/valid-day? day) (uuid? id))
+    (let [calendar (:calendar state)
+          next-state (assoc state
+                            :mode :calendar
+                            :calendar (assoc calendar
+                                             :calendar/day day
+                                             :calendar/selected-id id))]
+      (into [(state-apply {:mode :calendar
+                           :calendar (:calendar next-state)})]
+            (calendar-load-request next-state {:day day :preserve-selection? true})))
+    []))
+
+(defn- effort-return-calendar [state]
+  (if-let [return (:calendar/return (:calendar state))]
+    (let [calendar (:calendar state)
+          next-state (assoc state
+                            :mode :calendar
+                            :calendar (assoc calendar
+                                             :calendar/day (:calendar/day return)
+                                             :calendar/selected-id (:calendar/selected-id return)))]
+      (into [(state-apply {:mode :calendar
+                           :calendar (:calendar next-state)})]
+            (calendar-load-request next-state
+                                   {:day (:calendar/day return)
+                                    :preserve-selection? true})))
+    []))
+
+(defn- calendar-open-mention [state mention-key]
+  (if-let [{:keys [sign scheme]} (mention-query mention-key)]
+    (let [calendar (:calendar state)
+          next-state (-> state
+                         (assoc :mode :effort)
+                         (assoc-in [:calendar :calendar/return]
+                                   {:calendar/day (:calendar/day calendar)
+                                    :calendar/selected-id (:calendar/selected-id calendar)}))
+          effort (:effort next-state)
+          query-id (inc (:effort/sequence effort))
+          anchors-id (inc query-id)
+          next-effort (assoc effort
+                             :effort/sequence anchors-id
+                             :effort/query (str sign)
+                             :effort/query-status :loading
+                             :effort/query-request-id query-id
+                             :effort/query-result nil
+                             :effort/query-error nil
+                             :effort/candidates []
+                             :effort/selected-id nil
+                             :effort/detail nil
+                             :effort/detail-status :idle
+                             :effort/detail-error nil
+                             :effort/refs nil
+                             :effort/refs-status :idle
+                             :effort/refs-error nil
+                             :effort/anchors-status :loading
+                             :effort/anchors-request-id anchors-id
+                             :effort/anchors-error nil)]
+      [(state-apply {:mode :effort
+                     :calendar (:calendar next-state)
+                     :effort next-effort})
+       [:http/resolve-anchor {:request-id query-id
+                              :sign sign
+                              :scheme scheme}]
+       [:http/load-anchors {:request-id anchors-id}]])
+    []))
+
+(defn- horizon-load-request [state]
+  (if-not (read-configured? state)
+    []
+    (let [horizon (:horizon state)
+          next-seq (inc (:horizon/sequence horizon))
+          request-id next-seq]
+      [(state-apply {:horizon (assoc horizon
+                                     :horizon/status :loading
+                                     :horizon/request-id request-id
+                                     :horizon/sequence next-seq
+                                     :horizon/data nil
+                                     :horizon/error nil
+                                     :horizon/queue-status :loading
+                                     :horizon/queue nil
+                                     :horizon/queue-error nil)})
+       [:http/load-horizon {:request-id request-id :lens (:horizon/lens horizon)}]])))
+
+(defn- horizon-lens-changed [state lens]
+  (if (contains? #{:work :review :all} lens)
+    (let [next-state (assoc-in state [:horizon :horizon/lens] lens)]
+      (into [(state-apply {:horizon (assoc (:horizon state) :horizon/lens lens)})]
+            (horizon-load-request next-state)))
+    []))
+
+(defn- horizon-retry [state] (horizon-load-request state))
+
+(defn- horizon-open-anchor [state id]
+  (if (uuid? id)
+    (let [effort (:effort state)
+          anchors-id (inc (:effort/sequence effort))
+          detail-id (inc anchors-id)
+          refs-id (inc detail-id)
+          next-effort (assoc effort
+                             :effort/sequence refs-id
+                             :effort/anchors-status :loading
+                             :effort/anchors-request-id anchors-id
+                             :effort/anchors-error nil
+                             :effort/selected-id id
+                             :effort/detail-status :loading
+                             :effort/detail-request-id detail-id
+                             :effort/detail nil
+                             :effort/detail-error nil
+                             :effort/refs-status :loading
+                             :effort/refs-request-id refs-id
+                             :effort/refs nil
+                             :effort/refs-error nil)]
+      [(state-apply {:mode :effort :effort next-effort})
+       [:http/load-anchors {:request-id anchors-id}]
+       [:http/load-anchor-detail {:request-id detail-id :id id}]
+       [:http/load-refs {:request-id refs-id :id id}]])
+    []))
+
+(defn- horizon-loaded [state request-id data]
+  (let [horizon (:horizon state)]
+    (if (and (integer? request-id)
+             (= request-id (:horizon/request-id horizon))
+             (map? data)
+             (vector? (:items data))
+             (map? (:summary data))
+             (map? (:lens data)))
+      [(state-apply {:horizon (assoc horizon
+                                     :horizon/status :loaded
+                                     :horizon/data data
+                                     :horizon/error nil)})]
+      [])))
+
+(defn- horizon-failed [state request-id error]
+  (let [horizon (:horizon state)]
+    (if (and (integer? request-id) (= request-id (:horizon/request-id horizon)))
+      [(state-apply {:horizon (assoc horizon
+                                     :horizon/status :error
+                                     :horizon/data nil
+                                     :horizon/error (or error
+                                                        (validation-error "시야를 불러오지 못했습니다.")))})]
+      [])))
+
+(defn- horizon-queue-loaded [state request-id data]
+  (let [horizon (:horizon state)]
+    (if (and (integer? request-id)
+             (= request-id (:horizon/request-id horizon))
+             (map? data)
+             (vector? (:items data)))
+      [(state-apply {:horizon (assoc horizon
+                                     :horizon/queue-status :loaded
+                                     :horizon/queue data
+                                     :horizon/queue-error nil)})]
+      [])))
+
+(defn- horizon-queue-failed [state request-id error]
+  (let [horizon (:horizon state)]
+    (if (and (integer? request-id) (= request-id (:horizon/request-id horizon)))
+      [(state-apply {:horizon (assoc horizon
+                                     :horizon/queue-status :error
+                                     :horizon/queue nil
+                                     :horizon/queue-error (or error
+                                                              (validation-error "임박한 작업을 불러오지 못했습니다.")))})]
+      [])))
 
 (defn- clear-window-resolution [candidate]
   (assoc candidate :candidate/window-status :idle
@@ -905,6 +1452,44 @@
    :capture/spent-changed capture-spent-changed
    :capture/outcome-changed capture-outcome-changed
    :capture/resume-changed capture-resume-changed
+   :calendar/load calendar-reload
+   :calendar/reload calendar-reload
+   :calendar/date-changed calendar-date-changed
+   :calendar/view-changed calendar-view-changed
+   :calendar/open-day calendar-open-day
+   :calendar/prev calendar-prev
+   :calendar/next calendar-next
+   :calendar/retry calendar-reload
+   :calendar/select-log calendar-select-log
+   :calendar/close-detail calendar-close-detail
+   :calendar/open-mention calendar-open-mention
+   :calendar/loaded calendar-loaded
+   :calendar/week-loaded calendar-week-loaded
+   :calendar/failed calendar-failed
+   :effort/reload-anchors effort-anchors-load-request
+   :effort/anchors-loaded effort-anchors-loaded
+   :effort/anchors-failed effort-anchors-failed
+   :effort/query-changed effort-query-changed
+   :effort/search effort-search
+   :effort/select effort-select
+   :effort/select-candidate effort-select-candidate
+   :effort/resolved effort-resolved
+   :effort/candidates effort-candidates
+   :effort/query-failed effort-query-failed
+   :effort/detail-loaded effort-detail-loaded
+   :effort/detail-failed effort-detail-failed
+   :effort/refs-loaded effort-refs-loaded
+   :effort/refs-failed effort-refs-failed
+   :effort/open-log effort-open-log
+   :effort/return-calendar effort-return-calendar
+   :horizon/load horizon-retry
+   :horizon/retry horizon-retry
+   :horizon/lens-changed horizon-lens-changed
+   :horizon/loaded horizon-loaded
+   :horizon/failed horizon-failed
+   :horizon/queue-loaded horizon-queue-loaded
+   :horizon/queue-failed horizon-queue-failed
+   :horizon/open-anchor horizon-open-anchor
    :knowledge/load knowledge-load
    :knowledge/loaded knowledge-loaded
    :knowledge/failed knowledge-failed

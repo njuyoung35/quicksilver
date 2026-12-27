@@ -83,6 +83,18 @@ PWA 설치형 Capture가 오프라인에서도 한 건을 잃지 않도록 유�
 - **정적 셸:** 서비스 워커는 버전별 정적 셸(HTML, 버전 쿼리가 붙은 CSS/JS, manifest, 아이콘, 정적 지식)만 캐시한다. `/sys`·`/q`·`/cmd`, `Authorization` 요청, POST는 캐시하지 않는다. 탐색 요청은 정적 셸로 폴백한다. 오프라인 Today/Resume 조회는 제공하지 않는다.
 - **설치 자산:** manifest의 `start_url`은 Today, Capture 바로가기는 `/?view=capture`다. 앱 시작 뒤 Capture 입력에 포커스한다. 설치·오프라인 기록·대기열·재인증·기기 데이터 삭제 경고·확인 화면은 [운영](operations.md#13-웹-워크벤치-미리보기검증tls-same-origin)을 따른다.
 
+### 2.2.3 Calendar·Effort·Horizon 읽기 (`TX-037`)
+
+M5 탐색은 M4의 읽기 API를 그대로 소비하는 클라이언트 계약이다. 새 HTTP 경로·DB 스키마·admin 권한을 추가하지 않으며 웹은 admin 토큰을 받지 않는다.
+
+- **Calendar:** Day는 `GET /q/day/:day?tz=<zone>&include-retroactive=true`, Week는 선택한 현지 날짜가 속한 월요일–일요일 일곱 날짜의 같은 day view를 조회한다. 주 경계는 현지 날짜이고 날짜 키로 합친다. 응답은 요청 ID가 현재 요청과 같을 때만 적용하며, 일부 날짜 실패는 성공한 날짜를 보존하고 실패 날짜·오류를 따로 표시한다. 비어 있는 날짜는 가용 시간·미수행의 증거가 아니다.
+- **선택·복귀:** Calendar는 날짜·Day/Week·선택한 `:log/id`를 세션에 유지한다. 기록 선택은 본문·시간·기록일·적재일·원본 `:log/tz`·출처 기록 ID와 본문에서 파생한 앵커 지칭을 보여준다. Effort로 이동할 때 원래 날짜·선택을 세션의 `:calendar/return`에 두고, Effort에서 관련 기록을 열거나 "원래 날짜로 돌아가기"를 선택하면 같은 날짜·기록을 다시 불러와 선택 행으로 스크롤·포커스한다.
+- **Effort:** `GET /q/anchors?status=all&limit=200`, `GET /q/anchors/:id`, `GET /q/resolve`, `GET /q/refs?id=…&include-absorbed=true&limit=200`만 읽는다. 모든 앵커를 프로젝트로 분류하지 않으며 상태·태그·병합 대상·대표·퇴역·병합 이전 지칭을 그대로 표시한다. `/q/resolve`가 모호하면 자동 선택하지 않고 `/q/refs`의 후보를 표시하며, 사용자가 고른 뒤에만 상세를 읽는다. 해석 출처와 리다이렉트 체인을 보여주고 병합·보관·퇴역·분류 명령은 제공하지 않는다.
+- **Horizon:** `GET /q/horizon?lens=work|review|all`과 `GET /q/ttt/queue`의 서버 투영만 표시한다. tier·rank·state·rule·flags·due-at을 바꾸지 않으며 admin 명령·TTT 전이·외부 캘린더 연동을 노출하지 않는다.
+- **Resume:** 기존 `/q/logs`의 `:planning/resume`·`:planning/outcome`·`:planning/spent-min`·`:planning/action-kind`·`:planning/action`만 파생한다. 출처·시각·대상·조회 범위를 보여주고 재개 메모와 미완료/미착수 기록을 구분하며 자동 완료·이월을 하지 않는다.
+- **자격·내비게이션:** 탐색 읽기는 `:read` 자격이 필요하다. 읽기 토큰이 없으면 API를 호출하지 않고 모드별 안내와 연결 설정만 표시한다. 데스크톱은 48px 활동 막대의 여섯 목적지와 260px 보조 사이드바, 모바일은 상단 Calendar/Effort/Horizon 44px 전환과 하단 Today/Capture/Resume 세 동작을 쓴다. Timeline은 Today 안에 머물며 Atlas는 M5에서 숨김·보류다.
+- **테스트 경계:** 브라우저 테스트가 disposable 서버에 앵커·TTT 사실을 준비할 때만 임시 디렉터리의 fixture 전용 admin 토큰을 사용한다. 웹 앱·브라우저 저장소·사용자 입력에는 admin 토큰이 들어가지 않는다.
+
 ### 2.3 식별자와 일일 포매터
 
 - `:log/id`는 단일 UUID 타입(16바이트, EDN `#uuid`). ID를 생략하면 정규화에서 RFC 9562 UUIDv7을 생성하며, 재전송은 최초 ID를 재사용한다.

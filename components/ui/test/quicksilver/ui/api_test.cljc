@@ -24,10 +24,13 @@
     (is (= 56 (get-in locations [:vloc/mobile-nav :height])))
     (is (= 92 (get-in locations [:vloc/ilhs :drawer :width-vw])))
     (is (= 360 (get-in locations [:vloc/ilhs :drawer :max-width])))
-    (is (= [:view/capture :view/today :view/resume :view/effort :view/horizon]
+    (is (= [:view/capture :view/today :view/resume :view/calendar :view/effort :view/horizon]
            (get-in spec [:layout/containers :conn/main :views])))
+    (is (= 44 (get-in locations [:vloc/top-modes :height :mobile])))
     (is (= :active (get-in spec [:layout/views :view/capture :status])))
     (is (= :active (get-in spec [:layout/views :view/today :status])))
+    (is (= :active (get-in spec [:layout/views :view/calendar :status])))
+    (is (= :active (get-in spec [:layout/views :view/effort :status])))
     (is (= {"--qs-activity-width" "48px"
             "--qs-sidebar-width" "260px"
             "--qs-main-reading-max" "760px"

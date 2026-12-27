@@ -73,7 +73,7 @@ M5는 M4 커널을 유지하면서 사람의 하루와 계획을 다루는 클�
 - [x] **`TX-034`**: Candidate와 Resume. 세션 임시 후보·가용 구간·장비/선행 준비 판단, 사용자 선택 완료 관측만의 추정, 명시적 가상 예시 경계, 사전 점검/선택/기록/근거/보기, 기존 Capture props와 Resume 파생.
 - [x] **`TX-035`**: Go TUI. `native/tui` 독립 모듈, Bubble Tea/Lip Gloss/Bubbles, EDN HTTP 클라이언트, 60×20·80×24·120×32·160×40 검증.
 - [x] **`TX-036`**: PWA·오프라인 Pocket Capture. 정적 셸만 캐시, IndexedDB outbox, 멱등 재시도·다중 탭·날짜 경계·권한 만료 복구.
-- [ ] **`TX-037`**: Calendar/Effort/Horizon 워크벤치. 기존 로그·`:day/focus`·앵커·시야 읽기만 사용하고 날짜·선택·스크롤 복귀를 보존.
+- [x] **`TX-037`**: Calendar/Effort/Horizon 워크벤치. 기존 로그·`:day/focus`·앵커·시야 읽기만 사용하고 날짜·선택·스크롤 복귀를 보존.
 - [ ] **`TX-038`**: M5 경험 검증·패키징. 전체 품질 게이트, Go test/build, 브라우저·백업 드릴, 실행 문서·스크린샷, 8개 TX 커밋과 통합 PR.
 
 ---

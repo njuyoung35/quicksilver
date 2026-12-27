@@ -76,6 +76,46 @@
                      :observations/sequence 0
                      :observations/data []
                      :observations/error nil}
+      :calendar {:calendar/view :day
+                 :calendar/day (or today "1970-01-01")
+                 :calendar/zone display-zone
+                 :calendar/status :idle
+                 :calendar/request-id nil
+                 :calendar/sequence 0
+                 :calendar/data nil
+                 :calendar/week []
+                 :calendar/error nil
+                 :calendar/selected-id nil
+                 :calendar/return nil}
+      :effort {:effort/anchors-status :idle
+               :effort/anchors-request-id nil
+               :effort/sequence 0
+               :effort/anchors []
+               :effort/anchors-error nil
+               :effort/query ""
+               :effort/query-status :idle
+               :effort/query-request-id nil
+               :effort/query-result nil
+               :effort/query-error nil
+               :effort/candidates []
+               :effort/selected-id nil
+               :effort/detail-status :idle
+               :effort/detail-request-id nil
+               :effort/detail nil
+               :effort/detail-error nil
+               :effort/refs-status :idle
+               :effort/refs-request-id nil
+               :effort/refs nil
+               :effort/refs-error nil}
+      :horizon {:horizon/lens :work
+                :horizon/status :idle
+                :horizon/request-id nil
+                :horizon/sequence 0
+                :horizon/data nil
+                :horizon/error nil
+                :horizon/queue-status :idle
+                :horizon/queue nil
+                :horizon/queue-error nil}
       :candidate {:candidate/demo? false
                   :candidate/name ""
                   :candidate/estimate-min nil

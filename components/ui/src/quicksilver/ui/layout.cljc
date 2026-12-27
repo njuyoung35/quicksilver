@@ -7,6 +7,9 @@
    :layout/locations
    {:vloc/titlebar {:kind :titlebar
                     :height {:mobile 52 :tablet 48 :desktop 48}}
+    :vloc/top-modes {:kind :mode-switch
+                     :height {:mobile 44 :tablet 44 :desktop 44}
+                     :visible? {:mobile true :tablet false :desktop false}}
     :vloc/lhs {:kind :activity-bar
                :width {:mobile 48 :tablet 48 :desktop 48}
                :visible? {:mobile false :tablet true :desktop true}}
@@ -26,10 +29,11 @@
     :vloc/mobile-nav {:kind :bottom-nav :height 56 :safe-area? true}}
    :layout/containers
    {:conn/titlebar {:location :vloc/titlebar :views [:view/titlebar]}
+    :conn/modes {:location :vloc/top-modes :views [:view/modes]}
     :conn/activity {:location :vloc/lhs :views [:view/activity]}
     :conn/context {:location :vloc/ilhs :views [:view/capture-context]}
     :conn/main {:location :vloc/main
-                :views [:view/capture :view/today :view/resume :view/effort :view/horizon]}
+                :views [:view/capture :view/today :view/resume :view/calendar :view/effort :view/horizon]}
     :conn/status {:location :vloc/sbar :views [:view/status]}}
    :layout/views
    {:view/titlebar {:container :conn/titlebar :status :active}
@@ -38,9 +42,10 @@
     :view/capture {:container :conn/main :status :active}
     :view/status {:container :conn/status :status :active}
     :view/today {:container :conn/main :status :active}
-    :view/resume {:container :conn/main :status :reserved}
-    :view/effort {:container :conn/main :status :reserved}
-    :view/horizon {:container :conn/main :status :reserved}}
+    :view/resume {:container :conn/main :status :active}
+    :view/calendar {:container :conn/main :status :active}
+    :view/effort {:container :conn/main :status :active}
+    :view/horizon {:container :conn/main :status :active}}
    :layout/controls {:touch-target-min 44 :desktop-control-height 32}})
 
 (defn layout-vars [viewport]

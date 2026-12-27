@@ -1,6 +1,7 @@
 (ns quicksilver.workbench.view
   "Pure Hiccup rendering for the M5 Capture foundation."
   (:require [clojure.string :as str]
+            [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
             [quicksilver.ui.api :as ui]
             [quicksilver.workbench.candidate :as candidate-api]
@@ -11,6 +12,9 @@
     :today "Today"
     :capture "Capture"
     :resume "Resume"
+    :calendar "Calendar"
+    :effort "Effort"
+    :horizon "Horizon"
     (name mode)))
 
 (defn- weekday-label [weekday]
@@ -116,7 +120,24 @@
   [:nav {:class "qs-activity" :aria-label "주요 작업"}
    (activity-button state :today "◷" "오늘" "activity-today")
    (activity-button state :capture "✎" "기록" "activity-capture")
-   (activity-button state :resume "↺" "재개" "activity-resume")])
+   (activity-button state :resume "↺" "재개" "activity-resume")
+   (activity-button state :calendar "▦" "일정" "activity-calendar")
+   (activity-button state :effort "◇" "작업" "activity-effort")
+   (activity-button state :horizon "↗" "시야" "activity-horizon")])
+
+(defn- mobile-mode-switch [state]
+  (let [button (fn [mode glyph label testid]
+                 (ui/button {:class (str "qs-top-mode" (when (= mode (:mode state)) " is-active"))
+                             :aria-current (when (= mode (:mode state)) "page")
+                             :aria-label label
+                             :data-testid testid
+                             :on {:click [:ui/mode-changed mode]}}
+                            [[:span {:class "qs-top-mode-glyph" :aria-hidden "true"} glyph]
+                             [:span {:class "qs-top-mode-label"} label]]))]
+    [:nav {:class "qs-top-modes" :aria-label "탐색 모드"}
+     (button :calendar "▦" "일정" "top-calendar")
+     (button :effort "◇" "작업" "top-effort")
+     (button :horizon "↗" "시야" "top-horizon")]))
 
 (defn- calendar-day-button [state day]
   (let [selected? (= day (get-in state [:today :today/day]))
@@ -168,12 +189,15 @@
                    :on {:click [:ui/open-connection]}}
                   ["연결 설정"])]]]))
 
-(declare capture-sidebar resume-sidebar capture-outbox-view)
+(declare capture-sidebar resume-sidebar capture-outbox-view calendar-sidebar effort-sidebar horizon-sidebar)
 
 (defn- sidebar [state]
   (case (:mode state)
     :today (today-sidebar state)
     :resume (resume-sidebar state)
+    :calendar (calendar-sidebar state)
+    :effort (effort-sidebar state)
+    :horizon (horizon-sidebar state)
     (capture-sidebar state)))
 
 (defn- capture-sidebar [state]
@@ -441,17 +465,13 @@
                  (ui/badge {:class "qs-tag"} (str "#" label))))
              tags)))
 
-(defn- timeline-item [entry]
+(defn- timeline-item-content [entry]
   (let [kind (:log/kind entry)
         local-time (:local-time entry)
         recorded-day (:recorded-day entry)
         original-day (:original-day entry)
         loaded-day (:loaded-day entry)]
-    [:li {:class (str "qs-timeline-item qs-kind-" (name kind))
-          :data-log-id (str (:log/id entry))
-          :data-kind (name kind)
-          :data-testid "timeline-item"}
-     [:div {:class "qs-timeline-meta"}
+    [[:div {:class "qs-timeline-meta"}
       [:span {:class "qs-timeline-time"}
        (if (= :day local-time) "날짜만" local-time)]
       (ui/badge {:class "qs-kind-badge"}
@@ -471,6 +491,33 @@
      [:div {:class "qs-timeline-foot"}
       [:span {:class "qs-log-id" :title (str (:log/id entry))}
        (str "log " (short-id (:log/id entry)))]]]))
+
+(defn- timeline-item [entry]
+  (let [kind (:log/kind entry)]
+    (into [:li {:class (str "qs-timeline-item qs-kind-" (name kind))
+                :data-log-id (str (:log/id entry))
+                :data-kind (name kind)
+                :data-testid "timeline-item"}]
+          (timeline-item-content entry))))
+
+(defn- calendar-record [calendar entry]
+  (let [kind (:log/kind entry)
+        selected? (= (:log/id entry) (:calendar/selected-id calendar))]
+    (into [:li {:class (str "qs-timeline-item qs-calendar-record qs-kind-" (name kind)
+                            (when selected? " is-selected"))
+                :data-log-id (str (:log/id entry))
+                :data-kind (name kind)
+                :data-testid "calendar-record"
+                :tabindex -1
+                :aria-current (when selected? "true")
+                :data-selected (when selected? "true")}]
+          (concat (timeline-item-content entry)
+                  [[:div {:class "qs-calendar-record-actions"}
+                    (ui/button {:class "qs-button qs-button-secondary"
+                                :data-testid "calendar-select"
+                                :aria-pressed (str selected?)
+                                :on {:click [:calendar/select-log (:log/id entry)]}}
+                               [(if selected? "선택됨" "선택")])]]))))
 
 (defn- retroactive-projections [logs zone]
   (vec
@@ -1173,6 +1220,758 @@
          (and (= status :loaded) data) (today-loaded-view projection)
          :else (today-idle state))]]]))
 
+(defn- read-needed [label]
+  [:div {:class "qs-callout qs-callout-stack" :role "status"
+         :data-testid "mode-needs-read"}
+   [:p {:class "qs-callout-text"}
+    (str label "을 조회하려면 읽기 토큰을 연결해야 합니다.")]
+   (ui/button {:class "qs-button qs-button-secondary"
+               :on {:click [:ui/open-connection]}}
+              ["연결 설정"])])
+
+(defn- calendar-mode-day-button [state day]
+  (let [calendar (:calendar state)
+        selected? (= day (:calendar/day calendar))
+        today? (= day (get-in state [:session :session/today]))
+        [_ _ date] (date/parse-day day)]
+    [:button {:type "button"
+              :class (str "qs-calendar-day"
+                          (when selected? " is-selected")
+                          (when today? " is-today"))
+              :aria-current (when selected? "date")
+              :aria-label (day-label day)
+              :title (day-label day)
+              :data-testid (str "calendar-day-" day)
+              :on {:click [:calendar/date-changed day]}}
+     [:span {:class "qs-calendar-weekday"} (weekday-label (date/day-of-week day))]
+     [:span {:class "qs-calendar-date"} date]]))
+
+(defn- calendar-toolbar [state]
+  (let [calendar (:calendar state)
+        read? (get-in state [:connection :connection/read-configured?])
+        loading? (= :loading (:calendar/status calendar))]
+    [:div {:class "qs-today-toolbar qs-calendar-toolbar"}
+     [:div {:class "qs-date-nav" :role "group" :aria-label "날짜 이동"}
+      (ui/button {:class "qs-button qs-button-secondary qs-icon-button"
+                  :aria-label (if (= :week (:calendar/view calendar)) "이전 주" "이전 날")
+                  :data-testid "calendar-prev"
+                  :on {:click [:calendar/prev]}}
+                 ["‹"])
+      [:label {:class "qs-visually-hidden" :for "qs-calendar-day-input"} "날짜"]
+      [:input {:id "qs-calendar-day-input" :class "qs-date-input" :type "date" :name "day"
+               :value (:calendar/day calendar)
+               :data-testid "calendar-day-input"
+               :on {:change [:calendar/date-changed :event/target.value]}}]
+      (ui/button {:class "qs-button qs-button-secondary qs-icon-button"
+                  :aria-label (if (= :week (:calendar/view calendar)) "다음 주" "다음 날")
+                  :data-testid "calendar-next"
+                  :on {:click [:calendar/next]}}
+                 ["›"])]
+     [:div {:class "qs-today-filters"}
+      (ui/button {:class (str "qs-button " (if (= :day (:calendar/view calendar))
+                                             "qs-button-primary" "qs-button-secondary"))
+                  :aria-pressed (str (= :day (:calendar/view calendar)))
+                  :data-testid "calendar-mode-day"
+                  :on {:click [:calendar/view-changed :day]}}
+                 ["Day"])
+      (ui/button {:class (str "qs-button " (if (= :week (:calendar/view calendar))
+                                             "qs-button-primary" "qs-button-secondary"))
+                  :aria-pressed (str (= :week (:calendar/view calendar)))
+                  :data-testid "calendar-mode-week"
+                  :on {:click [:calendar/view-changed :week]}}
+                 ["Week"])
+      (ui/button {:class "qs-button qs-button-secondary"
+                  :data-testid "calendar-today"
+                  :on {:click [:calendar/date-changed (get-in state [:session :session/today])]}}
+                 ["오늘"])
+      (ui/button {:class "qs-button qs-button-secondary"
+                  :disabled (or (not read?) loading?)
+                  :data-testid "calendar-reload"
+                  :on {:click [:calendar/reload]}}
+                 ["새로고침"])]]))
+
+(defn- calendar-record-section [calendar title items testid & [note]]
+  (when (seq items)
+    [:section {:class "qs-timeline-section" :data-testid testid}
+     [:div {:class "qs-section-heading"}
+      [:h2 {:class "qs-section-title"} title]
+      (ui/badge {:class "qs-count-badge"} (str (count items)))]
+     (when note
+       [:p {:class "qs-meta-text"} note])
+     (into [:ol {:class "qs-timeline"}]
+           (map #(calendar-record calendar %) items))]))
+
+(defn- calendar-data-entries [data]
+  (when data
+    (let [projection (today-projection data)]
+      (concat (:entries projection) (:checkpoints projection) (:retroactive projection)))))
+
+(defn- calendar-selected-entry [calendar]
+  (some (fn [entry]
+          (when (= (:log/id entry) (:calendar/selected-id calendar))
+            entry))
+        (concat (mapcat calendar-data-entries
+                        (keep :calendar/data (:calendar/week calendar)))
+                (calendar-data-entries (:calendar/data calendar)))))
+
+(defn- mention-label [mention-key]
+  (let [[scheme value] (str/split mention-key #":" 2)]
+    (if (= "handle" scheme)
+      (str "@" value)
+      value)))
+
+(defn- calendar-selected-detail [state]
+  (let [calendar (:calendar state)
+        entry (calendar-selected-entry calendar)]
+    (when entry
+      (let [mentions (sort (entity/extract-mentions (:log/body entry)))
+            detail-time (:local-time entry)
+            source-day (:log/day entry)
+            loaded-day (:recorded-day entry)]
+        (ui/card {:class "qs-calendar-detail" :data-testid "calendar-detail"}
+                 [[:div {:class "qs-section-heading"}
+                   [:h2 {:class "qs-section-title"} "선택한 기록"]
+                   (ui/button {:class "qs-button qs-button-quiet"
+                               :data-testid "calendar-detail-close"
+                               :on {:click [:calendar/close-detail]}}
+                              ["닫기"])]
+                  [:p {:class "qs-timeline-body"} (:log/body entry)]
+                  [:p {:class "qs-meta-text"}
+                   (str "시간 " (if (= :day detail-time) "날짜만" detail-time)
+                        " · 기록일 " source-day
+                        (when loaded-day (str " · 적재일 " loaded-day))
+                        " · 원본 시간대 " (:log/tz entry))]
+                  [:p {:class "qs-meta-text"}
+                   (str "출처 log " (:log/id entry))]
+                  (when (seq mentions)
+                    [:section {:class "qs-calendar-ments"}
+                     [:h3 {:class "qs-field-label"} "이 기록의 앵커 지칭"]
+                     (into [:div {:class "qs-capture-actions"}]
+                           (map (fn [mention-key]
+                                  (ui/button {:class "qs-button qs-button-secondary"
+                                              :data-testid "calendar-anchor-link"
+                                              :data-mention mention-key
+                                              :on {:click [:calendar/open-mention mention-key]}}
+                                             [(str (mention-label mention-key) " Effort에서 열기")]))
+                                mentions))])
+                  (when (empty? mentions)
+                    [:p {:class "qs-meta-text"}
+                     "본문에 앵커 지칭이 없습니다. Effort에서 직접 검색할 수 있습니다."])
+                  [:p {:class "qs-meta-text"}
+                   "선택과 이 기록은 Effort에서 다시 돌아올 때 이 날짜의 같은 기록으로 복원합니다."]])))))
+
+(defn- calendar-empty []
+  [:div {:class "qs-empty-state" :data-testid "calendar-empty"}
+   [:p {:class "qs-empty-title"} "이 날의 기록이 없습니다."]
+   [:p {:class "qs-meta-text"}
+    "기록이 없다는 사실은 가용 시간이나 미수행을 뜻하지 않습니다."]
+   (ui/button {:class "qs-button qs-button-primary"
+               :on {:click [:ui/mode-changed :capture]}}
+              ["기록하기"])])
+
+(defn- calendar-day-content [state]
+  (let [calendar (:calendar state)
+        data (:calendar/data calendar)
+        projection (when data (today-projection data))]
+    (if (and data
+             (or (seq (:focus projection))
+                 (seq (:entries projection))
+                 (seq (:checkpoints projection))
+                 (seq (:retroactive projection))))
+      (into [:div {:class "qs-calendar-day" :data-testid "calendar-day"}]
+            (remove nil?
+                    [(when-not (str/blank? (or (:focus projection) ""))
+                       (ui/card {:class "qs-focus-card"}
+                                [[:h2 {:class "qs-section-title"} "이 날의 초점"]
+                                 [:p {:class "qs-focus-text"} (:focus projection)]]))
+                     (calendar-record-section calendar "기록" (:entries projection)
+                                              "calendar-entries")
+                     (calendar-record-section calendar "체크포인트" (:checkpoints projection)
+                                              "calendar-checkpoints")
+                     (calendar-record-section calendar "소급 기록" (:retroactive projection)
+                                              "calendar-retroactive"
+                                              "다른 날짜에 발생했지만 이 날짜에 적재된 기록입니다.")]))
+      (calendar-empty))))
+
+(defn- calendar-week-day-card [state week-day]
+  (let [calendar (:calendar state)
+        day (:calendar/day week-day)
+        data (:calendar/data week-day)
+        projection (when data (today-projection data))
+        entry-count (if projection
+                      (+ (count (:entries projection))
+                         (count (:checkpoints projection))
+                         (count (:retroactive projection)))
+                      0)]
+    [:section {:class "qs-week-day" :data-testid "calendar-week-day"
+               :data-day day}
+     [:div {:class "qs-week-day-head"}
+      [:h3 {:class "qs-week-day-title"} (day-label day)]
+      (ui/badge {:class "qs-count-badge"} (str entry-count))]
+     (cond
+       (= :error (:calendar/status week-day))
+       [:div {:class "qs-error-box" :role "alert" :data-testid "calendar-week-day-error"}
+        [:p {:class "qs-error-text"}
+         (or (:message (:calendar/error week-day)) "이 날짜를 불러오지 못했습니다.")]]
+
+       (zero? entry-count)
+       [:p {:class "qs-meta-text"} "기록 없음"]
+
+       :else
+       (into [:div {:class "qs-week-day-body"}]
+             (remove nil?
+                     [(when (seq (:entries projection))
+                        (calendar-record-section calendar "기록" (:entries projection)
+                                                 "week-entries"))
+                      (when (seq (:checkpoints projection))
+                        (calendar-record-section calendar "체크포인트" (:checkpoints projection)
+                                                 "week-checkpoints"))
+                      (when (seq (:retroactive projection))
+                        (calendar-record-section calendar "소급" (:retroactive projection)
+                                                 "week-retroactive"))])))
+     (ui/button {:class "qs-button qs-button-quiet"
+                 :data-testid "calendar-week-open-day"
+                 :on {:click [:calendar/open-day day]}}
+                ["이 날 크게 보기"])]))
+
+(defn- calendar-week-content [state]
+  (let [calendar (:calendar state)]
+    [:div {:class "qs-calendar-week-content" :data-testid "calendar-week"}
+     (when (:calendar/error calendar)
+       [:div {:class "qs-error-box" :role "alert" :data-testid "calendar-week-error"}
+        [:p {:class "qs-error-text"} (:message (:calendar/error calendar))]
+        (ui/button {:class "qs-button qs-button-secondary"
+                    :data-testid "calendar-week-retry"
+                    :on {:click [:calendar/reload]}}
+                   ["다시 시도"])])
+     (into [:div {:class "qs-week-grid"}]
+           (map #(calendar-week-day-card state %) (:calendar/week calendar)))]))
+
+(defn- calendar-view [state]
+  (let [calendar (:calendar state)
+        read? (get-in state [:connection :connection/read-configured?])
+        status (:calendar/status calendar)]
+    [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
+            :data-testid "calendar-view"}
+     [:div {:class "qs-content qs-calendar-content"}
+      [:div {:class "qs-page-heading"}
+       [:p {:class "qs-eyebrow"} "Calendar"]
+       [:h1 {:class "qs-page-title" :data-testid "calendar-heading"} "날짜와 기록"]
+       [:p {:class "qs-page-lede"}
+        "발생일·적재일·소급·체크포인트를 구분해 봅니다. 기록이 없다는 사실을 가용 시간으로 해석하지 않습니다."]]
+      (calendar-toolbar state)
+      (cond
+        (not read?) (read-needed "Calendar")
+        (= status :loading) (today-loading)
+        (= status :error)
+        [:div {:class "qs-error-box" :role "alert" :data-testid "calendar-error"}
+         [:p {:class "qs-status-line"} "달력을 불러오지 못했습니다."]
+         [:p {:class "qs-error-text"} (:message (:calendar/error calendar))]
+         [:div {:class "qs-capture-actions"}
+          (ui/button {:class "qs-button qs-button-secondary"
+                      :data-testid "calendar-retry"
+                      :on {:click [:calendar/reload]}}
+                     ["다시 시도"])
+          (when (= :auth (:kind (:calendar/error calendar)))
+            (ui/button {:class "qs-button qs-button-secondary"
+                        :on {:click [:ui/open-connection]}}
+                       ["연결 설정"]))]]
+        (= :week (:calendar/view calendar)) (calendar-week-content state)
+        :else (calendar-day-content state))
+      (calendar-selected-detail state)]]))
+
+(defn- calendar-sidebar [state]
+  (let [calendar (:calendar state)
+        connection (:connection state)
+        week (date/week-dates (:calendar/day calendar))]
+    [:aside {:class "qs-sidebar" :aria-label "Calendar 보조 정보"}
+     [:div {:class "qs-sidebar-inner"}
+      [:div {:class "qs-sidebar-heading"} "Calendar"]
+      [:p {:class "qs-sidebar-copy"}
+       "주간은 현지 날짜의 월요일부터 일요일까지입니다. 소급 기록은 발생일과 적재일을 모두 보여줍니다."]
+      [:section {:class "qs-sidebar-section" :aria-labelledby "qs-calendar-side-week"}
+       [:h2 {:id "qs-calendar-side-week" :class "qs-sidebar-section-title"} "선택한 주"]
+       (into [:div {:class "qs-calendar-week"}]
+             (map #(calendar-mode-day-button state %) week))]
+      [:section {:class "qs-sidebar-section"}
+       [:h2 {:class "qs-sidebar-section-title"} "조회 조건"]
+       [:p {:class "qs-meta-text"} (day-label (:calendar/day calendar))]
+       [:p {:class "qs-meta-text"}
+        (str "시간대: " (:calendar/zone calendar) " · 원본 :log/tz는 유지됩니다.")]
+       [:p {:class "qs-meta-text"}
+        (str "보기: " (if (= :week (:calendar/view calendar)) "Week" "Day")
+             " · 주간 경계는 현지 날짜 기준입니다.")]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :data-testid "sidebar-calendar-today"
+                   :on {:click [:calendar/date-changed (get-in state [:session :session/today])]}}
+                  ["오늘로 이동"])]
+      [:section {:class "qs-sidebar-section" :aria-labelledby "qs-calendar-side-connection"}
+       [:h2 {:id "qs-calendar-side-connection" :class "qs-sidebar-section-title"} "연결"]
+       [:p {:class "qs-meta-text"} (token-summary connection)]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:ui/open-connection]}}
+                  ["연결 설정"])]]]))
+
+(defn- effort-status-label [status]
+  (case status
+    :active "활성"
+    :merged "병합됨"
+    :archived "보관됨"
+    (name (or status :unknown))))
+
+(defn- effort-anchor-sign [desigs]
+  (let [active (remove :desig/retired-at desigs)
+        pick (fn [scheme]
+               (some (fn [desig] (when (= scheme (:desig/scheme desig)) desig))
+                     (sort-by (complement :desig/primary?) active)))]
+    (or (some-> (pick :handle) :desig/norm (->> (str "@")))
+        (some-> (pick :code) :desig/norm)
+        (some-> (pick :label) :desig/value))))
+
+(defn- effort-anchor-list-item [state anchor]
+  (let [selected? (= (:anchor/id anchor)
+                     (get-in state [:effort :effort/selected-id]))
+        merged-into (:anchor/merged-into anchor)]
+    [:li {:class "qs-anchor-item"}
+     [:div {:class "qs-anchor-item-head"}
+      [:button {:type "button"
+                :class (str "qs-anchor-select" (when selected? " is-selected"))
+                :aria-pressed (str selected?)
+                :data-testid "effort-anchor"
+                :data-anchor-id (str (:anchor/id anchor))
+                :on {:click [:effort/select (:anchor/id anchor)]}}
+       [:span {:class "qs-anchor-id"} (short-id (:anchor/id anchor))]
+       (ui/badge {:class "qs-anchor-status"} (effort-status-label (:anchor/status anchor)))]]
+     (when (seq (:anchor/tags anchor))
+       (tag-nodes (:anchor/tags anchor)))
+     (when merged-into
+       [:p {:class "qs-meta-text"}
+        (str "병합 대상: " (short-id merged-into))])]))
+
+(defn- effort-anchor-list [state]
+  (let [effort (:effort state)
+        read? (get-in state [:connection :connection/read-configured?])
+        status (:effort/anchors-status effort)]
+    (ui/card {:class "qs-anchor-list-card" :data-testid "effort-anchor-list"}
+             [[:div {:class "qs-section-heading"}
+               [:h2 {:class "qs-section-title"} "앵커"]
+               (ui/badge {:class "qs-count-badge"} (str (count (:effort/anchors effort))))]
+              [:p {:class "qs-meta-text"}
+               "앵커를 모두 프로젝트로 분류하지 않습니다. 상태·태그·병합 출처를 그대로 표시합니다."]
+              (cond
+                (not read?) [:p {:class "qs-meta-text"} "읽기 토큰을 연결하면 앵커 목록을 불러옵니다."]
+                (= status :loading) [:p {:class "qs-meta-text"} "앵커 목록을 불러오는 중…"]
+                (= status :error)
+                [:div {:class "qs-error-box" :role "alert"}
+                 [:p {:class "qs-error-text"} (:message (:effort/anchors-error effort))]
+                 (ui/button {:class "qs-button qs-button-secondary"
+                             :on {:click [:effort/reload-anchors]}}
+                            ["다시 시도"])]
+                (empty? (:effort/anchors effort)) [:p {:class "qs-meta-text"} "앵커가 없습니다."]
+                :else (into [:ul {:class "qs-anchor-list"}]
+                            (map #(effort-anchor-list-item state %) (:effort/anchors effort))))])))
+
+(defn- effort-query-status-view [state]
+  (let [effort (:effort state)
+        status (:effort/query-status effort)
+        result (:effort/query-result effort)
+        candidates (:effort/candidates effort)]
+    (cond
+      (= status :loading) [:p {:class "qs-meta-text" :data-testid "effort-query-loading"} "지칭을 확인하는 중…"]
+
+      (= status :ambiguous)
+      [:div {:class "qs-error-box" :role "status" :data-testid "effort-ambiguous"}
+       [:p {:class "qs-status-line"} "같은 지칭이 여러 앵커에 있습니다."]
+       (into [:ul {:class "qs-candidate-list"}]
+             (map (fn [candidate]
+                    [:li {:class "qs-candidate-item"}
+                     [:p {:class "qs-meta-text"}
+                      (str (name (:desig/scheme candidate)) " " (:desig/value candidate)
+                           " → " (short-id (:desig/target candidate)))]
+                     (ui/button {:class "qs-button qs-button-secondary"
+                                 :data-testid "effort-candidate"
+                                 :on {:click [:effort/select-candidate candidate]}}
+                                ["이 앵커 선택"])])
+                  candidates))]
+
+      (= status :not-found)
+      [:p {:class "qs-error-text" :role "status" :data-testid "effort-not-found"}
+       "이 지칭을 가진 앵커를 찾지 못했습니다."]
+
+      (= status :error)
+      [:div {:class "qs-error-box" :role "alert" :data-testid "effort-query-error"}
+       [:p {:class "qs-error-text"} (:message (:effort/query-error effort))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:effort/search]}}
+                  ["다시 찾기"])]
+
+      (= status :resolved)
+      [:p {:class "qs-meta-text" :data-testid "effort-resolve-note"}
+       "지칭을 활성 앵커로 확인했습니다."]
+
+      (= status :redirected)
+      [:p {:class "qs-meta-text" :data-testid "effort-resolve-note"}
+       (str "출처: " (name (:via result))
+            (when (seq (:redirect-chain result))
+              (str " · " (clojure.string/join " → " (map short-id (:redirect-chain result))))))]
+
+      :else nil)))
+
+(defn- effort-refs-section [effort selected?]
+  (let [refs (:effort/refs effort)
+        logs (:logs refs)]
+    [:section {:class "qs-effort-section" :data-testid "effort-refs"}
+     [:div {:class "qs-section-heading"}
+      [:h2 {:class "qs-section-title"} "관련 기록"]
+      (ui/badge {:class "qs-count-badge"} (str (or (:count refs) 0)))]
+     [:p {:class "qs-meta-text"}
+      "조회 범위: 현재 읽기 자격으로 /q/refs의 최대 200건을 봅니다. 이 목록은 앵커 지칭과 관련된 기록만 보여줍니다."]
+     (cond
+       (= :loading (:effort/refs-status effort))
+       [:p {:class "qs-meta-text"} "관련 기록을 불러오는 중…"]
+
+       (= :error (:effort/refs-status effort))
+       [:div {:class "qs-error-box" :role "alert"}
+        [:p {:class "qs-error-text"} (:message (:effort/refs-error effort))]
+        (ui/button {:class "qs-button qs-button-secondary"
+                    :on {:click [:effort/select selected?]}}
+                   ["다시 시도"])]
+
+       (empty? logs)
+       [:p {:class "qs-meta-text"} "이 앵커를 언급한 기록이 없습니다."]
+
+       :else
+       (into [:ul {:class "qs-effort-refs"}]
+             (map (fn [entry]
+                    [:li {:class "qs-effort-ref-item"
+                          :data-testid "effort-ref"
+                          :data-log-id (str (:log/id entry))}
+                     [:p {:class "qs-timeline-body"} (:log/body entry)]
+                     [:p {:class "qs-meta-text"}
+                      (str (:log/day entry) " · " (:log/tz entry)
+                           " · 원본 log " (:log/id entry))]
+                     (ui/button {:class "qs-button qs-button-secondary"
+                                 :data-testid "effort-open-log"
+                                 :on {:click [:effort/open-log (:log/day entry) (:log/id entry)]}}
+                                ["Calendar에서 보기"])])
+                  logs)))]))
+
+(defn- effort-selected-detail [state]
+  (let [effort (:effort state)
+        anchor (:anchor (:effort/detail effort))
+        detail (:effort/detail effort)
+        selected? (:effort/selected-id effort)
+        return (:calendar/return (:calendar state))
+        query-result (:effort/query-result effort)]
+    (cond
+      (nil? selected?) nil
+
+      (= :loading (:effort/detail-status effort))
+      [:p {:class "qs-meta-text"} "앵커를 불러오는 중…"]
+
+      (= :error (:effort/detail-status effort))
+      [:div {:class "qs-error-box" :role "alert" :data-testid "effort-detail-error"}
+       [:p {:class "qs-error-text"} (:message (:effort/detail-error effort))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:effort/select selected?]}}
+                  ["다시 시도"])]
+
+      anchor
+      (ui/card {:class "qs-effort-detail" :data-testid "effort-detail"}
+               (remove nil?
+                       [[:div {:class "qs-section-heading"}
+                         [:h2 {:class "qs-section-title"} (short-id (:anchor/id anchor))]
+                         (ui/badge {:class "qs-anchor-status"} (effort-status-label (:anchor/status anchor)))]
+                        [:p {:class "qs-meta-text"}
+                         (str "앵커 " (:anchor/id anchor)
+                              (when (seq (:anchor/tags anchor))
+                                (str " · 태그 " (str/join ", " (map name (:anchor/tags anchor))))))]
+                        (when-let [sign (effort-anchor-sign (:desigs detail))]
+                          [:p {:class "qs-focus-text"} sign])
+                        (when (:anchor/merged-into anchor)
+                          [:p {:class "qs-meta-text"}
+                           (str "병합 대상 " (:anchor/merged-into anchor) "에서 온 기록입니다.")])
+                        [:section {:class "qs-effort-section"}
+                         [:h3 {:class "qs-field-label"} "지칭"]
+                         (into [:ul {:class "qs-desig-list"}]
+                               (map (fn [desig]
+                                      [:li {:class "qs-desig-item"}
+                                       (str (name (:desig/scheme desig)) " "
+                                            (:desig/value desig))
+                                       (when (:desig/primary? desig) " · 대표")
+                                       (when (:desig/retired-at desig) " · 퇴역")])
+                                    (:desigs detail)))]
+                        (when (seq (:absorbed-desigs detail))
+                          [:section {:class "qs-effort-section"}
+                           [:h3 {:class "qs-field-label"} "병합 이전 출처 지칭"]
+                           (into [:ul {:class "qs-desig-list"}]
+                                 (map (fn [desig]
+                                        [:li {:class "qs-desig-item"}
+                                         (str (name (:desig/scheme desig)) " "
+                                              (:desig/value desig) " → "
+                                              (short-id (:desig/target desig)))])
+                                      (:absorbed-desigs detail)))])
+                        (when (:via query-result)
+                          [:p {:class "qs-meta-text"}
+                           (str "해석 출처: " (name (:via query-result))
+                                (when (seq (:redirect-chain query-result))
+                                  (str " · "
+                                       (str/join " → "
+                                                 (map short-id (:redirect-chain query-result))))))])
+                        (effort-refs-section effort selected?)
+                        (when return
+                          [:div {:class "qs-capture-actions"}
+                           (ui/button {:class "qs-button qs-button-secondary"
+                                       :data-testid "effort-return-calendar"
+                                       :on {:click [:effort/return-calendar]}}
+                                      ["원래 날짜로 돌아가기"])])])))))
+
+(defn- effort-search-form [state]
+  (let [effort (:effort state)]
+    [:form {:class "qs-form qs-effort-search"
+            :novalidate true
+            :on {:submit [:effort/search]}}
+     [:label {:class "qs-field-label" :for "qs-effort-query"} "앵커 지칭 찾기"]
+     [:div {:class "qs-effort-search-row"}
+      [:input {:id "qs-effort-query" :class "qs-input" :type "text"
+               :name "query" :value (:effort/query effort)
+               :placeholder "@handle 또는 CODE"
+               :data-testid "effort-query"
+               :on {:input [:effort/query-changed :event/target.value]}}]
+      (ui/button {:class "qs-button qs-button-primary"
+                  :type "submit"
+                  :data-testid "effort-search"}
+                 ["찾기"])]
+     [:p {:class "qs-field-hint"}
+      "모호한 이름은 저장하지 않고 후보를 골라 선택합니다. 병합·퇴역은 해석 출처로 표시합니다."]]))
+
+(defn- effort-view [state]
+  (let [read? (get-in state [:connection :connection/read-configured?])
+        desktop? (= :desktop (get-in state [:ui :ui/viewport]))]
+    [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
+            :data-testid "effort-view"}
+     [:div {:class "qs-content qs-effort-content"}
+      [:div {:class "qs-page-heading"}
+       [:p {:class "qs-eyebrow"} "Effort"]
+       [:h1 {:class "qs-page-title" :data-testid "effort-heading"} "앵커를 중심으로 보기"]
+       [:p {:class "qs-page-lede"}
+        "선택한 앵커의 지칭·출처·관련 기록을 봅니다. 모든 앵커를 프로젝트로 분류하지 않습니다."]]
+      (cond
+        (not read?) (read-needed "Effort")
+        :else
+        (into [:div {:class "qs-effort-stack"}]
+              (remove nil?
+                      [(effort-search-form state)
+                       (effort-query-status-view state)
+                       (when-not desktop? (effort-anchor-list state))
+                       (effort-selected-detail state)])))]]))
+
+(defn- effort-sidebar [state]
+  (let [connection (:connection state)]
+    [:aside {:class "qs-sidebar" :aria-label "Effort 보조 정보"}
+     [:div {:class "qs-sidebar-inner"}
+      [:div {:class "qs-sidebar-heading"} "Effort"]
+      [:p {:class "qs-sidebar-copy"}
+       "선택한 앵커의 관측 범위를 보여줍니다. 앵커·프로젝트를 새로 분류하거나 병합·보관하지 않습니다."]
+      (effort-anchor-list state)
+      [:section {:class "qs-sidebar-section"}
+       [:h2 {:class "qs-sidebar-section-title"} "조회 범위"]
+       [:p {:class "qs-meta-text"}
+        "앵커 목록·상세와 /q/refs 관련 기록을 현재 읽기 자격으로 조회합니다."]
+       [:p {:class "qs-meta-text"}
+        "병합·퇴역은 원래 지칭과 출처를 유지해 표시합니다."]]
+      [:section {:class "qs-sidebar-section"}
+       [:h2 {:class "qs-sidebar-section-title"} "연결"]
+       [:p {:class "qs-meta-text"} (token-summary connection)]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:ui/open-connection]}}
+                  ["연결 설정"])]]]))
+
+(defn- horizon-lens-label [lens]
+  (case lens
+    :work "작업"
+    :review "검토"
+    :all "전체"
+    (name (or lens :work))))
+
+(defn- horizon-summary-view [horizon]
+  (when-let [summary (:summary horizon)]
+    [:div {:class "qs-horizon-summary" :data-testid "horizon-summary"}
+     [:p {:class "qs-meta-text"}
+      (str "전체 " (:total summary) " · 보임 " (:visible summary)
+           " · 집중 WIP " (:focus-wip summary)
+           (when-let [maximum (:wip-max summary)] (str "/" maximum))
+           " · 플래그 " (:flagged-count summary))]
+     (into [:p {:class "qs-meta-text"}]
+           (map (fn [[tier tier-count]]
+                  [:span {:class "qs-horizon-count"}
+                   (str (name tier) " " tier-count " ")])
+                (:counts-by-tier summary)))]))
+
+(defn- horizon-empty [kind]
+  [:p {:class "qs-meta-text" :data-testid (str "horizon-" kind "-empty")}
+   (if (= kind "items") "이 시야에 표시할 항목이 없습니다." "도래한 작업이 없습니다.")])
+
+(defn- horizon-item-row [_state item]
+  (let [item-id (:entity/id item)]
+    [:li {:class "qs-horizon-item" :data-testid "horizon-item"
+          :data-entity-id (str item-id)}
+     [:div {:class "qs-horizon-item-head"}
+      [:p {:class "qs-horizon-sign"}
+       (or (:facts/display-sign item) (short-id item-id))]
+      (ui/badge {:class "qs-horizon-tier"} (str (:tier item)))]
+     [:p {:class "qs-meta-text"}
+      (str "상태 " (name (:ttt/state item))
+           (when (:ttt/rule item) (str " · 규칙 " (name (:ttt/rule item))))
+           " · 순위 " (:rank item))]
+     (when (seq (:flags item))
+       (into [:p {:class "qs-meta-text"}]
+             (map (fn [flag] [:span {:class "qs-flag"} (str (name flag) " ")]))
+             (:flags item)))
+     [:p {:class "qs-meta-text"}
+      (str "idle " (:idle-days item) "일 · age " (:age-days item) "일"
+           (when-let [due (:due-in-days item)] (str " · 마감 " due "일")))]
+     (ui/button {:class "qs-button qs-button-secondary"
+                 :data-testid "horizon-open-anchor"
+                 :on {:click [:horizon/open-anchor item-id]}}
+                ["Effort에서 열기"])]))
+
+(defn- horizon-items-view [state]
+  (let [horizon (:horizon state)
+        status (:horizon/status horizon)
+        data (:horizon/data horizon)]
+    (cond
+      (not (get-in state [:connection :connection/read-configured?]))
+      [:p {:class "qs-meta-text"} "읽기 토큰을 연결하면 시야를 불러옵니다."]
+
+      (= status :loading) (today-loading)
+
+      (= status :error)
+      [:div {:class "qs-error-box" :role "alert" :data-testid "horizon-error"}
+       [:p {:class "qs-error-text"} (:message (:horizon/error horizon))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :data-testid "horizon-retry"
+                   :on {:click [:horizon/retry]}}
+                  ["다시 시도"])]
+
+      (and (= status :loaded) data)
+      (into [:div {:class "qs-horizon-items"}]
+            (remove nil?
+                    [(horizon-summary-view data)
+                     (if (empty? (:items data))
+                       (horizon-empty "items")
+                       (into [:ul {:class "qs-horizon-list" :data-testid "horizon-items"}]
+                             (map #(horizon-item-row state %) (:items data))))]))
+
+      :else (today-loading))))
+
+(defn- horizon-queue-list [queue]
+  (if (empty? (:items queue))
+    (horizon-empty "queue")
+    (into [:ul {:class "qs-horizon-list"}]
+          (map (fn [record]
+                 [:li {:class "qs-horizon-item" :data-testid "horizon-queue-item"
+                       :data-entity-id (str (:ttt/target record))}
+                  [:p {:class "qs-horizon-sign"} (short-id (:ttt/target record))]
+                  [:p {:class "qs-meta-text"}
+                   (str "상태 " (name (:ttt/state record))
+                        " · 규칙 " (name (:ttt/rule record))
+                        (when (:ttt/due-at record)
+                          (str " · 마감 " (:ttt/due-at record))))]
+                  (ui/button {:class "qs-button qs-button-secondary"
+                              :on {:click [:horizon/open-anchor (:ttt/target record)]}}
+                             ["Effort에서 열기"])])
+               (:items queue)))))
+
+(defn- horizon-queue-view [state]
+  (let [horizon (:horizon state)
+        read? (get-in state [:connection :connection/read-configured?])]
+    (cond
+      (not read?) nil
+
+      (= :loading (:horizon/queue-status horizon))
+      [:p {:class "qs-meta-text" :data-testid "horizon-queue-loading"} "도래한 작업을 불러오는 중…"]
+
+      (= :error (:horizon/queue-status horizon))
+      [:div {:class "qs-error-box" :role "alert" :data-testid "horizon-queue-error"}
+       [:p {:class "qs-error-text"} (:message (:horizon/queue-error horizon))]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:horizon/retry]}}
+                  ["다시 시도"])]
+
+      (:horizon/queue horizon)
+      (let [queue (:horizon/queue horizon)]
+        [:section {:class "qs-horizon-queue" :data-testid "horizon-queue"}
+         [:div {:class "qs-section-heading"}
+          [:h2 {:class "qs-section-title"} "임박한 TTT"]
+          (ui/badge {:class "qs-count-badge"} (str (:count queue)))]
+         [:p {:class "qs-meta-text"}
+          "읽기 전용입니다. 도래·전이·마감 조정 명령은 웹에 노출하지 않습니다."]
+         (horizon-queue-list queue)])
+
+      :else nil)))
+
+(defn- horizon-view [state]
+  (let [horizon (:horizon state)
+        lens (:horizon/lens horizon)
+        data (:horizon/data horizon)]
+    [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
+            :data-testid "horizon-view"}
+     [:div {:class "qs-content qs-horizon-content"}
+      [:div {:class "qs-page-heading"}
+       [:p {:class "qs-eyebrow"} "Horizon"]
+       [:h1 {:class "qs-page-title" :data-testid "horizon-heading"} "지금의 시야"]
+       [:p {:class "qs-page-lede"}
+        "서버가 투영한 tier·rank·state·flags를 읽기 전용으로 봅니다. 여기서 상태를 바꾸지 않습니다."]]
+      [:div {:class "qs-horizon-lenses" :role "group" :aria-label "시야 렌즈"}
+       (into [:div {:class "qs-segmented"}]
+             (map (fn [option]
+                    (ui/button {:class (str "qs-button "
+                                            (if (= option lens) "qs-button-primary" "qs-button-secondary"))
+                                :aria-pressed (str (= option lens))
+                                :data-testid (str "horizon-lens-" (name option))
+                                :on {:click [:horizon/lens-changed option]}}
+                               [(horizon-lens-label option)]))
+                  [:work :review :all]))]
+      (when-not (get-in state [:connection :connection/read-configured?])
+        (read-needed "Horizon"))
+      (when (get-in state [:connection :connection/read-configured?])
+        (when data
+          [:p {:class "qs-meta-text" :data-testid "horizon-as-of"}
+           (str "기준 시각: " (:as-of data)
+                " · 렌즈: " (horizon-lens-label lens)
+                (when (:lens data) (str " · " (:lens/desc (:lens data)))))])
+        (horizon-items-view state))
+      (when (get-in state [:connection :connection/read-configured?])
+        (horizon-queue-view state))
+      (when (get-in state [:connection :connection/read-configured?])
+        [:p {:class "qs-meta-text" :data-testid "horizon-readonly"}
+         "읽기 전용입니다. admin 명령·TTT 변경·외부 캘린더 연동은 웹에 없습니다."])]]))
+
+(defn- horizon-sidebar [state]
+  (let [horizon (:horizon state)
+        connection (:connection state)]
+    [:aside {:class "qs-sidebar" :aria-label "Horizon 보조 정보"}
+     [:div {:class "qs-sidebar-inner"}
+      [:div {:class "qs-sidebar-heading"} "Horizon"]
+      [:p {:class "qs-sidebar-copy"}
+       "Horizon은 서버의 읽기 투영입니다. 고객의 작업을 프로젝트로 재분류하거나 상태를 바꾸지 않습니다."]
+      [:section {:class "qs-sidebar-section"}
+       [:h2 {:class "qs-sidebar-section-title"} "현재 시야"]
+       [:p {:class "qs-meta-text"} (horizon-lens-label (:horizon/lens horizon))]
+       (when (:horizon/data horizon)
+         [:p {:class "qs-meta-text"}
+          (str "항목 " (count (:items (:horizon/data horizon))) "건")])
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:horizon/retry]}}
+                  ["새로고침"])]
+      [:section {:class "qs-sidebar-section" :aria-labelledby "qs-horizon-side-connection"}
+       [:h2 {:id "qs-horizon-side-connection" :class "qs-sidebar-section-title"} "연결"]
+       [:p {:class "qs-meta-text"} (token-summary connection)]
+       (ui/button {:class "qs-button qs-button-secondary"
+                   :on {:click [:ui/open-connection]}}
+                  ["연결 설정"])]]]))
+
 (defn- resume-record-view [state entry]
   (let [props (:log/props entry)
         when-info (candidate-api/log-local-day-time
@@ -1283,6 +2082,8 @@
 
         (= status :loaded)
         [:div {:class "qs-resume-list" :data-testid "resume-list"}
+         [:p {:class "qs-meta-text" :data-testid "resume-scope"}
+          "조회 범위: 현재 읽기 자격으로 전체 로그를 조회한 뒤 :planning/resume·outcome·spent-min이 있는 기록만 파생합니다. 서버 원문을 다시 읽으므로 새로고침과 다른 기기에서도 같은 근거를 봅니다."]
          [:p {:class "qs-meta-text"}
           (if has-memo?
             "재개 메모가 있는 기록을 먼저 보여줍니다. 기록은 저장된 로그의 :log/props에서 파생합니다."
@@ -1438,6 +2239,8 @@
            :data-mode mode
            :data-theme (name (:theme state))}
      (titlebar state)
+     (when mobile?
+       (mobile-mode-switch state))
      (when (:connection/open? (:connection state))
        (connection-dialog state))
      [:div {:class "qs-workspace"}
@@ -1448,6 +2251,9 @@
       (case (:mode state)
         :today (today-view state)
         :resume (resume-view state)
+        :calendar (calendar-view state)
+        :effort (effort-view state)
+        :horizon (horizon-view state)
         (capture-view state))]
      (when-not mobile?
        (statusbar state))

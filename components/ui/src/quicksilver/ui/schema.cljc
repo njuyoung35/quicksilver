@@ -58,6 +58,11 @@
       [:map {:closed true}
        [:kind [:= :titlebar]]
        [:height number-map]]]
+     [:vloc/top-modes
+      [:map {:closed true}
+       [:kind [:= :mode-switch]]
+       [:height number-map]
+       [:visible? boolean-map]]]
      [:vloc/lhs
       [:map {:closed true}
        [:kind [:= :activity-bar]]

@@ -18,6 +18,8 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 - `TX-036` Pocket Capture PWA를 추가했습니다. `projects/web`에 manifest·Capture 바로가기·192/512/마스크 가능/Apple 아이콘·standalone 설치 메타와 빌드 해시 기반 서비스 워커를 추가하고, 정적 셸(버전 쿼리 CSS/JS·manifest·아이콘·정적 지식)만 precache합니다. `/sys`·`/q`·`/cmd`·`Authorization` 요청·POST는 캐시하지 않습니다.
 - Capture 제출은 UUIDv7·`at`·`tz`·본문·선택 props를 고정해 `quicksilver-outbox` IndexedDB에 origin별로 저장하고, IndexedDB 트랜잭션 완료 뒤 **이 기기에 저장됨**을 표시한 다음 정확한 EDN을 `POST /cmd/log`로 보냅니다. 201 inserted 또는 200 skipped(빈 entries 허용) 서버 확인 후 제거하고, 로컬 저장 실패 시 원문을 유지합니다. 네트워크·타임아웃·5xx는 자동 3회와 수동 재시도, 401/403은 재인증 뒤 재시도, 다른 4xx는 원문·오류 보존입니다.
 - 대기열은 Capture 화면·기록 nav 배지·서버 저장 확인에 표시하고, 대기 건수와 기기 데이터 삭제 시 유실 위험을 안내합니다. Web Locks와 BroadcastChannel로 멀티탭 ACK를 조정하고 서비스 워커 갱신·앱 재시작에도 큐를 보존합니다. 실제 스마트폰 설치·홈 화면 바로가기·IME·safe area는 미검증이며 Playwright 에뮬레이션으로 검증한 범위입니다.
+- `TX-037` Calendar·Effort·Horizon 읽기 탐색을 추가했습니다. Calendar는 기존 `/q/day` day view로 Day/Week를 조회하고 현지 월요일–일요일 경계·요청 ID 경쟁·일부 날짜 실패·빈 날짜를 구분합니다. Effort는 `/q/anchors`·`/q/anchors/:id`·`/q/resolve`·`/q/refs`로 앵커 상세·관련 기록을 읽고 모호한 지칭 후보를 자동 선택하지 않으며 병합·퇴역 출처를 표시합니다. Horizon은 `/q/horizon?lens=`과 `/q/ttt/queue`를 읽기 전용으로 보여줍니다. 기록 선택에서 Effort로 갔다가 원래 날짜·선택·스크롤·포커스로 돌아오는 세션 복귀와 읽기 토큰 없음 상태를 추가했습니다.
+- Calendar·Effort·Horizon은 서버·DB·M4 API·인증·CLI·TUI 계약을 바꾸지 않습니다. 웹은 admin 토큰을 받지 않으며 브라우저 테스트 fixture 준비에만 disposable admin 토큰을 사용합니다. 모바일 상단 탐색 3모드와 데스크톱 활동 막대 6목적지, 260px 보조 사이드바, 760px 읽기 폭을 적용하고 Atlas와 외부 캘린더는 M5에서 제외했습니다.
 - `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
 
 ### Changed
