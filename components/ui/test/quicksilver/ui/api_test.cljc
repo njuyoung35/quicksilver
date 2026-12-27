@@ -27,7 +27,7 @@
     (is (= [:view/capture :view/today :view/resume :view/effort :view/horizon]
            (get-in spec [:layout/containers :conn/main :views])))
     (is (= :active (get-in spec [:layout/views :view/capture :status])))
-    (is (= :reserved (get-in spec [:layout/views :view/today :status])))
+    (is (= :active (get-in spec [:layout/views :view/today :status])))
     (is (= {"--qs-activity-width" "48px"
             "--qs-sidebar-width" "260px"
             "--qs-main-reading-max" "760px"

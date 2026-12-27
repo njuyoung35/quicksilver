@@ -2,6 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [malli.core :as m]
+            [quicksilver.log.api :as log]
             [quicksilver.workbench.api :as workbench]
             [quicksilver.workbench.schema :as schema]))
 
@@ -31,6 +32,45 @@
                             :url "http://127.0.0.1:18081"
                             :online? true}))
 
+(defn- today-initial []
+  (workbench/initial-state {:mode :today
+                            :theme :dark
+                            :zone "Asia/Seoul"
+                            :display-zone "Asia/Seoul"
+                            :today "2026-12-27"
+                            :viewport :desktop
+                            :url "http://127.0.0.1:18081"
+                            :online? true}))
+
+(defn- entry [body & [options]]
+  (let [result (log/normalize-entry
+                (merge {:log/body body :log/at now} options)
+                {:now now :zone-id "Asia/Seoul"})]
+    (:data result)))
+
+(def ^:private day-data
+  {:day "2026-12-27"
+   :zone-id "Asia/Seoul"
+   :focus "오늘 해야 할 일"
+   :entries [(entry "오늘의 기록")]
+   :checkpoints [(entry "점심 체크포인트" {:log/kind :checkpoint})]
+   :retroactive-recorded [(entry "지난주 기록" {:log/at #inst "2026-12-20T03:00:00Z"})]})
+
+(defn- checked-connection []
+  {:connection/health :ok
+   :connection/auth-mode :enabled
+   :connection/read-role :read
+   :connection/append-role nil
+   :connection/read-configured? true
+   :connection/append-configured? false
+   :connection/error nil})
+
+(defn- connected-today []
+  (let [state (today-initial)
+        actions (workbench/expand state [:connection/checked (checked-connection)])]
+    {:state (apply-patch state actions)
+     :load-actions actions}))
+
 (deftest initial-state-and-render-are-pure-and-valid-test
   (let [state (initial)
         view (workbench/render state)]
@@ -51,7 +91,7 @@
     (let [default (workbench/initial-state)
           tablet (workbench/initial-state {:viewport :tablet})
           mobile (workbench/initial-state {:viewport :mobile})]
-      (is (= :capture (:mode default)))
+      (is (= :today (:mode default)))
       (is (= "UTC" (get-in default [:session :session/zone])))
       (is (false? (get-in tablet [:ui :ui/sidebar-open?])))
       (is (false? (get-in mobile [:ui :ui/sidebar-open?]))))))
@@ -148,3 +188,66 @@
     (is (= [:state/apply] [(ffirst empty-actions)]))
     (is (= :validation (get-in blank [:capture :capture/error :kind])))
     (is (= [] busy))))
+
+(deftest today-request-loading-race-and-render-test
+  (let [{:keys [state load-actions]} (connected-today)
+        request (first (effect-actions load-actions))
+        loaded (apply-patch state (workbench/expand state [:today/loaded 1 day-data]))
+        next-load-actions (workbench/expand loaded [:today/load "2026-12-28"])
+        next-state (apply-patch loaded next-load-actions)
+        stale (apply-patch next-state (workbench/expand next-state [:today/loaded 1 day-data]))
+        stale-render (workbench/render loaded)
+        empty-data (assoc day-data :focus nil :entries [] :checkpoints [] :retroactive-recorded [])
+        empty-state (apply-patch state (workbench/expand state [:today/loaded 1 empty-data]))]
+    (is (= :http/load-day (first request)))
+    (is (= {:request-id 1
+            :day "2026-12-27"
+            :zone "Asia/Seoul"
+            :include-retroactive? false}
+           (second request)))
+    (is (= :loading (get-in state [:today :today/status])))
+    (is (str/includes? (pr-str (workbench/render state)) "today-view"))
+    (is (= 1 (get-in state [:today :today/request-id])))
+    (is (get-in loaded [:today :today/data]))
+    (is (= :loaded (get-in loaded [:today :today/status])))
+    (is (hiccup-valid? stale-render))
+    (is (str/includes? (pr-str stale-render) "오늘의 기록"))
+    (is (str/includes? (pr-str stale-render) "점심 체크포인트"))
+    (is (str/includes? (pr-str stale-render) "지난주 기록"))
+    (is (str/includes? (pr-str stale-render) "적재"))
+    (is (= :loading (get-in next-state [:today :today/status])))
+    (is (= "2026-12-28" (get-in next-state [:today :today/day])))
+    (is (= 2 (get-in next-state [:today :today/request-id])))
+    (is (nil? (get-in stale [:today :today/data])))
+    (is (= "2026-12-28" (get-in stale [:today :today/day])))
+    (is (= :empty (if (str/includes? (pr-str (workbench/render empty-state)) "today-empty")
+                    :empty :missing)))
+    (is (hiccup-valid? (workbench/render empty-state)))))
+
+(deftest today-date-filter-and-error-actions-test
+  (let [{:keys [state]} (connected-today)
+        previous-actions (workbench/expand state [:today/prev])
+        previous (apply-patch state previous-actions)
+        next-actions (workbench/expand previous [:today/next])
+        next-day (apply-patch previous next-actions)
+        retro (apply-patch state (workbench/expand state [:today/retroactive-toggle]))
+        zone-actions (workbench/expand state [:today/load "2026-12-28" "Europe/Berlin"])
+        zone-state (apply-patch state zone-actions)
+        failed (apply-patch state
+                            (workbench/expand state
+                                              [:today/failed 1
+                                               {:kind :auth
+                                                :message "읽기 토큰이 없거나 거부되었습니다."}]))
+        failed-view (workbench/render failed)]
+    (is (= "2026-12-26" (get-in previous [:today :today/day])))
+    (is (= "2026-12-27" (get-in next-day [:today :today/day])))
+    (is (= :http/load-day (ffirst (effect-actions previous-actions))))
+    (is (true? (get-in retro [:today :today/include-retroactive?])))
+    (is (= "Europe/Berlin" (get-in zone-state [:today :today/zone])))
+    (is (= "Europe/Berlin" (:zone (second (first (effect-actions zone-actions))))))
+    (is (true? (:include-retroactive?
+                (second (first (effect-actions (workbench/expand state [:today/retroactive-toggle])))))))
+    (is (= :error (get-in failed [:today :today/status])))
+    (is (str/includes? (pr-str failed-view) "today-error"))
+    (is (str/includes? (pr-str failed-view) "data-error-kind \"auth\""))
+    (is (str/includes? (pr-str failed-view) "다시 시도"))))

@@ -13,7 +13,7 @@ async function logsFor(request, body) {
   return envelope.data.filter((entry) => entry["log/body"] === body);
 }
 
-test("Capture is the initial focus and survives all supported viewport widths", async ({ page }) => {
+test("Today and Capture fit all supported viewport widths", async ({ page }) => {
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 412, height: 915 },
@@ -23,12 +23,47 @@ test("Capture is the initial focus and survives all supported viewport widths", 
   ]) {
     await page.setViewportSize(viewport);
     await page.goto("/", { waitUntil: "networkidle" });
-    await expect(page.getByTestId("capture-input")).toBeFocused();
+    await expect(page.getByTestId("today-view")).toBeVisible();
+    await expect(page.locator("#qs-main-content")).toBeFocused();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.getByTestId("today-heading")).toBeVisible();
+    await expect(page.getByTestId("day-prev")).toBeVisible();
+    await expect(page.getByTestId("today-needs-read").or(page.getByTestId("today-loaded"))).toBeVisible();
     const horizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(horizontalOverflow, `${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(0);
+    if (viewport.width < 768) {
+      await expect(page.getByTestId("bottom-today")).toBeVisible();
+      await expect(page.getByTestId("bottom-capture")).toBeVisible();
+      await expect(page.getByTestId("activity-today")).toHaveCount(0);
+      await expect(page.getByTestId("sidebar-toggle")).toHaveCount(0);
+      const mainBox = await page.locator("#qs-main-content").boundingBox();
+      const navBox = await page.locator(".qs-bottom-nav").boundingBox();
+      expect(mainBox.y + mainBox.height, `${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(navBox.y + 1);
+      expect(navBox.height, `${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(56);
+      const prevBox = await page.getByTestId("day-prev").boundingBox();
+      expect(prevBox.height, `${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(44);
+      await page.getByTestId("bottom-capture").click();
+    } else {
+      await expect(page.getByTestId("bottom-today")).toHaveCount(0);
+      await expect(page.getByTestId("activity-today")).toBeVisible();
+      await expect(page.getByTestId("sidebar-toggle")).toBeVisible();
+      const activityBox = await page.locator(".qs-activity").boundingBox();
+      expect(activityBox.width, `${viewport.width}x${viewport.height}`).toBe(48);
+      const contentMaxWidth = await page.locator(".qs-today-content").evaluate(
+        (element) => getComputedStyle(element).maxWidth,
+      );
+      expect(contentMaxWidth).toBe("760px");
+      if (viewport.width >= 1024) {
+        const sidebarBox = await page.locator(".qs-sidebar").boundingBox();
+        expect(sidebarBox.width, `${viewport.width}x${viewport.height}`).toBe(260);
+      } else {
+        await expect(page.locator(".qs-sidebar")).toHaveCount(0);
+      }
+      await page.getByTestId("activity-capture").click();
+    }
+    await expect(page.getByTestId("capture-input")).toBeFocused();
     const box = await page.getByTestId("capture-input").boundingBox();
     expect(box.width, `${viewport.width}x${viewport.height}`).toBeGreaterThan(200);
     await expect(page.getByTestId("capture-submit")).toBeVisible();
@@ -45,7 +80,7 @@ test("server rejection preserves the draft and retry uses the same UUID", async 
     }
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
   await page.getByTestId("capture-input").fill(body);
   await page.getByTestId("capture-submit").click();
 
@@ -78,7 +113,7 @@ test("Ctrl+Enter is ignored while an IME composition is active", async ({ page }
       postRequests.push(event);
     }
   });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
   await page.getByTestId("capture-input").fill("IME 조합 검증");
   await page.getByTestId("capture-input").evaluate((element) => {
     element.dispatchEvent(new KeyboardEvent("keydown", {
@@ -131,7 +166,7 @@ test("client timeout preserves the payload and retry deduplicates after server c
     }
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
   await page.getByTestId("connection-open").click();
   await page.getByTestId("read-token").fill(tokens.read);
   await page.getByTestId("append-token").fill(tokens.append);
@@ -161,7 +196,7 @@ test("read token in the append field gets 403 and preserves the draft for retry"
       submittedIds.push(payload["log/id"]?.val ?? payload["log/id"]);
     }
   });
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
   await page.getByTestId("connection-open").click();
   await page.getByTestId("read-token").fill(tokens.read);
   await page.getByTestId("append-token").fill(tokens.read);
@@ -206,7 +241,7 @@ test("network failure preserves the draft and retry reuses the same UUID", async
     await route.continue();
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
   await page.getByTestId("connection-open").click();
   await page.getByTestId("read-token").fill(tokens.read);
   await page.getByTestId("append-token").fill(tokens.append);

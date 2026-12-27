@@ -162,6 +162,57 @@
      :status (when status (if (nat-int? status) status 0))
      :code (get-in result [:data :error])}))
 
+(defn- day-view-error [result]
+  (let [status (:status result)
+        kind (cond
+               (:kind result) (:kind result)
+               (auth? status) :auth
+               (and status (>= status 500)) :server
+               :else :http)
+        message (case kind
+                  :timeout "서버 응답이 지연되었습니다. 다시 시도할 수 있습니다."
+                  :network "서버에 연결할 수 없습니다. 연결을 확인해 주세요."
+                  :malformed "서버 응답을 해석할 수 없습니다."
+                  :server "서버 오류로 기록을 불러오지 못했습니다."
+                  :auth (if (= 401 status)
+                          "읽기 토큰이 없거나 거부되었습니다. 연결 설정을 확인해 주세요."
+                          "읽기 토큰에 조회 권한이 없습니다. 연결 설정을 확인해 주세요.")
+                  :http "기록을 불러오지 못했습니다. 날짜와 조건을 확인해 주세요.")]
+    {:kind kind
+     :message message
+     :status (when (and (integer? status) (nat-int? status)) status)
+     :code (get-in result [:data :error])}))
+
+(defn- load-day! [ctx request]
+  (let [{:keys [request-id day zone include-retroactive?]} request
+        path (if (string? day)
+               (when (re-matches #"\d{4}-\d{2}-\d{2}" day)
+                 (str "/q/day/" day))
+               "/q/today")]
+    (if (nil? path)
+      (dispatch! ctx [[:today/failed request-id
+                       {:kind :validation
+                        :message "조회할 날짜가 올바르지 않습니다."}]])
+      (-> (http/request! {:path path
+                          :query {:tz zone
+                                  :include-retroactive include-retroactive?}
+                          :token (credentials/read-token)
+                          :timeout-ms 12000})
+          (.then (fn [result]
+                   (let [envelope (:data result)
+                         view (:data envelope)]
+                     (if (and (:ok result)
+                              (= 200 (:status result))
+                              (true? (:ok envelope))
+                              (map? view)
+                              (string? (:day view)))
+                       (dispatch! ctx [[:today/loaded request-id view]])
+                       (dispatch! ctx [[:today/failed request-id (day-view-error result)]])))))
+          (.catch (fn [_]
+                    (dispatch! ctx [[:today/failed request-id
+                                     {:kind :network
+                                      :message "서버에 연결할 수 없습니다. 연결을 확인해 주세요."}]])))))))
+
 (defn- capture-payload [system body props]
   (let [zone (get-in @system [:session :session/zone])
         at (js/Date.)
@@ -232,4 +283,9 @@
    :http/append-log
    (fn [ctx _system payload]
      (append-log! ctx payload)
+     nil)
+
+   :http/load-day
+   (fn [ctx _system request]
+     (load-day! ctx request)
      nil)})

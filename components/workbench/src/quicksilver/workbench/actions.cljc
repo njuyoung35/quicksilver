@@ -1,7 +1,9 @@
 (ns quicksilver.workbench.actions
   "Pure action expansion for the Capture slice. Effects are explicit requests;
   this namespace never performs I/O or mutates state."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [quicksilver.log.api :as log]
+            [quicksilver.workbench.date :as date]))
 
 (defn- state-apply [patch]
   [:state/apply patch])
@@ -46,10 +48,120 @@
 (defn- online-changed [state online?]
   [(state-apply {:ui (assoc (:ui state) :ui/online? (boolean online?))})])
 
+(defn- read-configured? [state]
+  (get-in state [:connection :connection/read-configured?]))
+
+(defn- today-load-request
+  "Start one Today request. A nil day requests server `/q/today`; otherwise load
+  `/q/day/:day`. The request-key includes the selected day, zone, retroactive
+  filter, and a monotonic request-id used to reject stale responses."
+  ([state] (today-load-request state nil))
+  ([state day]
+   (let [today (:today state)
+         requested-day (or day (:today/day today))
+         read? (read-configured? state)
+         request-day (when day requested-day)
+         request-id (when read? (inc (:today/sequence today)))
+         request {:request-id request-id
+                  :day request-day
+                  :zone (:today/zone today)
+                  :include-retroactive? (:today/include-retroactive? today)}]
+     (if (and day (not (date/valid-day? day)))
+       []
+       (cond-> [(state-apply
+                 {:today (assoc today
+                                :today/day requested-day
+                                :today/request-id request-id
+                                :today/sequence (inc (:today/sequence today))
+                                :today/status (if read? :loading :idle)
+                                :today/data nil
+                                :today/error nil)})]
+         read? (conj [:http/load-day request]))))))
+
+(defn- today-go-today [state]
+  (if (read-configured? state)
+    (today-load-request state)
+    (let [today (:today state)]
+      [(state-apply
+        {:today (assoc today
+                       :today/day (get-in state [:session :session/today])
+                       :today/status :idle
+                       :today/data nil
+                       :today/error nil)})])))
+
+(defn- today-load
+  ([state] (today-go-today state))
+  ([state day]
+   (today-load-request state day))
+  ([state day zone]
+   (if (and (date/valid-day? day) (log/valid-zone-id? zone))
+     (today-load-request (assoc-in state [:today :today/zone] zone) day)
+     [])))
+
+(defn- today-prev [state]
+  (if-let [day (date/add-days (get-in state [:today :today/day]) -1)]
+    (today-load-request state day)
+    []))
+
+(defn- today-next [state]
+  (if-let [day (date/add-days (get-in state [:today :today/day]) 1)]
+    (today-load-request state day)
+    []))
+
+(defn- today-date-changed [state value]
+  (if (date/valid-day? value)
+    (today-load-request state value)
+    []))
+
+(defn- today-refresh [state]
+  (if (read-configured? state)
+    (today-load-request state (get-in state [:today :today/day]))
+    []))
+
+(defn- today-retroactive-toggle [state]
+  (let [today (update (:today state) :today/include-retroactive? not)
+        next-state (assoc state :today today)]
+    (today-load-request next-state (:today/day today))))
+
+(defn- today-loaded [state request-id data]
+  (let [today (:today state)
+        entries (:entries data)
+        checkpoints (:checkpoints data)
+        retroactive (:retroactive-recorded data)]
+    (if (and (integer? request-id)
+             (= request-id (:today/request-id today))
+             (map? data)
+             (date/valid-day? (:day data))
+             (every? vector? [entries checkpoints retroactive]))
+      [(state-apply
+        {:today (assoc today
+                       :today/day (:day data)
+                       :today/zone (or (:zone-id data) (:today/zone today))
+                       :today/status :loaded
+                       :today/data (select-keys data
+                                                [:day :zone-id :focus :entries
+                                                 :checkpoints :retroactive-recorded])
+                       :today/error nil)})]
+      [])))
+
+(defn- today-failed [state request-id error]
+  (let [today (:today state)]
+    (if (and (integer? request-id)
+             (= request-id (:today/request-id today)))
+      [(state-apply
+        {:today (assoc today
+                       :today/status :error
+                       :today/data nil
+                       :today/error error)})]
+      [])))
+
 (defn- mode-changed [state mode]
-  (if (contains? #{:capture} mode)
-    [(state-apply {:mode mode
-                   :ui (assoc (:ui state) :ui/sidebar-open? false)})]
+  (if (contains? #{:today :capture} mode)
+    (let [base [(state-apply {:mode mode})]
+          next-state (assoc state :mode mode)]
+      (if (and (= mode :today) (read-configured? state))
+        (into base (today-load-request next-state (get-in state [:today :today/day])))
+        base))
     []))
 
 (defn- connection-configure [state read-token append-token]
@@ -93,8 +205,14 @@
                                                :connection/error])
                           {:connection/busy? false})
         healthy? (and (= :ok (:connection/health connection))
-                      (nil? (:connection/error connection)))]
-    [(state-apply {:connection (assoc connection :connection/open? (not healthy?))})]))
+                      (nil? (:connection/error connection)))
+        base [(state-apply {:connection (assoc connection :connection/open? (not healthy?))})]
+        next-state (assoc state :connection connection)]
+    (if (and healthy?
+             (:connection/read-configured? connection)
+             (= :today (:mode state)))
+      (into base (today-load-request next-state (get-in state [:today :today/day])))
+      base)))
 
 (defn- capture-input [state value]
   [(state-apply {:capture (:capture (editing-capture state (or value "")))})])
@@ -153,15 +271,19 @@
              (pos? (+ inserted skipped)))
       (let [current-draft (get-in state [:capture :capture/draft] "")
             same-draft? (= (str/trim current-draft) (:log/body pending))
-            draft (if same-draft? "" current-draft)]
-        [(state-apply {:capture (assoc capture
-                                       :capture/draft draft
-                                       :capture/status (if same-draft? :saved :editing)
-                                       :capture/pending nil
-                                       :capture/receipt {:log/id id
-                                                         :inserted inserted
-                                                         :skipped skipped}
-                                       :capture/error nil)})])
+            draft (if same-draft? "" current-draft)
+            capture-day (log/instant->day (:log/at pending) (:log/tz pending))
+            base [(state-apply {:capture (assoc capture
+                                                :capture/draft draft
+                                                :capture/status (if same-draft? :saved :editing)
+                                                :capture/pending nil
+                                                :capture/receipt {:log/id id
+                                                                  :inserted inserted
+                                                                  :skipped skipped}
+                                                :capture/error nil)})]]
+        (if (and (read-configured? state) (date/valid-day? capture-day))
+          (into base (today-load-request state capture-day))
+          base))
       [])))
 
 (defn- capture-fail [state id error]
@@ -192,6 +314,15 @@
    :ui/viewport-changed viewport-changed
    :ui/online-changed online-changed
    :ui/mode-changed mode-changed
+   :today/load today-load
+   :today/go-today today-go-today
+   :today/refresh today-refresh
+   :today/prev today-prev
+   :today/next today-next
+   :today/date-changed today-date-changed
+   :today/retroactive-toggle today-retroactive-toggle
+   :today/loaded today-loaded
+   :today/failed today-failed
    :connection/configure connection-configure
    :connection/clear connection-clear
    :connection/checked connection-checked

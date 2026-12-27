@@ -37,7 +37,7 @@
     :view/capture-context {:container :conn/context :status :active}
     :view/capture {:container :conn/main :status :active}
     :view/status {:container :conn/status :status :active}
-    :view/today {:container :conn/main :status :reserved}
+    :view/today {:container :conn/main :status :active}
     :view/resume {:container :conn/main :status :reserved}
     :view/effort {:container :conn/main :status :reserved}
     :view/horizon {:container :conn/main :status :reserved}}

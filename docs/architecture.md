@@ -106,7 +106,8 @@ Replicant는 순수 Hiccup을 DOM에 반영하고, Nexus는 명시적 `:nexus/sy
 - **자격 증명:** read/append 토큰은 탭 메모리에만 있고 state·DOM 값·URL·저장소·로그에 남기지 않는다. admin 토큰은 웹에 넣지 않는다. 401/403·타임아웃·네트워크 실패에도 초안과 불변 UUID payload를 유지하고 같은 UUID·시각으로 재전송한다. 성공/중복 응답은 HTTP 상태와 QS 봉투를 모두 확인한다.
 - **동일 출처:** 미리보기 서버는 `dist/` 정적 자산을 제공하고 `/sys`·`/q`·`/cmd`를 로컬 API로 리버스 프록시한다. 프로덕션도 TLS same-origin 뒤에서 같은 경로로 제공하며 브라우저에 API 주소·토큰을 번들하지 않는다. 서비스 워커와 IndexedDB는 `TX-036`까지 보류한다.
 - **Go TUI:** `native/tui`는 별도 Go 모듈·Bubble Tea/Lip Gloss/Bubbles HTTP/EDN 클라이언트다. 계획 판단이나 도메인 규칙을 Go에 복제하지 않고 서버 응답을 표시한다.
-- **검증 경계:** CLJS Node 테스트가 `id`·`log`의 JS 분기를 확인하고, Playwright가 실제 HTTP 백엔드·인증·재시도·화면 크기·IME·포커스를 확인한다.
+- **Today/Timeline (`TX-032`):** `components/workbench`가 날짜·표시 시간대·`include-retroactive`·요청 ID를 요청 키로 유지하고 `GET /q/day/:day`와 `GET /q/today`를 구분해 소비한다. `quicksilver.log.api/day->view-model`로 entry·checkpoint를 투영하고, 서버가 분리한 `:retroactive-recorded`는 발생일·원본 `:log/tz`·적재일을 함께 표시한다. 응답은 요청 ID가 현재 요청과 같을 때만 적용하며 날짜 변경 중 이전 응답을 버린다. Capture ACK 뒤 읽기 자격이 있으면 캡처의 기록일을 다시 불러온다. 모바일 하단은 Today/Capture 2동작, 데스크톱 보조 사이드는 주간 날짜 선택을 제공한다. layout-spec의 `:view/today`를 active로 전환했다.
+- **검증 경계:** CLJS Node 테스트가 `id`·`log`의 JS 분기를 확인하고, Playwright가 실제 HTTP 백엔드·인증·재시도·화면 크기·IME·포커스를 확인한다. TX-032는 entries/checkpoints/retroactive/empty, 23:59·00:00 경계, UTC/DST, 다른 조회 시간대, 401/403/network, 늦은 응답, 긴 한글, 모바일 360px를 검증한다.
 
 ### 구 Workbench 자산 계승 판정
 

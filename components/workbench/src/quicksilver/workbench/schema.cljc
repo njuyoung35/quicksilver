@@ -4,7 +4,7 @@
             [quicksilver.proto.api :as proto]
             [quicksilver.ui.api :as ui]))
 
-(def workbench-mode [:enum :capture])
+(def workbench-mode [:enum :today :capture])
 (def theme-mode ui/theme-mode)
 (def viewport ui/viewport)
 
@@ -20,6 +20,17 @@
    [:code {:optional true} [:maybe :keyword]]])
 
 (def capture-payload log/log-entry-input)
+
+(def day-view
+  [:map {:closed true}
+   [:day proto/iso-day]
+   [:zone-id proto/iana-tz]
+   [:focus [:maybe :string]]
+   [:entries [:vector log/log-entry]]
+   [:checkpoints [:vector log/log-entry]]
+   [:retroactive-recorded [:vector log/log-entry]]])
+
+(def today-error capture-error)
 
 (def capture-receipt
   [:map {:closed true}
@@ -61,6 +72,17 @@
    [:capture/receipt [:maybe capture-receipt]]
    [:capture/error [:maybe capture-error]]])
 
+(def today-state
+  [:map {:closed true}
+   [:today/day proto/iso-day]
+   [:today/zone proto/iana-tz]
+   [:today/include-retroactive? :boolean]
+   [:today/status [:enum :idle :loading :loaded :error]]
+   [:today/request-id [:maybe nat-int?]]
+   [:today/sequence nat-int?]
+   [:today/data [:maybe day-view]]
+   [:today/error [:maybe today-error]]])
+
 (def workbench-state
   [:map {:closed true}
    [:workbench/version [:= 1]]
@@ -69,6 +91,7 @@
    [:session session-state]
    [:connection connection-state]
    [:ui ui-state]
+   [:today today-state]
    [:capture capture-state]])
 
 (def initial-opts

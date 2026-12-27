@@ -10,7 +10,7 @@
   online flag; presence of credentials is confirmed by a later host effect."
   ([] (initial-state {}))
   ([{:keys [mode theme zone display-zone today viewport url online? sidebar-open?]
-     :or {mode :capture
+     :or {mode :today
           theme :dark
           zone "UTC"
           viewport :desktop
@@ -26,6 +26,14 @@
       :session {:session/zone zone
                 :session/display-zone display-zone
                 :session/today (or today "1970-01-01")}
+      :today {:today/day (or today "1970-01-01")
+              :today/zone display-zone
+              :today/include-retroactive? false
+              :today/status :idle
+              :today/request-id nil
+              :today/sequence 0
+              :today/data nil
+              :today/error nil}
       :connection {:connection/url url
                    :connection/health :unknown
                    :connection/auth-mode :unknown

@@ -44,7 +44,8 @@
                           (.get "view"))]
     (case requested
       "capture" :capture
-      :capture)))
+      "today" :today
+      :today)))
 
 (defn- dispatch! [actions dispatch-data]
   (when-let [{:keys [model state]} @runtime]
@@ -102,21 +103,31 @@
        (.focus node)))
    0))
 
+(defn- focus-mode! [mode]
+  (if (= :today mode)
+    (focus-selector! "#qs-main-content")
+    (focus-selector! "#qs-capture-body")))
+
 (defn- restore-focus! [previous next-state]
   (let [connection-open? (get-in next-state [:connection :connection/open?])
         previous-open? (get-in previous [:connection :connection/open?])
         capture-status (get-in next-state [:capture :capture/status])
-        previous-capture-status (get-in previous [:capture :capture/status])]
+        previous-capture-status (get-in previous [:capture :capture/status])
+        mode (:mode next-state)
+        previous-mode (:mode previous)]
     (cond
       (nil? previous)
-      (when (and (not connection-open?) (= :capture (:mode next-state)))
-        (focus-selector! "#qs-capture-body"))
+      (when-not connection-open?
+        (focus-mode! mode))
 
       (and connection-open? (not previous-open?))
       (focus-selector! "#qs-read-token")
 
       (and previous-open? (not connection-open?))
       (focus-selector! "[data-testid=connection-open]")
+
+      (not= mode previous-mode)
+      (focus-mode! mode)
 
       (and (= capture-status :saved) (= previous-capture-status :sending))
       (focus-selector! "#qs-capture-body")
