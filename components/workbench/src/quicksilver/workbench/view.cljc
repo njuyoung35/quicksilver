@@ -55,7 +55,7 @@
       :else "토큰 없음")))
 
 (defn- capture-busy? [capture]
-  (contains? #{:preparing :sending} (:capture/status capture)))
+  (contains? #{:preparing :queuing :sending} (:capture/status capture)))
 
 (defn- connection-status-badge [{:keys [connection ui]}]
   (let [online? (:ui/online? ui)
@@ -96,14 +96,21 @@
                   :on {:click [:ui/theme-toggle]}}
                  [(if (= :dark (:theme state)) "☀" "☾")])]]))
 
+(defn- outbox-pending-count [state]
+  (count (get-in state [:outbox :outbox/items])))
+
 (defn- activity-button [state mode glyph label testid]
-  (ui/button {:class (str "qs-activity-item" (when (= mode (:mode state)) " is-active"))
-              :aria-current (when (= mode (:mode state)) "page")
-              :aria-label label
-              :data-testid testid
-              :on {:click [:ui/mode-changed mode]}}
-             [[:span {:class "qs-activity-glyph" :aria-hidden "true"} glyph]
-              [:span {:class "qs-activity-label"} label]]))
+  (let [pending (if (= mode :capture) (outbox-pending-count state) 0)]
+    (ui/button {:class (str "qs-activity-item" (when (= mode (:mode state)) " is-active"))
+                :aria-current (when (= mode (:mode state)) "page")
+                :aria-label (if (pos? pending) (str label " (" pending "건 대기)") label)
+                :data-testid testid
+                :on {:click [:ui/mode-changed mode]}}
+               [[:span {:class "qs-activity-glyph" :aria-hidden "true"} glyph]
+                [:span {:class "qs-activity-label"} label]
+                (when (pos? pending)
+                  [:span {:class "qs-nav-badge" :data-testid "capture-pending-count"}
+                   (str pending)])])))
 
 (defn- activity-bar [state]
   [:nav {:class "qs-activity" :aria-label "주요 작업"}
@@ -161,7 +168,7 @@
                    :on {:click [:ui/open-connection]}}
                   ["연결 설정"])]]]))
 
-(declare capture-sidebar resume-sidebar)
+(declare capture-sidebar resume-sidebar capture-outbox-view)
 
 (defn- sidebar [state]
   (case (:mode state)
@@ -176,7 +183,7 @@
      [:div {:class "qs-sidebar-inner"}
       [:div {:class "qs-sidebar-heading"} "Capture"]
       [:p {:class "qs-sidebar-copy"}
-       "한 줄 기록은 로컬 시각과 시간대를 먼저 확정한 뒤 한 번만 전송합니다. 저장 확인 전에는 목록에 넣지 않습니다."]
+       "한 줄 기록은 로컬 시각과 시간대·본문을 먼저 고정해 기기에 저장한 뒤 서버로 전송합니다. 서버 확인 전에는 목록에 넣지 않습니다."]
       [:section {:class "qs-sidebar-section" :aria-labelledby "qs-sidebar-connection"}
        [:h2 {:id "qs-sidebar-connection" :class "qs-sidebar-section-title"} "연결"]
        [:p {:class "qs-meta-text"} (token-summary connection)]
@@ -191,7 +198,7 @@
        [:h2 {:class "qs-sidebar-section-title"} "입력"]
        [:p {:class "qs-meta-text"} "Enter는 줄바꿈, Ctrl/⌘ + Enter는 저장입니다."]
        [:p {:class "qs-meta-text"}
-        "저장 중에도 초안을 수정할 수 있습니다. 실패한 요청은 같은 UUID와 시각으로 다시 보냅니다."]
+        "실패한 요청은 같은 UUID·시각·본문으로 다시 보냅니다. 기기 대기열은 사이트 데이터 삭제 시 사라질 수 있습니다."]
        [:p {:class "qs-meta-text"}
         "실제 소요·결과·재개 메모는 선택 기록에만 넣고, 비워 둔 값은 :log/props에 기록하지 않습니다."]]
       (when (:capture/error capture)
@@ -221,6 +228,13 @@
        (= status :preparing)
        [:p {:class "qs-status-line" :aria-live "polite"} "요청을 준비하는 중…"]
 
+       (= status :queuing)
+       [:p {:class "qs-status-line" :aria-live "polite"} "이 기기에 저장하는 중…"]
+
+       (= status :queued)
+       [:p {:class "qs-status-line" :aria-live "polite"}
+        "이 기기에 저장했습니다. 서버 전송을 기다립니다."]
+
        (= status :sending)
        [:p {:class "qs-status-line" :aria-live "polite"}
         (str "저장 중…" (when pending (str " " (:log/id pending))))]
@@ -249,6 +263,76 @@
           "아직 기록이 없습니다. 짧은 한 줄부터 시작해도 됩니다."
           "저장하지 않은 초안이 이 페이지에만 있습니다. 페이지를 닫으면 사라집니다.")])
      (capture-receipt-view capture)]))
+
+(defn- outbox-status-label [status]
+  (case status
+    :queued "이 기기에 저장됨"
+    :sending "전송 중"
+    :retryable "자동 재시도 대기"
+    :auth "재인증 필요"
+    :invalid "전송 보류"
+    "대기 중"))
+
+(defn- outbox-item-view [item]
+  (let [status (:outbox/status item)
+        error (:outbox/error item)]
+    [:li {:class "qs-outbox-item" :data-testid "outbox-item"
+          :data-log-id (str (:outbox/id item))}
+     [:div {:class "qs-outbox-item-head"}
+      [:p {:class "qs-outbox-body"} (:outbox/body item)]
+      (ui/badge {:class "qs-outbox-badge"} (outbox-status-label status))]
+     [:p {:class "qs-meta-text"}
+      (str "log " (:outbox/id item) " · " (:outbox/day item))]
+     (when error
+       [:p {:class "qs-error-text" :role "alert"} (:message error)])
+     (when (:outbox/next-attempt-at item)
+       [:p {:class "qs-meta-text"}
+        (str "다음 자동 재시도: " (.toLocaleTimeString (:outbox/next-attempt-at item) "ko-KR"))])
+     [:div {:class "qs-outbox-actions"}
+      (ui/button {:class "qs-button qs-button-secondary"
+                  :disabled (= status :sending)
+                  :data-testid "outbox-retry"
+                  :on {:click [:outbox/retry (:outbox/id item)]}}
+                 ["다시 시도"])
+      (ui/button {:class "qs-button qs-button-quiet"
+                  :data-testid "outbox-remove"
+                  :on {:click [:outbox/remove (:outbox/id item)]}}
+                 ["대기열에서 삭제"])]]))
+
+(defn- capture-outbox-view [state]
+  (let [outbox (:outbox state)
+        items (:outbox/items outbox)
+        receipt (:outbox/receipt outbox)]
+    (ui/card {:class "qs-outbox-card"}
+             [[:div {:class "qs-section-heading"}
+               [:h2 {:class "qs-section-title"} "이 기기의 대기열"]
+               [:span {:class "qs-count-badge" :data-testid "outbox-count"}
+                (str (count items) "건")]]
+              [:p {:class "qs-meta-text" :data-testid "outbox-note"}
+               "서버가 확인하기 전까지 이 브라우저에 남습니다. 사이트 데이터나 기기 데이터를 삭제하면 대기 항목도 유실될 수 있습니다."]
+              (cond
+                (= :loading (:outbox/status outbox))
+                [:p {:class "qs-meta-text"} "대기열을 불러오는 중…"]
+
+                (= :error (:outbox/status outbox))
+                [:p {:class "qs-error-text" :role "alert"} (:outbox/error outbox)]
+
+                (empty? items)
+                [:p {:class "qs-meta-text" :data-testid "outbox-empty"} "대기 중인 기록이 없습니다."]
+
+                :else
+                (into [:ul {:class "qs-outbox-list"}]
+                      (map outbox-item-view items)))
+              (when receipt
+                [:div {:class "qs-receipt" :role "status" :data-testid "outbox-receipt"
+                       :data-log-id (str (:outbox/id receipt))}
+                 [:div {:class "qs-receipt-title"} "서버 저장 확인"]
+                 [:div {:class "qs-receipt-detail"}
+                  (str "log " (:outbox/id receipt) " · " (:outbox/day receipt)
+                       " · inserted " (:outbox/inserted receipt)
+                       " · skipped " (:outbox/skipped receipt))]
+                 [:p {:class "qs-meta-text"}
+                  "서버가 같은 UUID의 저장을 확인해 대기열에서 제거했습니다."]])])))
 
 (defn- capture-context-view [capture]
   (when-let [context (:capture/context capture)]
@@ -339,13 +423,14 @@
       (when-not (:connection/append-configured? connection)
         [:div {:class "qs-callout" :role "status"}
          [:p {:class "qs-callout-text"}
-          "추가 토큰이 연결되지 않았습니다. 입력은 가능하지만 저장은 인증 후에만 가능합니다."]
+          "추가 토큰이 없어도 이 기기에 먼저 저장됩니다. 연결·인증 후 같은 UUID로 전송합니다."]
          (ui/button {:class "qs-button qs-button-secondary"
                      :on {:click [:ui/open-connection]}}
                     ["연결 설정"])])
       (ui/card {:class "qs-capture-card"} children)
+      (capture-outbox-view state)
       [:p {:class "qs-footnote"}
-       "저장 전 초안은 이 페이지 안에만 있습니다. 브라우저를 닫으면 아직 서버에 전송하지 않은 입력은 남지 않습니다."]]]))
+       "로컬 대기열은 이 브라우저에 남습니다. 사이트 데이터나 기기 데이터를 삭제하면 아직 서버가 확인하지 않은 대기 항목도 사라질 수 있습니다."]]]))
 
 (defn- tag-nodes [tags]
   (into [:div {:class "qs-timeline-tags"}]
@@ -1323,14 +1408,18 @@
 
 (defn- bottom-nav [state]
   (let [button (fn [mode glyph label testid]
-                 (ui/button {:class (str "qs-bottom-nav-item"
-                                         (when (= mode (:mode state)) " is-active"))
-                             :aria-current (when (= mode (:mode state)) "page")
-                             :aria-label label
-                             :data-testid testid
-                             :on {:click [:ui/mode-changed mode]}}
-                            [[:span {:class "qs-bottom-nav-glyph" :aria-hidden "true"} glyph]
-                             [:span {:class "qs-bottom-nav-label"} label]]))]
+                 (let [pending (if (= mode :capture) (outbox-pending-count state) 0)]
+                   (ui/button {:class (str "qs-bottom-nav-item"
+                                           (when (= mode (:mode state)) " is-active"))
+                               :aria-current (when (= mode (:mode state)) "page")
+                               :aria-label (if (pos? pending) (str label " (" pending "건 대기)") label)
+                               :data-testid testid
+                               :on {:click [:ui/mode-changed mode]}}
+                              [[:span {:class "qs-bottom-nav-glyph" :aria-hidden "true"} glyph]
+                               [:span {:class "qs-bottom-nav-label"} label]
+                               (when (pos? pending)
+                                 [:span {:class "qs-nav-badge" :data-testid "bottom-pending-count"}
+                                  (str pending)])])))]
     [:nav {:class "qs-bottom-nav" :aria-label "주요 작업"}
      (button :today "◷" "오늘" "bottom-today")
      (button :capture "✎" "기록" "bottom-capture")

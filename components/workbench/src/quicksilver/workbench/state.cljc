@@ -67,6 +67,10 @@
                   :knowledge/version nil
                   :knowledge/rule nil
                   :knowledge/error nil}
+      :outbox {:outbox/status :loading
+               :outbox/items []
+               :outbox/error nil
+               :outbox/receipt nil}
       :observations {:observations/status :idle
                      :observations/request-id nil
                      :observations/sequence 0
@@ -104,7 +108,7 @@
                   :candidate/precheck-task-id (or precheck-task-id default-precheck-task-id)}})))
 
 (defn capture-busy? [state]
-  (contains? #{:preparing :sending} (get-in state [:capture :capture/status])))
+  (contains? #{:preparing :queuing :sending} (get-in state [:capture :capture/status])))
 
 (defn capture-draft [state]
   (or (get-in state [:capture :capture/draft]) ""))

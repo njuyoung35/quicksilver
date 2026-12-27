@@ -306,8 +306,8 @@
         (is (= :precheck (get-in acked-later [:capture :capture/context :capture/action-kind])))
         (is (= :editing (get-in acked-later [:capture :capture/status])))
         (is (= payload (get-in retry [:capture :capture/pending])))
-        (is (= [[:http/append-log payload]] (vec (effect-actions (workbench/expand failed [:capture/retry])))))
-        (is (= :sending (get-in retried [:capture :capture/status])))))))
+        (is (= [[:outbox/enqueue payload]] (vec (effect-actions (workbench/expand failed [:capture/retry])))))
+        (is (= :queuing (get-in retried [:capture :capture/status])))))))
 
 (deftest resume-view-and-obligation-fixture-test
   (let [id (random-uuid)

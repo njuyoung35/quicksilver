@@ -5,7 +5,8 @@
             [quicksilver.id.api :as id]
             [quicksilver.log.api :as log]
             [quicksilver.web.credentials :as credentials]
-            [quicksilver.web.http :as http]))
+            [quicksilver.web.http :as http]
+            [quicksilver.web.outbox :as outbox]))
 
 (defn- dispatch! [ctx actions]
   ((:dispatch ctx) actions))
@@ -325,31 +326,170 @@
                   (some? props) (assoc :log/props props))]
     payload))
 
-(defn- append-log! [ctx payload]
-  (let [request-token (credentials/append-token)]
-    (-> (http/request! {:method "POST"
-                        :path "/cmd/log"
-                        :body payload
-                        :token request-token
-                        :timeout-ms 12000})
-        (.then (fn [result]
-                 (let [data (:data result)
-                       inserted (get-in data [:data :inserted])
-                       skipped (get-in data [:data :skipped])
-                       inserted (if (nat-int? inserted) inserted 0)
-                       skipped (if (nat-int? skipped) skipped 0)
-                       success? (and (:ok result)
-                                     (contains? #{200 201} (:status result))
-                                     (true? (:ok data))
-                                     (pos? (+ inserted skipped)))]
-                   (if success?
-                     (dispatch! ctx [[:capture/ack (:log/id payload) inserted skipped]])
-                     (dispatch! ctx [[:capture/fail (:log/id payload) (capture-error result)]])))))
-        (.catch (fn [_]
-                  (dispatch! ctx [[:capture/fail (:log/id payload)
-                                   {:kind :network
-                                    :message "서버에 연결할 수 없습니다. 초안과 UUID를 유지했습니다."
-                                    :status nil}]]))))))
+(defn- outbox-server [] (outbox/current-server))
+
+(defn- outbox-load! [ctx _system]
+  (-> (outbox/load-items (outbox-server))
+      (.then (fn [items] (dispatch! ctx [[:outbox/loaded items]])))
+      (.catch (fn [_]
+                (dispatch! ctx [[:outbox/load-failed
+                                 "이 기기의 대기열을 불러오지 못했습니다."]])))))
+
+(defn- storage-error [message]
+  {:kind :storage :message message :status nil :code nil})
+
+(defn- outbox-enqueue! [ctx _system payload]
+  (-> (outbox/enqueue! (outbox-server) payload)
+      (.then (fn [item]
+               (outbox/broadcast! {:type "changed"})
+               (dispatch! ctx [[:outbox/enqueued item]])))
+      (.catch (fn [_]
+                (dispatch! ctx [[:outbox/enqueue-failed
+                                 (:log/id payload)
+                                 (storage-error
+                                  "이 기기에 저장하지 못했습니다. 원문은 유지됩니다.")]])))))
+
+(defn- outbox-status [error]
+  (case (:kind error)
+    :auth :auth
+    :timeout :retryable
+    :network :retryable
+    :server :retryable
+    :malformed :invalid
+    :validation :invalid
+    :http :invalid
+    :storage :invalid
+    :retryable))
+
+(defn- outbox-next-attempt [error attempts]
+  (when (and (#{:timeout :network :server} (:kind error))
+             (< attempts 3))
+    (js/Date. (+ (.getTime (js/Date.)) (* 1000 (bit-shift-left 1 attempts))))))
+
+(defn- outbox-eligible? [record mode ids attempts-limit now]
+  (let [status (aget record "status")
+        id (aget record "id")
+        attempts (aget record "attempts")
+        next-at (aget record "nextAttemptAt")
+        stale-sending? (and (= status "sending")
+                            (< (js/Date.parse (aget record "updatedAt")) (- now 30000)))]
+    (cond
+      (= mode "manual") (and (some #(= id %) ids)
+                             (not= status "sending"))
+      (= mode "reauth") (and (or (contains? #{"queued" "retryable" "auth"} status)
+                                 stale-sending?)
+                             (or (<= next-at now) (zero? next-at))
+                             (or (< attempts attempts-limit)
+                                 (= status "auth")
+                                 stale-sending?))
+      :else (and (or (contains? #{"queued" "retryable"} status)
+                     stale-sending?)
+                 (or (<= next-at now) (zero? next-at))
+                 (< attempts attempts-limit)))))
+
+(declare flush-outbox!)
+
+(defn- outbox-fail-record! [ctx system record error]
+  (let [id (aget record "id")
+        attempts (inc (aget record "attempts"))
+        status (outbox-status error)
+        next-at (outbox-next-attempt error attempts)]
+    (-> (outbox/mark-failed! (outbox-server) id status error attempts next-at)
+        (.then (fn [_]
+                 (outbox/broadcast! {:type "changed"})
+                 (dispatch! ctx [[:outbox/failed
+                                  (uuid id)
+                                  status
+                                  error
+                                  attempts
+                                  next-at]])
+                 (when (and next-at (< attempts 3))
+                   (js/setTimeout
+                    (fn [] (flush-outbox! ctx system {:mode :auto :ids []}))
+                    (* 1000 (bit-shift-left 1 attempts))))))
+        (.then (fn [_] (not= status :auth))))))
+
+(defn- outbox-send! [ctx system record]
+  (let [token (credentials/append-token)
+        id (aget record "id")
+        day (aget record "day")]
+    (if (or (nil? token) (not (.-onLine js/navigator)))
+      (js/Promise.resolve false)
+      (-> (outbox/mark-sending! (outbox-server) id)
+          (.then (fn [_]
+                   (outbox/broadcast! {:type "changed"})
+                   (dispatch! ctx [[:outbox/sending (uuid id)]])))
+          (.then (fn [_]
+                   (http/request! {:method "POST"
+                                   :path "/cmd/log"
+                                   :raw-body (aget record "payloadEdn")
+                                   :token token
+                                   :timeout-ms 12000})))
+          (.then (fn [result]
+                   (let [data (:data result)
+                         inserted (get-in data [:data :inserted])
+                         skipped (get-in data [:data :skipped])
+                         inserted (if (nat-int? inserted) inserted 0)
+                         skipped (if (nat-int? skipped) skipped 0)
+                         success? (and (:ok result)
+                                       (contains? #{200 201} (:status result))
+                                       (true? (:ok data))
+                                       (pos? (+ inserted skipped)))]
+                     (if success?
+                       (-> (outbox/remove! (outbox-server) id)
+                           (.then (fn [_]
+                                    (outbox/broadcast! {:type "acked"
+                                                        :id id
+                                                        :inserted inserted
+                                                        :skipped skipped
+                                                        :day day})
+                                    (dispatch! ctx [[:outbox/ack
+                                                     (uuid id)
+                                                     inserted
+                                                     skipped
+                                                     day
+                                                     (js/Date.)]])))
+                           (.then (fn [_] true)))
+                       (outbox-fail-record! ctx system record (capture-error result))))))
+          (.then (fn [value] value)
+                 (fn [_]
+                   (outbox-fail-record!
+                    ctx system record
+                    {:kind :network
+                     :message "서버에 연결할 수 없습니다. 같은 요청으로 다시 시도합니다."
+                     :status nil})))))))
+
+(defn- flush-outbox-loop! [ctx system records]
+  (reduce (fn [promise record]
+            (.then promise
+                   (fn [continue?]
+                     (if continue?
+                       (outbox-send! ctx system record)
+                       (js/Promise.resolve false)))))
+          (js/Promise.resolve true)
+          records))
+
+(defn- flush-outbox! [ctx system request]
+  (when (credentials/append-token)
+    (when (.-onLine js/navigator)
+      (let [mode (name (or (:mode request) :auto))
+            ids (set (map str (or (:ids request) [])))
+            attempts-limit 3]
+        (-> (outbox/with-lock!
+              (fn []
+                (-> (outbox/load-records (outbox-server))
+                    (.then (fn [records]
+                             (let [now (.getTime (js/Date.))
+                                   eligible (filter #(outbox-eligible? % mode ids attempts-limit now)
+                                                    records)]
+                               (flush-outbox-loop! ctx system eligible))))
+                    (.then (fn [_] nil)))))
+            (.catch (fn [_] nil)))))))
+
+(defn- outbox-remove! [_ctx _system id]
+  (-> (outbox/remove! (outbox-server) (str id))
+      (.then (fn [_] (outbox/broadcast! {:type "changed"})))
+      (.catch (fn [_] nil))))
 
 (defn effects
   "Return Nexus effects bound to the host's synchronous render callback."
@@ -381,9 +521,24 @@
                            :message "기록 데이터를 준비하지 못했습니다. 다시 시도해 주세요."}]])))
      nil)
 
-   :http/append-log
-   (fn [ctx _system payload]
-     (append-log! ctx payload)
+   :outbox/load
+   (fn [ctx system _]
+     (outbox-load! ctx system)
+     nil)
+
+   :outbox/enqueue
+   (fn [ctx system payload]
+     (outbox-enqueue! ctx system payload)
+     nil)
+
+   :outbox/flush
+   (fn [ctx system request]
+     (flush-outbox! ctx system request)
+     nil)
+
+   :outbox/remove
+   (fn [ctx system id]
+     (outbox-remove! ctx system id)
      nil)
 
    :http/load-day

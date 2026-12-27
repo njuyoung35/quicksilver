@@ -592,8 +592,9 @@ mise x -- just web-test-cljs
 mise x -- just web-test-browser
 ```
 
-- `web-test-cljs`는 shadow-cljs Node 테스트로 `components/id`·`components/log`의 JavaScript 시간·UUID·정렬 분기를 확인한다.
+- `web-test-cljs`는 shadow-cljs Node 테스트로 `components/id`·`components/log`·`components/planning`의 JavaScript 시간·UUID·정렬·판정 분기를 확인한다.
 - `web-test-browser`는 임시 DB·임시 인증 토큰·임시 API 서버·미리보기 서버를 띄우고 Playwright를 실행한다. 실행마다 `/tmp/qs-web-e2e`에 임시 자격 증명을 생성하므로 저장소에 시크릿을 커밋하지 않는다.
+- Playwright는 Capture/Today/Resume/후보·Resume, 5 viewport, IME·포커스, 401/403/연결 실패·ACK 유실, 브라우저 탭·서버 오류를 실제 HTTP로 확인한다. TX-036 PWA 테스트는 manifest·아이콘·서비스 워커 정적 셸, 오프라인 재열기, 자정 전 기록→앱 닫기→다음 날 인증, 로컬 IndexedDB 실패, 5xx 재시도, 멀티탭 ACK, 서비스 워커 갱신 후 큐 보존을 추가로 확인한다.
 - 이 환경의 Chromium이 처음이면 `cd projects/web && mise x -- npx playwright install chromium`으로 브라우저를 설치한다. Linux에서 시스템 라이브러리가 부족하면 같은 명령에 `--with-deps`를 사용한다. 실제 스마트폰·공개 HTTPS 검증은 별도다.
 
 ### 13.3 TLS same-origin 정적+API 관문
@@ -616,7 +617,38 @@ quicksilver.tailnet.example {
 - `dist/`를 서버 루트로 공개하면 정적 자산만 노출된다. 저장소·DB·`tokens.edn`·`.local/`을 정적 루트에 두지 않는다.
 - 브라우저에서 API를 호출할 때는 항상 현재 출처의 상대 경로를 쓴다. CORS·교차 출처 API·쿼리 문자열 토큰을 추가하지 않는다.
 - HTTPS와 인증이 모두 없으면 사설 Tailnet/루프백을 벗어나지 않는다. 공개 터널·포트 포워딩·HTTP 평문은 사용하지 않는다.
-- PWA manifest·서비스 워커·IndexedDB 오프라인 스풀은 TX-036의 범위이며, 이 단계의 정적 셸 캐시는 없는 것이 정상이다.
+- PWA manifest·서비스 워커·IndexedDB 오프라인 대기열은 TX-036에서 구현했다. 정적 셸만 캐시하며 `/sys`·`/q`·`/cmd` 응답과 토큰은 캐시하지 않는다. 설치·오프라인 기록·복구 절차는 아래 13.4를 따른다.
+
+### 13.4 PWA 설치·오프라인 Pocket Capture
+
+**빌드와 미리보기**
+
+```sh
+mise x -- just web-build
+cd projects/web && mise x -- npm run preview
+```
+
+- 빌드는 `projects/web/dist/`에 `manifest.webmanifest`, `icons/`, `sw.js`, `version.json`, 버전 쿼리가 붙은 CSS/JS를 조립한다. 서비스 워커 캐시 이름과 precache 목록은 빌드 해시로 생성된다.
+- `web-dev`는 개발용 서비스 워커를 생성하지만 HMR 자산은 서비스 워커 캐시에 남을 수 있다. PWA 설치·오프라인 검증은 `web-build` 뒤 `preview`를 사용한다.
+- PWA는 HTTPS 또는 `localhost`/`127.0.0.1`의 보안 문맥에서만 동작한다. 사설 LAN HTTP·공개 HTTP에서는 설치·오프라인을 기대하지 않는다. 공개 운영은 TLS same-origin reverse proxy 뒤에 둔다.
+- 설치 전에 한 번 온라인으로 로드해 서비스 워커가 설치되어야 한다. 브라우저 개발자 도구의 Application→Service Workers에서 활성화와 캐시를 확인할 수 있다.
+
+**설치**
+
+1. 지원 브라우저(예: Chrome/Edge Android·데스크톱)로 빌드된 같은 origin을 연다.
+2. 주소창의 설치 아이콘 또는 메뉴의 **앱 설치 / Install app**을 선택한다. 브라우저가 manifest와 서비스 워커를 확인한다.
+3. 홈 화면/앱 목록의 Capture 바로가기는 `/?view=capture`를 열고 Capture 입력에 포커스를 둔다. Today 아이콘은 `/?view=today`로 시작한다. 그 밖의 앱 기기는 브라우저의 홈 화면 추가를 사용할 수 있지만 설치 UX는 브라우저별로 다르다.
+4. 최초 설정으로 읽기/추가 토큰을 메모리에 연결하면 Today/Resume 조회까지 사용한다. 오프라인 한 줄 작성은 토큰이 없어도 가능하며, 추가 토큰은 서버 전송 시 필요하다.
+
+**오프라인 기록·복구**
+
+- 온라인으로 한 번 로드한 뒤 네트워크가 끊겨도 정적 셸은 서비스 워커 캐시에서 부팅된다. Topbar는 `오프라인`을 표시한다. API 응답 캐시 기반의 오프라인 Today/Resume 조회는 의도적으로 제공하지 않는다.
+- Capture 제출은 UUIDv7·시각·시간대·본문·선택 props를 고정하고 IndexedDB 트랜잭션 완료 뒤 **이 기기에 저장됨**을 표시한다. 이 시점에 초안은 서버 ACK까지 남고, 서버가 201 inserted 또는 200 skipped(빈 entries 허용)를 확인하면 같은 제출일 때만 초안을 비운다.
+- 대기열은 Capture 화면의 **이 기기의 대기열**과 기록 nav 배지에서 확인한다. 각 항목은 저장됨/전송 중/자동 재시도/재인증 필요/전송 보류와 오류·다시 시도·대기열 삭제를 제공한다. 401/403은 자동 재시도를 멈추고 연결 설정에서 재인증한 뒤 같은 항목을 다시 보낸다. 다른 4xx는 원문과 오류를 보존한다.
+- 네트워크 단절·타임아웃·5xx는 자동 3회와 수동 재시도를 제공한다. 앱을 닫으면 초안 입력값은 사라질 수 있지만 IndexedDB 항목은 남는다. 같은 origin의 다른 탭은 BroadcastChannel로 ACK를 받아 자신의 같은 항목 초안을 정리한다.
+- 서비스 워커 갱신·앱 재시작 뒤에도 대기열은 남는다. `sw.js` 갱신은 정적 캐시만 교체하며 IndexedDB를 지우지 않는다. 새 버전을 배포한 뒤에는 앱을 한 번 새로고침해 새 정적 셸을 받는다.
+- 사이트 데이터·앱 데이터·기기 데이터를 삭제하거나 시크릿 모드를 종료하면 아직 서버가 확인하지 않은 대기 항목이 사라질 수 있다. UI에도 이 위험을 표시한다. 대기열 삭제 버튼은 사용자가 명시적으로 항목을 버리는 경우에만 사용한다.
+- Playwright는 360/412 등 모바일 폭에서 하단 56px+safe area와 44px 터치 목표를 확인한다. 실제 스마트폰의 설치·홈 화면 바로가기·IME·safe area·백그라운드 종료는 **미검증**이며, 이 문서의 절차는 데스크톱 Chromium 에뮬레이션과 서비스 워커 테스트로 확인한 범위다.
 
 ## 14. Go TUI (`qs-tui`)
 

@@ -11,7 +11,7 @@
   [:state/apply patch])
 
 (defn- editing-capture [state draft]
-  (let [busy? (contains? #{:preparing :sending} (get-in state [:capture :capture/status]))]
+  (let [busy? (contains? #{:preparing :queuing :sending} (get-in state [:capture :capture/status]))]
     (cond-> (assoc-in state [:capture :capture/draft] draft)
       (not busy?) (assoc-in [:capture :capture/status] :editing)
       (not busy?) (assoc-in [:capture :capture/error] nil))))
@@ -47,10 +47,28 @@
                                   false))})])
     []))
 
+(declare outbox-flush-effect)
+
 (defn- online-changed [state online?]
-  [(state-apply {:ui (assoc (:ui state) :ui/online? (boolean online?))})])
+  (let [online? (boolean online?)
+        next-state (assoc-in state [:ui :ui/online?] online?)
+        flush-effect (when online? (outbox-flush-effect next-state :auto []))]
+    (cond-> [(state-apply {:ui (:ui next-state)})]
+      flush-effect (conj flush-effect))))
 
 (declare observations-load-request)
+
+(defn- outbox-has? [state id]
+  (boolean (some #(= id (:outbox/id %)) (get-in state [:outbox :outbox/items]))))
+
+(defn- outbox-flush-effect [state mode ids]
+  (when (and (get-in state [:connection :connection/append-configured?])
+             (get-in state [:ui :ui/online?])
+             (seq (get-in state [:outbox :outbox/items])))
+    [:outbox/flush {:mode mode :ids (vec ids)}]))
+
+(defn- capture-flush-effect [state id]
+  (outbox-flush-effect state :manual [id]))
 
 (defn- read-configured? [state]
   (get-in state [:connection :connection/read-configured?]))
@@ -247,7 +265,12 @@
       (into (today-load-request next-state (get-in state [:today :today/day])))
 
       (and healthy? (:connection/read-configured? connection))
-      (into (observations-load-request next-state)))))
+      (into (observations-load-request next-state))
+
+      (and healthy?
+           (:connection/append-configured? connection)
+           (seq (get-in next-state [:outbox :outbox/items])))
+      (conj (outbox-flush-effect next-state :reauth [])))))
 
 (defn- capture-input [state value]
   [(state-apply {:capture (:capture (editing-capture state (or value "")))})])
@@ -299,15 +322,24 @@
                                          :capture/error {:kind :validation
                                                          :message error}))})]
 
-      (contains? #{:preparing :sending} status)
+      (contains? #{:preparing :queuing :sending} status)
       []
 
       (same-capture-submission? state)
-      [(state-apply {:capture (-> (:capture state)
-                                  (assoc :capture/status :sending
-                                         :capture/pending pending
-                                         :capture/error nil))})
-       [:http/append-log pending]]
+      (if (outbox-has? state (:log/id pending))
+        (let [next-capture (-> (:capture state)
+                               (assoc :capture/status :sending
+                                      :capture/pending pending
+                                      :capture/error nil))
+              next-state (assoc state :capture next-capture)
+              flush-effect (capture-flush-effect next-state (:log/id pending))]
+          (cond-> [(state-apply {:capture next-capture})]
+            flush-effect (conj flush-effect)))
+        [(state-apply {:capture (-> (:capture state)
+                                    (assoc :capture/status :queuing
+                                           :capture/pending pending
+                                           :capture/error nil))})
+         [:outbox/enqueue pending]])
 
       :else
       (let [prepare (cond-> {:body draft}
@@ -329,12 +361,12 @@
 (defn- capture-prepared [state payload]
   (let [capture (:capture state)]
     [(state-apply {:capture (assoc capture
-                                   :capture/status :sending
+                                   :capture/status :queuing
                                    :capture/pending payload
                                    :capture/error nil)})
-     [:http/append-log payload]]))
+     [:outbox/enqueue payload]]))
 
-(defn- capture-ack [state id inserted skipped]
+(defn- capture-confirm [state id inserted skipped]
   (let [capture (:capture state)
         pending (:capture/pending capture)]
     (if (and (uuid? id)
@@ -345,7 +377,6 @@
       (let [same-submission? (same-capture-submission? state)
             current-draft (get-in state [:capture :capture/draft] "")
             draft (if same-submission? "" current-draft)
-            capture-day (log/instant->day (:log/at pending) (:log/tz pending))
             next-capture (cond-> (assoc capture
                                         :capture/draft draft
                                         :capture/status (if same-submission? :saved :editing)
@@ -357,14 +388,24 @@
                            same-submission? (assoc :capture/spent-min ""
                                                    :capture/outcome nil
                                                    :capture/resume ""
-                                                   :capture/context nil))
-            base [(state-apply {:capture next-capture})]]
-        (cond-> base
-          (and (read-configured? state) (date/valid-day? capture-day))
-          (into (today-load-request state capture-day))
+                                                   :capture/context nil))]
+        [(state-apply {:capture next-capture})])
+      [])))
 
-          (read-configured? state)
-          (into (observations-load-request state))))
+(defn- capture-reload-actions [state capture-day]
+  (cond-> []
+    (and (read-configured? state) (date/valid-day? capture-day))
+    (into (today-load-request state capture-day))
+
+    (read-configured? state)
+    (into (observations-load-request state))))
+
+(defn- capture-ack [state id inserted skipped]
+  (let [actions (capture-confirm state id inserted skipped)
+        pending (get-in state [:capture :capture/pending])]
+    (if (seq actions)
+      (let [capture-day (log/instant->day (:log/at pending) (:log/tz pending))]
+        (into actions (capture-reload-actions state capture-day)))
       [])))
 
 (defn- capture-fail [state id error]
@@ -377,13 +418,21 @@
 
 (defn- capture-retry [state]
   (let [capture (:capture state)
-        pending (:capture/pending capture)]
+        pending (:capture/pending capture)
+        id (:log/id pending)]
     (if (and pending
-             (not (contains? #{:preparing :sending} (:capture/status capture))))
-      [(state-apply {:capture (assoc capture
-                                     :capture/status :sending
-                                     :capture/error nil)})
-       [:http/append-log pending]]
+             (not (contains? #{:preparing :queuing :sending} (:capture/status capture))))
+      (if (outbox-has? state id)
+        (let [next-state (assoc state :capture (assoc capture
+                                                      :capture/status :sending
+                                                      :capture/error nil))
+              flush-effect (capture-flush-effect next-state id)]
+          (cond-> [(state-apply {:capture (:capture next-state)})]
+            flush-effect (conj flush-effect)))
+        [(state-apply {:capture (assoc capture
+                                       :capture/status :queuing
+                                       :capture/error nil)})
+         [:outbox/enqueue pending]])
       [])))
 
 (defn- knowledge-load [state]
@@ -664,6 +713,137 @@
                                          (conj (vec ids) id)))})]
       [])))
 
+(defn- outbox-reload [state]
+  [(state-apply {:outbox (assoc (:outbox state)
+                                :outbox/status :loading
+                                :outbox/error nil)})
+   [:outbox/load]])
+
+(defn- outbox-loaded [state items]
+  (if (vector? items)
+    (let [next-outbox (assoc (:outbox state)
+                             :outbox/status :ready
+                             :outbox/items items
+                             :outbox/error nil)
+          next-state (assoc state :outbox next-outbox)
+          flush-effect (outbox-flush-effect next-state :auto [])]
+      (cond-> [(state-apply {:outbox next-outbox})]
+        flush-effect (conj flush-effect)))
+    [(state-apply {:outbox (assoc (:outbox state)
+                                  :outbox/status :error
+                                  :outbox/error "대기열을 불러오지 못했습니다.")})]))
+
+(defn- outbox-load-failed [state message]
+  [(state-apply {:outbox (assoc (:outbox state)
+                                :outbox/status :error
+                                :outbox/error (or message "대기열을 불러오지 못했습니다."))})])
+
+(defn- replace-outbox-item [items item]
+  (conj (vec (remove #(= (:outbox/id item) (:outbox/id %)) items)) item))
+
+(defn- update-outbox-item [items id f]
+  (mapv #(if (= id (:outbox/id %)) (f %) %) items))
+
+(defn- outbox-enqueued [state item]
+  (let [capture (:capture state)
+        pending (:capture/pending capture)
+        id (:outbox/id item)
+        next-outbox (assoc (:outbox state)
+                           :outbox/status :ready
+                           :outbox/items (replace-outbox-item (get-in state [:outbox :outbox/items]) item)
+                           :outbox/error nil)
+        next-capture (if (= id (:log/id pending))
+                       (assoc capture
+                              :capture/status :queued
+                              :capture/error nil)
+                       capture)
+        next-state (assoc state :outbox next-outbox :capture next-capture)
+        flush-effect (outbox-flush-effect next-state :auto [])]
+    (cond-> [(state-apply {:outbox next-outbox :capture next-capture})]
+      flush-effect (conj flush-effect))))
+
+(defn- outbox-enqueue-failed [state id error]
+  (let [pending (get-in state [:capture :capture/pending])]
+    (if (= id (:log/id pending))
+      [(state-apply {:capture (assoc (:capture state)
+                                     :capture/status :error
+                                     :capture/error error)})]
+      [])))
+
+(defn- outbox-sending [state id]
+  (let [capture (:capture state)
+        pending (:capture/pending capture)
+        next-capture (if (= id (:log/id pending))
+                       (assoc capture
+                              :capture/status :sending
+                              :capture/error nil)
+                       capture)]
+    [(state-apply {:outbox (assoc (:outbox state)
+                                  :outbox/status :ready
+                                  :outbox/items (update-outbox-item
+                                                 (get-in state [:outbox :outbox/items])
+                                                 id
+                                                 #(assoc % :outbox/status :sending))
+                                  :outbox/error nil)
+                   :capture next-capture})]))
+
+(defn- outbox-ack [state id inserted skipped day confirmed-at]
+  (let [outbox (:outbox state)
+        next-outbox (assoc outbox
+                           :outbox/items (vec (remove #(= id (:outbox/id %))
+                                                      (:outbox/items outbox)))
+                           :outbox/receipt {:outbox/id id
+                                            :outbox/inserted inserted
+                                            :outbox/skipped skipped
+                                            :outbox/day day
+                                            :outbox/confirmed-at confirmed-at})
+        next-state (assoc state :outbox next-outbox)
+        confirm-actions (capture-confirm state id inserted skipped)
+        base (into [(state-apply {:outbox next-outbox})] confirm-actions)]
+    (if (and (uuid? id) (nat-int? inserted) (nat-int? skipped)
+             (date/valid-day? day) (pos? (+ inserted skipped)))
+      (into base (capture-reload-actions next-state day))
+      base)))
+
+(defn- outbox-failed [state id status error attempts next-attempt-at]
+  (let [outbox (:outbox state)
+        next-outbox (update outbox
+                            :outbox/items
+                            update-outbox-item
+                            id
+                            #(assoc % :outbox/status status
+                                    :outbox/error error
+                                    :outbox/attempts attempts
+                                    :outbox/next-attempt-at next-attempt-at
+                                    :outbox/updated-at (or next-attempt-at
+                                                           (:outbox/updated-at %))))
+        next-state (assoc state :outbox next-outbox)]
+    (into [(state-apply {:outbox next-outbox})]
+          (capture-fail next-state id error))))
+
+(defn- outbox-retry [state id]
+  (if (some #(= id (:outbox/id %)) (get-in state [:outbox :outbox/items]))
+    (let [flush-effect (outbox-flush-effect state :manual [id])]
+      (cond-> [] flush-effect (conj flush-effect)))
+    []))
+
+(defn- outbox-remove [state id]
+  (if (some #(= id (:outbox/id %)) (get-in state [:outbox :outbox/items]))
+    (let [capture (:capture state)
+          pending (:capture/pending capture)
+          next-capture (if (= id (:log/id pending))
+                         (assoc capture
+                                :capture/pending nil
+                                :capture/status :editing
+                                :capture/error nil)
+                         capture)]
+      [(state-apply {:outbox (assoc (:outbox state)
+                                    :outbox/items (vec (remove #(= id (:outbox/id %))
+                                                               (get-in state [:outbox :outbox/items]))))
+                     :capture next-capture})
+       [:outbox/remove id]])
+    []))
+
 (defn- capture-field [state field value]
   (let [capture (:capture state)]
     [(state-apply {:capture (assoc capture field value
@@ -712,6 +892,16 @@
    :capture/ack capture-ack
    :capture/fail capture-fail
    :capture/retry capture-retry
+   :outbox/reload outbox-reload
+   :outbox/loaded outbox-loaded
+   :outbox/load-failed outbox-load-failed
+   :outbox/enqueued outbox-enqueued
+   :outbox/enqueue-failed outbox-enqueue-failed
+   :outbox/sending outbox-sending
+   :outbox/ack outbox-ack
+   :outbox/failed outbox-failed
+   :outbox/retry outbox-retry
+   :outbox/remove outbox-remove
    :capture/spent-changed capture-spent-changed
    :capture/outcome-changed capture-outcome-changed
    :capture/resume-changed capture-resume-changed

@@ -4,6 +4,7 @@ import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { devPrecacheUrls, renderServiceWorker } from "./pwa.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dev = process.argv.includes("--dev");
@@ -108,6 +109,19 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (isApiPath(url.pathname)) {
     proxyRequest(req, res, url.pathname);
+    return;
+  }
+  if (dev && url.pathname === "/sw.js") {
+    const body = renderServiceWorker({
+      cacheName: `quicksilver-shell-dev-${Date.now()}`,
+      precache: devPrecacheUrls(),
+    });
+    res.writeHead(200, {
+      "content-type": "text/javascript; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+    });
+    res.end(req.method === "HEAD" ? undefined : body);
     return;
   }
   if (!["GET", "HEAD"].includes(req.method || "GET")) {

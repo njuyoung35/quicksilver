@@ -7,6 +7,8 @@
             [quicksilver.id.api :as id]
             [quicksilver.ui.api :as ui]
             [quicksilver.web.effects :as effects]
+            [quicksilver.web.outbox :as outbox]
+            [quicksilver.web.pwa :as pwa]
             [quicksilver.workbench.api :as workbench]))
 
 (defonce ^:private runtime (atom nil))
@@ -206,11 +208,26 @@
 
           :else nil)))))
 
+(defn- subscribe-outbox! []
+  (outbox/subscribe!
+   (fn [event]
+     (let [data (js->clj (.-data event) :keywordize-keys true)
+           ack-id (when (and (= "acked" (:type data)) (string? (:id data)))
+                    (try (uuid (:id data)) (catch :default _ nil)))
+           ack? (and ack-id
+                     (nat-int? (:inserted data))
+                     (nat-int? (:skipped data))
+                     (pos? (+ (:inserted data) (:skipped data))))]
+       (dispatch! (cond-> [[:outbox/reload]]
+                    ack? (conj [:capture/ack ack-id (:inserted data) (:skipped data)]))
+                  {:replicant/trigger :quicksilver/outbox})))))
+
 (defn- install-listeners! []
   (.addEventListener js/window "resize" schedule-viewport-sync!)
   (.addEventListener js/window "online" #(sync-online! true))
   (.addEventListener js/window "offline" #(sync-online! false))
-  (.addEventListener js/document "keydown" document-keydown true))
+  (.addEventListener js/document "keydown" document-keydown true)
+  (subscribe-outbox!))
 
 (defn- expansions []
   (into {}
@@ -259,4 +276,6 @@
       (r/set-dispatch! replicant-dispatch)
       (install-listeners!)
       (render!)
-      (dispatch! [[:knowledge/load]] {:replicant/trigger :quicksilver/init}))))
+      (dispatch! [[:knowledge/load]
+                  [:outbox/reload]] {:replicant/trigger :quicksilver/init})
+      (pwa/register!))))

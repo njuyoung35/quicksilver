@@ -73,8 +73,8 @@ test("Today, Capture, and Resume fit all supported viewport widths", async ({ pa
   }
 });
 
-test("server rejection preserves the draft and retry uses the same UUID", async ({ page, request }) => {
-  const body = `M5 auth retry ${Date.now()}`;
+test("no append token saves to this device and connecting sends the frozen payload", async ({ page, request }) => {
+  const body = `M5 offline queue ${Date.now()}`;
   const submittedIds = [];
   page.on("request", (event) => {
     if (event.method() === "POST" && event.url().endsWith("/cmd/log")) {
@@ -87,10 +87,11 @@ test("server rejection preserves the draft and retry uses the same UUID", async 
   await page.getByTestId("capture-input").fill(body);
   await page.getByTestId("capture-submit").click();
 
-  await expect(page.getByTestId("capture-status")).toContainText("추가 토큰이 없거나 거부되었습니다");
+  await expect(page.getByTestId("capture-status")).toContainText("이 기기에 저장했습니다");
   await expect(page.getByTestId("capture-input")).toHaveValue(body);
-  await expect(page.getByTestId("capture-retry")).toBeVisible();
-  expect(submittedIds).toHaveLength(1);
+  await expect(page.getByTestId("outbox-count")).toContainText("1건");
+  await expect(page.getByTestId("outbox-item")).toContainText(body);
+  expect(submittedIds).toHaveLength(0);
 
   await page.getByTestId("connection-open").click();
   await page.getByTestId("read-token").fill(tokens.read);
@@ -98,18 +99,17 @@ test("server rejection preserves the draft and retry uses the same UUID", async 
   await page.getByTestId("connection-submit").click();
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
 
-  await page.getByTestId("capture-retry").click();
   await expect(page.getByTestId("capture-receipt")).toBeVisible();
   await expect(page.getByTestId("capture-input")).toHaveValue("");
-  expect(submittedIds).toHaveLength(2);
-  expect(submittedIds[1]).toBe(submittedIds[0]);
+  await expect(page.getByTestId("outbox-count")).toContainText("0건");
+  expect(submittedIds).toHaveLength(1);
 
   const matches = await logsFor(request, body);
   expect(matches).toHaveLength(1);
   expect(matches[0]["log/id"]?.val ?? matches[0]["log/id"]).toBe(submittedIds[0]);
 });
 
-test("Ctrl+Enter is ignored while an IME composition is active", async ({ page }) => {
+test("Ctrl+Enter is ignored while an IME composition is active, then submits online", async ({ page }) => {
   const postRequests = [];
   page.on("request", (event) => {
     if (event.method() === "POST" && event.url().endsWith("/cmd/log")) {
@@ -117,6 +117,11 @@ test("Ctrl+Enter is ignored while an IME composition is active", async ({ page }
     }
   });
   await page.goto("/?view=capture", { waitUntil: "networkidle" });
+  await page.getByTestId("connection-open").click();
+  await page.getByTestId("read-token").fill(tokens.read);
+  await page.getByTestId("append-token").fill(tokens.append);
+  await page.getByTestId("connection-submit").click();
+  await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
   await page.getByTestId("capture-input").fill("IME 조합 검증");
   await page.getByTestId("capture-input").evaluate((element) => {
     element.dispatchEvent(new KeyboardEvent("keydown", {
@@ -139,7 +144,7 @@ test("Ctrl+Enter is ignored while an IME composition is active", async ({ page }
     cancelable: true,
   });
   await expect.poll(() => postRequests.length, { timeout: 10_000 }).toBe(1);
-  await expect(page.getByTestId("capture-status")).toContainText("추가 토큰이 없거나 거부되었습니다");
+  await expect(page.getByTestId("capture-receipt")).toBeVisible();
 });
 
 test("connection settings focus the read token and Escape closes the dialog", async ({ page }) => {
@@ -151,9 +156,16 @@ test("connection settings focus the read token and Escape closes the dialog", as
   await expect(page.getByTestId("connection-open")).toBeFocused();
 });
 
-test("client timeout preserves the payload and retry deduplicates after server commit", async ({ page, request }) => {
+test("client timeout auto-retries the same payload after the server commit", async ({ page, request }) => {
   const body = `M5 timeout retry ${Date.now()}`;
+  const submittedIds = [];
   let firstRequest = true;
+  page.on("request", (event) => {
+    if (event.method() === "POST" && event.url().endsWith("/cmd/log")) {
+      const payload = parseEnvelope(event.postData() || "{}");
+      submittedIds.push(payload["log/id"]?.val ?? payload["log/id"]);
+    }
+  });
   await page.route("**/cmd/log", async (route) => {
     if (!firstRequest) {
       await route.continue();
@@ -178,19 +190,19 @@ test("client timeout preserves the payload and retry deduplicates after server c
   await page.getByTestId("capture-input").fill(body);
   await page.getByTestId("capture-submit").click();
 
-  await expect(page.getByTestId("capture-status")).toContainText("서버 응답이 지연되었습니다", {
-    timeout: 20_000,
+  await expect(page.getByTestId("capture-receipt")).toContainText("skipped 1", {
+    timeout: 25_000,
   });
-  await expect(page.getByTestId("capture-input")).toHaveValue(body);
-  await page.getByTestId("capture-retry").click();
-  await expect(page.getByTestId("capture-receipt")).toContainText("skipped 1");
   await expect(page.getByTestId("capture-input")).toHaveValue("");
+  await expect(page.getByTestId("outbox-count")).toContainText("0건");
+  expect(submittedIds.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(submittedIds).size).toBe(1);
 
   const matches = await logsFor(request, body);
   expect(matches).toHaveLength(1);
 });
 
-test("read token in the append field gets 403 and preserves the draft for retry", async ({ page, request }) => {
+test("read token in the append field gets 403 and re-auth sends the same payload", async ({ page, request }) => {
   const body = `M5 forbidden retry ${Date.now()}`;
   const submittedIds = [];
   page.on("request", (event) => {
@@ -215,9 +227,9 @@ test("read token in the append field gets 403 and preserves the draft for retry"
   await page.getByTestId("append-token").fill(tokens.append);
   await page.getByTestId("connection-submit").click();
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
-  await page.getByTestId("capture-retry").click();
   await expect(page.getByTestId("capture-receipt")).toBeVisible();
   await expect(page.getByTestId("capture-input")).toHaveValue("");
+  await expect(page.getByTestId("outbox-count")).toContainText("0건");
 
   expect(submittedIds).toHaveLength(2);
   expect(submittedIds[1]).toBe(submittedIds[0]);
@@ -225,7 +237,7 @@ test("read token in the append field gets 403 and preserves the draft for retry"
   expect(matches).toHaveLength(1);
 });
 
-test("network failure preserves the draft and retry reuses the same UUID", async ({ page, request }) => {
+test("network failure auto-retries with the same UUID", async ({ page, request }) => {
   const body = `M5 network retry ${Date.now()}`;
   const submittedIds = [];
   let failFirst = true;
@@ -253,13 +265,12 @@ test("network failure preserves the draft and retry reuses the same UUID", async
   await page.getByTestId("capture-input").fill(body);
   await page.getByTestId("capture-submit").click();
 
-  await expect(page.getByTestId("capture-status")).toContainText("서버에 연결할 수 없습니다");
-  await expect(page.getByTestId("capture-input")).toHaveValue(body);
-  await page.getByTestId("capture-retry").click();
-  await expect(page.getByTestId("capture-receipt")).toBeVisible();
+  await expect(page.getByTestId("capture-receipt")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("capture-input")).toHaveValue("");
+  await expect(page.getByTestId("outbox-count")).toContainText("0건");
 
-  expect(submittedIds).toHaveLength(2);
-  expect(submittedIds[1]).toBe(submittedIds[0]);
+  expect(submittedIds.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(submittedIds).size).toBe(1);
   const matches = await logsFor(request, body);
   expect(matches).toHaveLength(1);
 });

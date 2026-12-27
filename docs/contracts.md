@@ -71,6 +71,18 @@
 - 관측 요약은 `:planning/outcome`·`:planning/spent-min`이 있는 기록 중 사용자가 직접 고른 집합만 사용한다. 선택 집합은 하나의 비교 조건으로 간주하며, 별도 비교 키를 영속화하지 않는다. 완료·근거·실제 소요가 없는 관측은 제외하고 표본이 없으면 추정하지 않는다.
 - Resume은 `:planning/resume`·실행 결과·소요가 있는 로그에서 파생한다. 기록 부재는 미수행의 증거가 아니다.
 
+### 2.2.2 Pocket Capture 로컬 대기열 (`TX-036`)
+
+PWA 설치형 Capture가 오프라인에서도 한 건을 잃지 않도록 유지하는 클라이언트 계약이다. 서버·DB·HTTP 계약은 바꾸지 않고 기존 `POST /cmd/log`의 UUID 멱등성을 사용한다. TUI의 자체 오프라인 스풀은 없다.
+
+- **로컬 저장:** `quicksilver-outbox` IndexedDB 저장소에 origin별 항목을 둔다. 키는 `server|log-id`이고, 항목은 제출 시 고정한 정확한 payload EDN·서버 origin·날짜·상태·시도 횟수·마지막 오류·시각을 담는다. payload는 UUIDv7·`at`·`tz`·`kind`·`body`·선택 props를 포함해 다시 쓰지 않는다.
+- **제출 순서:** 한 줄 제출은 payload를 먼저 고정하고 IndexedDB 트랜잭션을 완료한다. 그 전에는 "저장됨"을 표시하지 않는다. 완료 뒤 정확한 EDN을 `POST /cmd/log`로 보내고, 201 inserted 또는 동일 UUID의 200 skipped를 서버 확인으로 받은 뒤 대기열에서 제거한다. `entries`는 비어 있어도 되지만 `inserted + skipped > 0`이어야 한다.
+- **실패:** 로컬 저장 실패는 원문을 유지하고 오류를 표시하며 성공으로 표시하지 않는다. 네트워크 단절·타임아웃·5xx는 자동 3회 제한 재시도와 수동 재시도를 제공한다. 401/403은 자동 재시도를 멈추고 재인증 뒤 같은 항목을 재시도한다. 다른 4xx와 malformed 응답은 원문과 오류를 보존하고 자동 재시도하지 않는다.
+- **서버 격리·자격:** 현재 origin의 대기열만 읽고 전송한다. 다른 서버로 항목을 자동 전송하지 않는다. 토큰·API 응답·인증 헤더는 IndexedDB·서비스 워커 캐시·대기열 payload에 넣지 않는다.
+- **다중 탭·업데이트:** 같은 origin의 탭은 대기열을 공유한다. Web Locks로 flush를 직렬화하고 BroadcastChannel로 변경·ACK를 전파한다. ACK를 받은 다른 탭은 자신의 같은 항목 초안만 정리한다. 앱 재시작·서비스 워커 갱신 뒤에도 IndexedDB 항목은 유지한다. **초안은 서버 ACK 전까지 유지**하며, ACK는 현재 초안이 아직 같은 제출일 때만 비운다. 앱이 닫히면 초안 입력값은 사라질 수 있지만 대기열 항목의 원문은 남는다.
+- **정적 셸:** 서비스 워커는 버전별 정적 셸(HTML, 버전 쿼리가 붙은 CSS/JS, manifest, 아이콘, 정적 지식)만 캐시한다. `/sys`·`/q`·`/cmd`, `Authorization` 요청, POST는 캐시하지 않는다. 탐색 요청은 정적 셸로 폴백한다. 오프라인 Today/Resume 조회는 제공하지 않는다.
+- **설치 자산:** manifest의 `start_url`은 Today, Capture 바로가기는 `/?view=capture`다. 앱 시작 뒤 Capture 입력에 포커스한다. 설치·오프라인 기록·대기열·재인증·기기 데이터 삭제 경고·확인 화면은 [운영](operations.md#13-웹-워크벤치-미리보기검증tls-same-origin)을 따른다.
+
 ### 2.3 식별자와 일일 포매터
 
 - `:log/id`는 단일 UUID 타입(16바이트, EDN `#uuid`). ID를 생략하면 정규화에서 RFC 9562 UUIDv7을 생성하며, 재전송은 최초 ID를 재사용한다.

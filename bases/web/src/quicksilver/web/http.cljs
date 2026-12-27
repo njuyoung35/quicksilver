@@ -41,15 +41,16 @@
   {:ok bool :status int :data edn :kind keyword :error text :raw text}.
   The result is used to classify auth, validation, server, network, and timeout
   failures without exposing credentials or response contents to the UI."
-  [{:keys [method path query body token timeout-ms]
+  [{:keys [method path query body raw-body token timeout-ms]
     :or {method "GET" timeout-ms 10000}}]
   (let [controller (js/AbortController.)
         timer (js/setTimeout (fn [] (.abort controller)) timeout-ms)
         options (clj->js (cond-> {:method (str/upper-case method)
-                                  :headers (header-map token (some? body))
+                                  :headers (header-map token (or (some? body) (some? raw-body)))
                                   :cache "no-store"
                                   :credentials "same-origin"
                                   :signal (.-signal controller)}
+                           (some? raw-body) (assoc :body raw-body)
                            (some? body) (assoc :body (pr-str body))))]
     (-> (js/fetch (str path (query-string query)) options)
         (.then (fn [response]

@@ -15,6 +15,9 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 - 웹 앱은 계획 지식 정본을 `/knowledge/planning.edn` 정적 파생 자산으로 로딩합니다. Resume은 저장된 `:planning/*` 로그에서 재개 지점을 파생하고 기록 부재를 미수행으로 단정하지 않습니다. 모바일 하단·데스크톱 활동 막대는 Today·Capture·Resume 3개 목적지를 제공합니다.
 - 모바일 하단 Today/Capture/Resume 내비게이션 56px·safe area, 데스크톱 48px 활동 막대·260px 날짜 선택 사이드바, 760px 읽기 폭과 타임라인 8px 행 간격·24px 그룹 간격을 적용했습니다. 요청 응답 순서가 뒤바뀌어도 현재 날짜를 덮지 않습니다.
 - `TX-035` 독립 Go TUI `qs-tui`를 추가했습니다. `native/tui` 모듈은 Bubble Tea·Lip Gloss·Bubbles와 `net/http`만으로 기존 `/q/today`·`/q/day`·`/q/horizon`·`/q/refs`·`/q/logs`·`/cmd/log`를 소비합니다. Today/Timeline·Horizon·명시적 `:planning/resume` 기반 Resume·Capture와 역할별 read/append 자격, 201/200·401/403·연결 실패 구분, UUID/at/tz 본문 고정과 재시도, terminal escape 제거, 60×20·80×24·120×32·160×40 레이아웃과 golden transcript를 제공합니다. 계획 판정은 Go에 복제하지 않습니다.
+- `TX-036` Pocket Capture PWA를 추가했습니다. `projects/web`에 manifest·Capture 바로가기·192/512/마스크 가능/Apple 아이콘·standalone 설치 메타와 빌드 해시 기반 서비스 워커를 추가하고, 정적 셸(버전 쿼리 CSS/JS·manifest·아이콘·정적 지식)만 precache합니다. `/sys`·`/q`·`/cmd`·`Authorization` 요청·POST는 캐시하지 않습니다.
+- Capture 제출은 UUIDv7·`at`·`tz`·본문·선택 props를 고정해 `quicksilver-outbox` IndexedDB에 origin별로 저장하고, IndexedDB 트랜잭션 완료 뒤 **이 기기에 저장됨**을 표시한 다음 정확한 EDN을 `POST /cmd/log`로 보냅니다. 201 inserted 또는 200 skipped(빈 entries 허용) 서버 확인 후 제거하고, 로컬 저장 실패 시 원문을 유지합니다. 네트워크·타임아웃·5xx는 자동 3회와 수동 재시도, 401/403은 재인증 뒤 재시도, 다른 4xx는 원문·오류 보존입니다.
+- 대기열은 Capture 화면·기록 nav 배지·서버 저장 확인에 표시하고, 대기 건수와 기기 데이터 삭제 시 유실 위험을 안내합니다. Web Locks와 BroadcastChannel로 멀티탭 ACK를 조정하고 서비스 워커 갱신·앱 재시작에도 큐를 보존합니다. 실제 스마트폰 설치·홈 화면 바로가기·IME·safe area는 미검증이며 Playwright 에뮬레이션으로 검증한 범위입니다.
 - `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
 
 ### Changed

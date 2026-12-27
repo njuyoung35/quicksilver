@@ -17,7 +17,7 @@
 
 (def capture-error
   [:map {:closed true}
-   [:kind [:enum :auth :validation :network :timeout :http :server :malformed]]
+   [:kind [:enum :auth :validation :network :timeout :http :server :malformed :storage]]
    [:message proto/non-blank-string]
    [:status {:optional true} [:maybe :int]]
    [:code {:optional true} [:maybe :keyword]]])
@@ -75,7 +75,7 @@
 (def capture-state
   [:map {:closed true}
    [:capture/draft :string]
-   [:capture/status [:enum :editing :preparing :sending :saved :error]]
+   [:capture/status [:enum :editing :preparing :queuing :queued :sending :saved :error]]
    [:capture/pending [:maybe capture-payload]]
    [:capture/receipt [:maybe capture-receipt]]
    [:capture/error [:maybe capture-error]]
@@ -83,6 +83,34 @@
    [:capture/outcome [:maybe [:enum :completed :incomplete :not-started]]]
    [:capture/resume :string]
    [:capture/context [:maybe capture-context]]])
+
+(def outbox-item
+  [:map {:closed true}
+   [:outbox/id :uuid]
+   [:outbox/server proto/non-blank-string]
+   [:outbox/body proto/non-blank-string]
+   [:outbox/status [:enum :queued :sending :retryable :auth :invalid]]
+   [:outbox/attempts nat-int?]
+   [:outbox/error [:maybe capture-error]]
+   [:outbox/created-at proto/timestamp]
+   [:outbox/updated-at proto/timestamp]
+   [:outbox/next-attempt-at [:maybe proto/timestamp]]
+   [:outbox/day proto/iso-day]])
+
+(def outbox-receipt
+  [:map {:closed true}
+   [:outbox/id :uuid]
+   [:outbox/inserted nat-int?]
+   [:outbox/skipped nat-int?]
+   [:outbox/day proto/iso-day]
+   [:outbox/confirmed-at proto/timestamp]])
+
+(def outbox-state
+  [:map {:closed true}
+   [:outbox/status [:enum :loading :ready :error]]
+   [:outbox/items [:vector outbox-item]]
+   [:outbox/error [:maybe proto/non-blank-string]]
+   [:outbox/receipt [:maybe outbox-receipt]]])
 
 (def knowledge-state
   [:map {:closed true}
@@ -159,6 +187,7 @@
    [:today today-state]
    [:capture capture-state]
    [:knowledge knowledge-state]
+   [:outbox outbox-state]
    [:observations observations-state]
    [:candidate candidate-state]])
 

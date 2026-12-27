@@ -48,6 +48,18 @@
                 {:now now :zone-id "Asia/Seoul"})]
     (:data result)))
 
+(defn- outbox-item [payload status]
+  {:outbox/id (:log/id payload)
+   :outbox/server "http://127.0.0.1:18081"
+   :outbox/body (:log/body payload)
+   :outbox/status status
+   :outbox/attempts 0
+   :outbox/error nil
+   :outbox/created-at now
+   :outbox/updated-at now
+   :outbox/next-attempt-at nil
+   :outbox/day "2026-12-27"})
+
 (def ^:private day-data
   {:day "2026-12-27"
    :zone-id "Asia/Seoul"
@@ -144,38 +156,93 @@
                  :log/kind :entry
                  :log/body "first line"}
         prepared (workbench/expand preparing [:capture/prepared payload])
-        sending (apply-patch preparing prepared)
-        acked (apply-patch sending (workbench/expand sending [:capture/ack event-id 1 0]))]
+        queueing (apply-patch preparing prepared)
+        item (outbox-item payload :queued)
+        queued-actions (workbench/expand queueing [:outbox/enqueued item])
+        queued (apply-patch queueing queued-actions)
+        sending (apply-patch queued (workbench/expand queued [:outbox/sending event-id]))
+        acked (apply-patch sending
+                           (workbench/expand sending
+                                             [:outbox/ack event-id 1 0 "2026-12-27" now]))]
     (is (= [[:capture/prepare {:body "first line"}]] (vec (effect-actions submitting))))
     (is (= :preparing (get-in preparing [:capture :capture/status])))
-    (is (= [[:http/append-log payload]] (vec (effect-actions prepared))))
-    (is (= payload (get-in sending [:capture :capture/pending])))
+    (is (= [[:outbox/enqueue payload]] (vec (effect-actions prepared))))
+    (is (= :queuing (get-in queueing [:capture :capture/status])))
+    (is (= payload (get-in queueing [:capture :capture/pending])))
+    (is (= :queued (get-in queued [:capture :capture/status])))
+    (is (= event-id (get-in queued [:outbox :outbox/items 0 :outbox/id])))
     (is (= :sending (get-in sending [:capture :capture/status])))
     (is (= "" (get-in acked [:capture :capture/draft])))
     (is (= :saved (get-in acked [:capture :capture/status])))
+    (is (= [] (get-in acked [:outbox :outbox/items])))
+    (is (= event-id (get-in acked [:outbox :outbox/receipt :outbox/id])))
     (is (= {:log/id event-id :inserted 1 :skipped 0}
            (get-in acked [:capture :capture/receipt])))
     (testing "editing while pending does not let an older ACK erase the new draft"
       (let [edited (apply-patch sending
                                 (workbench/expand sending [:capture/input "new draft"]))
             acked-later (apply-patch edited
-                                     (workbench/expand edited [:capture/ack event-id 1 0]))]
+                                     (workbench/expand edited
+                                                       [:outbox/ack event-id 1 0 "2026-12-27" now]))]
         (is (= "new draft" (get-in acked-later [:capture :capture/draft])))
         (is (= :editing (get-in acked-later [:capture :capture/status])))
         (is (nil? (get-in acked-later [:capture :capture/error])))))
     (testing "failure keeps payload and retry reuses the same UUID/at"
       (let [failure {:kind :timeout :message "timeout"}
             failed (apply-patch sending
-                                (workbench/expand sending [:capture/fail event-id failure]))
-            retried (workbench/expand failed [:capture/retry])]
+                                (workbench/expand sending
+                                                  [:outbox/failed event-id :retryable failure 1 now]))
+            ready (assoc-in failed [:connection :connection/append-configured?] true)
+            retried (workbench/expand ready [:capture/retry])]
         (is (= failure (get-in failed [:capture :capture/error])))
         (is (= "first line" (get-in failed [:capture :capture/draft])))
         (is (= payload (get-in failed [:capture :capture/pending])))
-        (is (= [[:http/append-log payload]] (vec (effect-actions retried))))
-        (is (= :sending (get-in (apply-patch failed retried) [:capture :capture/status])))))
+        (is (= event-id (get-in failed [:outbox :outbox/items 0 :outbox/id])))
+        (is (= [[:outbox/flush {:mode :manual :ids [event-id]}]]
+               (vec (effect-actions retried))))
+        (is (= :sending (get-in (apply-patch ready retried) [:capture :capture/status])))))
     (testing "a stale ACK is ignored"
       (is (= [] (workbench/expand sending [:capture/ack (random-uuid) 1 0])))
       (is (= [] (workbench/expand sending [:capture/ack event-id 0 0]))))))
+
+(deftest outbox-loading-retry-auth-remove-and-view-test
+  (let [state (initial)
+        typed (apply-patch state (workbench/expand state [:capture/input "queue me"]))
+        preparing (apply-patch typed (workbench/expand typed [:capture/submit]))
+        payload {:log/id event-id
+                 :log/at now
+                 :log/tz "Asia/Seoul"
+                 :log/kind :entry
+                 :log/body "queue me"}
+        queueing (apply-patch preparing (workbench/expand preparing [:capture/prepared payload]))
+        item (outbox-item payload :auth)
+        auth-item (assoc item :outbox/error {:kind :auth :message "reauth" :status 401})
+        loaded (apply-patch (assoc state :capture (:capture queueing))
+                            (workbench/expand state [:outbox/loaded [auth-item]]))
+        queued (apply-patch queueing
+                            (workbench/expand queueing
+                                              [:outbox/enqueued (outbox-item payload :queued)]))
+        failed (apply-patch queued
+                            (workbench/expand queued
+                                              [:outbox/failed event-id :auth
+                                               {:kind :auth :message "reauth" :status 401}
+                                               1 nil]))
+        ready (assoc-in failed [:connection :connection/append-configured?] true)
+        retried (workbench/expand ready [:outbox/retry event-id])
+        removed (apply-patch failed (workbench/expand failed [:outbox/remove event-id]))
+        view (workbench/render (assoc loaded :mode :capture))]
+    (is (= :ready (get-in loaded [:outbox :outbox/status])))
+    (is (= 1 (count (get-in loaded [:outbox :outbox/items]))))
+    (is (hiccup-valid? view))
+    (is (str/includes? (pr-str view) "이 기기의 대기열"))
+    (is (str/includes? (pr-str view) "재인증 필요"))
+    (is (str/includes? (pr-str view) "기기 데이터를 삭제하면"))
+    (is (= :error (get-in failed [:capture :capture/status])))
+    (is (= :auth (get-in failed [:outbox :outbox/items 0 :outbox/status])))
+    (is (= [[:outbox/flush {:mode :manual :ids [event-id]}]]
+           (vec (effect-actions retried))))
+    (is (= [] (get-in removed [:outbox :outbox/items])))
+    (is (= [] (workbench/expand state [:outbox/retry (random-uuid)])))))
 
 (deftest empty-submit-validation-and-busy-submit-are-distinct-test
   (let [state (initial)
