@@ -1,10 +1,12 @@
 {:source-paths ["../../components/id/src"
                 "../../components/proto/src"
                 "../../components/log/src"
+                "../../components/planning/src"
                 "../../components/ui/src"
                 "../../components/workbench/src"
                 "../../bases/web/src"
-                "test"]
+                "test"
+                "../../components/planning/test"]
  :dependencies [[metosin/malli "0.20.0"]
                 [no.cjohansen/replicant "2026.07.1"]
                 [no.cjohansen/nexus "2026.08.1"]]

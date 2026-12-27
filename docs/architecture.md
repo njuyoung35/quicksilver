@@ -24,7 +24,7 @@
 | 책임 | 내용 | M5 구현·계약 |
 |---|---|---|
 | **Core** | 시간·식별·기록·정체성·전이·저장 경계와 원장. | 기존 M4 8개 브릭(`id`·`proto`·`log`·`entity`·`ttt`·`horizon`·`evt`·`store`)과 37개 HTTP 라우트를 그대로 유지한다. M5는 새 저장 스키마나 라우트를 추가하지 않는다. |
-| **Knowledge** | 개념·메타관계·판단 기준·정책·절차·질문/결정의 버전 관리 지식. | `docs/knowledge/planning.edn`과 순수 `components/planning`이 기준(reason)과 사실(fact)을 분리해 평가한다. 계획 소속, 시작 가능성, 완료, 실제 활동, 가용 시간, 추정과 실적을 구분하며 미확인은 `unknown`, 명시적 부정은 `blocked`다. 범용 온톨로지·규칙 엔진·성공 확률 생성은 하지 않는다. |
+| **Knowledge** | 개념·메타관계·판단 기준·정책·절차·질문/결정의 버전 관리 지식. | [`docs/knowledge/planning.edn`](knowledge/planning.edn)과 순수 `components/planning`이 [ADR-0010](adr/ADR-0010-versioned-planning-knowledge-and-pure-evaluation.md)에 따라 기준(reason)과 사실(fact)을 분리해 평가한다. 계획 소속, 시작 가능성, 완료, 실제 활동, 가용 시간, 추정과 실적을 구분하며 미확인은 `unknown`, 명시적 부정은 `blocked`다. 범용 온톨로지·규칙 엔진·성공 확률 생성은 하지 않는다. |
 | **Life** | 개인의 사실·기록·계획·경험·아티팩트. | `components/workbench`·`bases/web`·Go TUI가 Capture, Today/Timeline, Resume, Calendar/Effort/Horizon을 제공한다. Calendar/Effort/Atlas는 서로 다른 저장소가 아니라 같은 Life 사실을 보는 접근 관점이고 Atlas는 M5에서 숨김·보류다. |
 | **Clients** | 같은 HTTP/EDN 계약을 소비하는 클라이언트. | CLI(`bases/cli`), Web(`bases/web`), Go TUI(`native/tui`)가 같은 공개 API를 쓴다. 클라이언트는 store/server 내부나 Datalevin에 접근하지 않는다. |
 
@@ -45,10 +45,11 @@
 | 3. 서버 | `bases/server`, `projects/server` | JVM의 Integrant 조립·수명 주기와 Reitit/Muuntaja HTTP 경계. Bearer 토큰 인증·권한 등급 관문과 SHA-256 전용 토큰 엔트리 생성, 지칭·역추적, TTT·시야 HTTP 관문, Aux EVT HTTP 6경로, `SIGTERM` 안전 종료를 포함하며 요청을 공개 브릭 API에 위임한다. `routes_ttt.clj`는 TTT·시야 8경로, `routes_evt.clj`는 Aux EVT 6경로만 담당하고, `store/collect-entity-facts`와 `horizon/project-horizon` 조립은 이 베이스에서만 한다. `evt_ops.clj`는 `backup.clj`·`token.clj`와 같은 오프라인 JVM 운영 진입점이다. 상주 배포 단위는 `projects/server`다. | M1 완료 (`TX-013`·`TX-014`), 인증·권한 완료 (`TX-018`), 상주 운영 완료 (`TX-023`), 지칭 API 완료 (`TX-026`), 시야·전이 API 완료 (`TX-028`), Aux EVT API 완료 (`TX-030`) |
 | 4. 클라이언트 | `bases/cli`, `projects/cli` 및 후속 클라이언트 | Babashka CLI `qs`가 HTTP/EDN 계약만 사용한다. Bearer 토큰·`whoami`·마스킹된 설정 표시, `qs anchor`·`qs ref` 지칭/역추적, `qs evt` Aux 조회·적재·pin·GC를 지원하고, 모바일·웹 등 후속 호스트도 서버 내부나 Datalevin에 직접 접근하지 않는다. `qs evt`는 스풀을 사용하지 않는다. | M2 완료 (`TX-016`·`TX-017`), 토큰 연동 (`TX-018`), 구조 이관 (`TX-019`), 지칭 CLI 완료 (`TX-026`), Aux EVT CLI 완료 (`TX-030`) |
 | M5 UI 계층 | `components/ui` | Malli·표준 라이브러리만 의존하는 순수 UI 기본 요소, 테마 역할, `vloc` 위치·치수·가시성·breakpoint, container/view·drawer 명세와 Hiccup primitive. DOM·store·HTTP·Nexus·서버에 의존하지 않는다. | M5 (`TX-031`) |
-| M5 UI 상태 | `components/workbench` | Capture/Today/Resume/Effort/Horizon의 순수 제품 상태·의도·액션 expansion. 시각·UUID·HTTP·저장은 하지 않으며 환경 효과는 `bases/web`에 요청한다. `ui`·`log`·`proto`만 소비하고 계획 판단은 TX-033 이후 `planning` 공개 API로 위임한다. | M5 (`TX-031`), 계획 연동은 `TX-033`·`TX-034` |
+| M5 UI 상태 | `components/workbench` | Capture/Today/Resume/Effort/Horizon의 순수 제품 상태·의도·액션 expansion. 시각·UUID·HTTP·저장은 하지 않으며 환경 효과는 `bases/web`에 요청한다. `ui`·`log`·`proto`를 소비하고, 계획 판단은 `TX-034`부터 `planning` 공개 API에 위임한다. | M5 (`TX-031`·`TX-032`), 계획 연동은 `TX-034` |
+| M5 Knowledge·Planning | `components/planning` | `proto`·Malli만 의존하는 순수 `.cljc`. Version 1 조건 판정, 절대 시점 가용 구간, 완료·근거가 확인된 관측의 추정 요약. 저장·HTTP·UI·LLM·자동 추론 엔진이 없다. | M5 (`TX-033`), 후보/Resume 연결은 `TX-034` |
 | 4. 클라이언트 (Web) | `bases/web`, `projects/web` | Replicant 렌더와 Nexus effect 조립, 같은 출처 EDN HTTP, 메모리 자격 증명, 타이머·UUID·포커스·IME 처리. `projects/web`는 shadow-cljs·정적 자산·Playwright/Node 테스트를 담당하고 서버·DB 내부를 포함하지 않는다. | M5 (`TX-031`), PWA·오프라인은 `TX-036`, 전체 경험 검증은 `TX-037`·`TX-038` |
 
-**활성 토폴로지**는 위 표의 `id`·`proto`·`log`·`entity`·`ttt`·`horizon`·`evt`·`store`·`ui`·`workbench` 10개 컴포넌트와 `server`·`cli`·`web` 3개 베이스다. `projects/web`은 `web`·`workbench`·`ui`·`log`·`proto`·`id`를 조립하고, `components/planning`은 `TX-033`에서 활성화할 예정이다. [M4–M5 브릭 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md), [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md), [마일스톤](milestones.md)에 따른다. 예정 브릭은 현재 배치나 핵심 계약에 포함하지 않는다.
+**활성 토폴로지**는 위 표의 `id`·`proto`·`log`·`entity`·`ttt`·`horizon`·`evt`·`store`·`planning`·`ui`·`workbench` 11개 컴포넌트와 `server`·`cli`·`web` 3개 베이스다. `projects/web`은 `web`·`workbench`·`ui`·`log`·`proto`·`id`를 조립하고, `components/planning`의 의존성도 TX-034를 위해 연결해 두었다. [M4–M5 브릭 토폴로지](#m4m5-예정-브릭-토폴로지)는 [ADR-0008](adr/ADR-0008-five-element-kernel-and-shared-bricks.md), [ADR-0009](adr/ADR-0009-m5-web-workbench-and-independent-tui.md), [마일스톤](milestones.md)에 따른다. 예정 브릭은 현재 배치나 핵심 계약에 포함하지 않는다.
 
 `id`와 `proto`는 브릭 간 의존성이 없고, 동위의 `log`·`entity`·`ttt`·`evt`는 서로 참조하지 않는다. `store`는 `id`·`proto`·`log`·`entity`·`ttt`·`evt`를 참조할 수 있으나 `horizon`을 참조할 수 없다. `server`는 이 브릭들과 `store`·`horizon`을 참조할 수 있다. `cli`의 유일한 브릭 의존성은 `id`이며 HTTP 호출은 네임스페이스 의존성이 아니다.
 
@@ -80,14 +81,14 @@
     format.cljc → log 도메인 지식 (log 내부)
   store ─╳→ horizon             (저장소의 렌즈 의존 금지)
 
-M5 활성 (TX-031)
+M5 활성 (TX-031~TX-033)
   web          → workbench, ui, log, proto, id   (브라우저 생명주기·HTTP·effect)
   workbench    → ui, log, proto
-  ui           → (Malli·표준 라이브러리만)
-  projects/web  → base web + id/proto/log/ui/workbench (정적 번들·CLJS/브라우저 테스트)
-
-M5 예정 (TX-033·TX-034)
   planning     → proto (순수 지식·적합성·가용 시간·추정)
+  ui           → (Malli·표준 라이브러리만)
+  projects/web  → base web + id/proto/log/planning/ui/workbench (정적 번들·CLJS/브라우저 테스트)
+
+M5 예정 (TX-034)
   workbench    → planning (명시적 선택·평가·Resume 근거)
 ```
 
@@ -97,7 +98,7 @@ M5 예정 (TX-033·TX-034)
 - `components/evt`는 I/O 없는 Aux 원장 정규화·보존 정책·GC 계획 브릭이다. Store만 `:evt/*`를 영속하고 `zstd-jni`로 Primary와 분리된 `.edn.zst` 아카이브를 게시한다. GC는 만료 후보가 있을 때만 Primary 참조를 배치 스캔하며, `:evt/pinned?`와 참조를 보호한다.
 - Aux HTTP·CLI 경계는 `routes_evt.clj`의 6경로, `evt_ops.clj`의 오프라인 아카이브·검증·복원·GC JVM 진입점, `cmd/evt.clj`의 `qs evt`가 담당한다. `qs evt`는 `:append` 전용 토큰의 UUID `--ref`를 `GET /q/resolve` 없이 직통 전송하고 오프라인 스풀에 적재하지 않는다.
 
-## M5 웹·TUI 클라이언트 경계 (TX-031)
+## M5 웹·TUI·Knowledge 경계 (TX-031~TX-033)
 
 Replicant는 순수 Hiccup을 DOM에 반영하고, Nexus는 명시적 `:nexus/system->state`·`:nexus/expansions`·`:nexus/effects` 지도로 액션과 효과를 분리한다. 브라우저 생명주기·fetch·메모리 자격 증명·시계·UUID·포커스·IME는 `bases/web`에만 둔다. `components/workbench`의 `initial-state`는 비밀 아닌 모드·날짜·표시 시간대·뷰포트를 받고, `render`는 순수 Hiccup을 반환하며, `expand`는 `[:state/apply ...]`·`[:capture/prepare ...]`·`[:http/append-log ...]` 같은 효과 요청만 만든다. 시각과 UUID는 전송 준비 효과에서 한 번 발급되어 준비 액션으로 돌아온다.
 
@@ -107,7 +108,8 @@ Replicant는 순수 Hiccup을 DOM에 반영하고, Nexus는 명시적 `:nexus/sy
 - **동일 출처:** 미리보기 서버는 `dist/` 정적 자산을 제공하고 `/sys`·`/q`·`/cmd`를 로컬 API로 리버스 프록시한다. 프로덕션도 TLS same-origin 뒤에서 같은 경로로 제공하며 브라우저에 API 주소·토큰을 번들하지 않는다. 서비스 워커와 IndexedDB는 `TX-036`까지 보류한다.
 - **Go TUI:** `native/tui`는 별도 Go 모듈·Bubble Tea/Lip Gloss/Bubbles HTTP/EDN 클라이언트다. 계획 판단이나 도메인 규칙을 Go에 복제하지 않고 서버 응답을 표시한다.
 - **Today/Timeline (`TX-032`):** `components/workbench`가 날짜·표시 시간대·`include-retroactive`·요청 ID를 요청 키로 유지하고 `GET /q/day/:day`와 `GET /q/today`를 구분해 소비한다. `quicksilver.log.api/day->view-model`로 entry·checkpoint를 투영하고, 서버가 분리한 `:retroactive-recorded`는 발생일·원본 `:log/tz`·적재일을 함께 표시한다. 응답은 요청 ID가 현재 요청과 같을 때만 적용하며 날짜 변경 중 이전 응답을 버린다. Capture ACK 뒤 읽기 자격이 있으면 캡처의 기록일을 다시 불러온다. 모바일 하단은 Today/Capture 2동작, 데스크톱 보조 사이드는 주간 날짜 선택을 제공한다. layout-spec의 `:view/today`를 active로 전환했다.
-- **검증 경계:** CLJS Node 테스트가 `id`·`log`의 JS 분기를 확인하고, Playwright가 실제 HTTP 백엔드·인증·재시도·화면 크기·IME·포커스를 확인한다. TX-032는 entries/checkpoints/retroactive/empty, 23:59·00:00 경계, UTC/DST, 다른 조회 시간대, 401/403/network, 늦은 응답, 긴 한글, 모바일 360px를 검증한다.
+- **Knowledge·Planning (`TX-033`):** [`docs/knowledge/planning.edn`](knowledge/planning.edn)의 Version 1 초안을 단일 정본으로 두고, `components/planning`은 `evaluate`·`available-windows`·`summarize-windows`·`fit-window`·`estimate-summary`의 순수 `.cljc` 계약을 제공한다. 조건 결여와 명시적 `:unknown`은 `unknown`, 명시적 부정은 `blocked`이며, 확정 차단과 미확인 근거를 함께 보존한다. 가용 물리 구간은 절대 시점 반개구간으로 계산하고 겹침·인접·클리핑을 명시한다. 완료·근거가 확인된 동질 관측만 추정 표본이며 표본이 없으면 `unknown`이다. 앱 번들은 이 파일을 아직 로딩하지 않으며, TX-034에서 정본 파생·로딩 경계를 연결한다.
+- **검증 경계:** CLJS Node 테스트가 `id`·`log`·`planning`의 JS/CLJS 분기를 같은 fixture로 확인하고, Playwright가 실제 HTTP 백엔드·인증·재시도·화면 크기·IME·포커스를 확인한다. TX-032는 entries/checkpoints/retroactive/empty, 23:59·00:00 경계, UTC/DST, 다른 조회 시간대, 401/403/network, 늦은 응답, 긴 한글, 모바일 360px를 검증한다.
 
 ### 구 Workbench 자산 계승 판정
 
@@ -186,7 +188,7 @@ Replicant는 순수 Hiccup을 DOM에 반영하고, Nexus는 명시적 `:nexus/sy
 | M4 EVT (완료, `TX-029`) | `zstd-jni`, 종류별 보존 정책, Primary 참조 스캔 | 비인간 Aux 원장의 `.edn.zst` 분리 아카이브·GC 검증 및 Janitor `:ops/ttt-tick` 실행 기록 연계. |
 | M4 HTTP·CLI (완료, `TX-030`) | Reitit, Babashka, `evt_ops` | EVT HTTP 6경로, `qs evt`, 오프라인 `just evt-*` 래퍼와 운영 문서. M4 완료 조건. |
 | M5 Web·Capture (진행, `TX-031`) | Replicant 2026.07.1, Nexus 2026.08.1, shadow-cljs 3.5.15, Playwright 1.65.2, Fetch + EDN | 같은 출처 정적 셸·API 프록시, 순수 Hiccup/action/effect, 브라우저 메모리 토큰, CLJS Node·실제 브라우저 검증. |
-| M5 Knowledge·Planning (예정, `TX-033`·`TX-034`) | `docs/knowledge` EDN, Malli, 순수 `.cljc` | 버전 관리 지식과 사실 근거의 분리, 가용 시간·추정 요약, 명시적 후보/Resume 기록. 범용 규칙 엔진은 도입하지 않는다. |
+| M5 Knowledge·Planning (진행, `TX-033`, `TX-034` 예정) | `docs/knowledge` EDN, Malli, 순수 `.cljc` | 버전 관리 지식과 사실 근거의 분리, 가용 시간·추정 요약, 명시적 후보/Resume 기록. 범용 규칙 엔진·자동 추론은 도입하지 않는다. |
 | M5 Go TUI (예정, `TX-035`) | Go, Bubble Tea/Lip Gloss/Bubbles, HTTP/EDN | 독립 터미널 클라이언트. 서버 내부·계획 규칙을 복제하지 않는다. |
 | M5 PWA (예정, `TX-036`) | manifest, 서비스 워커 정적 셸, IndexedDB outbox | 오프라인 Capture의 멱등 스풀. API 응답·토큰은 캐시하지 않는다. |
 | 보류 | 사용자 공간 `.md`·`:doc/rev`·Git, Datalevin HNSW, MCP, 외부 캘린더 | 이전 M5 예약 번호 Doc/HNSW를 포함해 번호 없는 보류 항목으로 이동했다. 실제 소비자가 생길 때 별도 TX로 검토한다. |

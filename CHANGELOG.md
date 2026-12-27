@@ -10,6 +10,7 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 - `projects/web`에 shadow-cljs 3.5.15, Node 22, Playwright 1.65.2 기반 빌드·정적 자산·미리보기 리버스 프록시·CLJS Node 테스트·실제 브라우저 테스트를 추가했습니다. `just web-install|web-dev|web-build|web-test-cljs|web-test-browser|web-test`로 실행합니다.
 - Capture 화면은 UUIDv7·발생 시각·IANA 시간대를 전송 전에 확정하고, 서버 timeout·401/403 후 같은 UUID payload를 재사용하며, 실패 시 초안을 유지합니다. read/append 토큰은 탭 메모리에만 보관하고 admin 토큰을 웹에 넣지 않습니다.
 - `TX-032` Today/Timeline을 추가했습니다. `/q/day/:day`·`/q/today`를 날짜·시간대·소급 조건·요청 ID와 함께 호출하고, `log/day->view-model`로 entry/checkpoint를 투영하며 서버의 소급 적재 그룹·초점·원본 시간대와 적재일을 보존합니다. 401/403/네트워크/빈 날짜/읽기 토큰 없음 상태를 구분하고, Capture ACK 뒤 읽기 자격이 있으면 기록일을 다시 불러옵니다.
+- `TX-033` 계획 지식과 순수 판정 API를 추가했습니다. `docs/knowledge/planning.edn` Version 1 초안을 단일 정본으로 두고, `components/planning`의 `evaluate`·`available-windows`·`summarize-windows`·`fit-window`·`estimate-summary`가 결여=`unknown`·명시적 부정=`blocked`·확정 차단과 미확인 근거 보존, 절대 시점 반개구간, 겹침 증거, 단일 연속 구간 적합, 완료·근거 확인 관측만의 추정 요약을 제공합니다. JVM과 CLJS가 같은 fixture를 실행합니다.
 - 모바일 하단 Today/Capture 내비게이션 56px·safe area, 데스크톱 48px 활동 막대·260px 날짜 선택 사이드바, 760px 읽기 폭과 타임라인 8px 행 간격·24px 그룹 간격을 적용했습니다. 요청 응답 순서가 뒤바뀌어도 현재 날짜를 덮지 않습니다.
 - `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
 

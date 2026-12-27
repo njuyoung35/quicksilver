@@ -18,6 +18,7 @@
                      quicksilver/horizon {:local/root "components/horizon"}
                      quicksilver/evt {:local/root "components/evt"}
                      quicksilver/store {:local/root "components/store"}
+                     quicksilver/planning {:local/root "components/planning"}
                      quicksilver/ui {:local/root "components/ui"}
                      quicksilver/workbench {:local/root "components/workbench"}
                      quicksilver/server {:local/root "bases/server"}
@@ -31,6 +32,7 @@
   :nrepl {:extra-deps {nrepl/nrepl {:mvn/version "1.8.0"}}}
   :test {:extra-paths ["components/id/test" "components/proto/test" "components/log/test"
                         "components/entity/test" "components/store/test"
+                        "components/planning/test"
                         "components/ui/test" "components/workbench/test"
                         "bases/server/test"]
          :jvm-opts ["--add-opens=java.base/java.nio=ALL-UNNAMED"

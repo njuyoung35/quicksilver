@@ -1,0 +1,285 @@
+;; Quicksilver planning knowledge — Version 1 draft.
+;; This file is policy and meta knowledge, not a personal record. It contains no
+;; user schedule, adopted-plan claim, or inferred activity history.
+
+{:knowledge/format :quicksilver/planning-knowledge
+ :knowledge/version 1
+ :knowledge/status :draft
+ :knowledge/title "Planning — Task/Plan 관계와 착수 가능성 판정 (Version 1 초안)"
+
+ :knowledge/summary
+ ["Plan이 Task를 포함한다는 사실과 그 Task를 지금 착수할 수 있다는 판정은 서로 다른 질문이다."
+  "이 지식은 특정 채택 계획 판의 특정 Task에 대해, 주어진 상황에서 착수 가능성의 조건부 판정만 말한다."
+  "조건은 어떤 생활 행위의 허가도 아니며, 전역 Task 상태나 안전·취소·완료를 대신하지 않는다."
+  "같은 설명을 가진 두 이행 의무는 별개의 Task일 수 있다. 하나의 완료는 다른 하나의 완료를 뜻하지 않는다."
+  "규칙은 데이터와 순수 evaluator로만 확장한다. 임의 eval, 매크로, 자동 추론은 사용하지 않는다."]
+
+ :knowledge/scope
+ {:applies-to "특정 계획 판(plan revision)에 포함된 특정 Task의 착수 가능성 판정"
+  :context "평가는 plan revision + task + situation 조합에 한정한다."
+  :not-a-permission "생활 행위 전반에 대한 허가가 아니다. 특정 계획의 특정 작업에만 적용된다."
+  :same-task-in-two-plans "동일 Task가 계획 A와 B에 참여할 수 있다. 각 계획의 상황에서 독립적으로 판정하며, A에서 장비 제약이 있다고 Task 전체를 전역 :waiting 상태로 두지 않는다."
+  :separate-task-facts "Task의 완료·취소와 전역 안전은 계획 포함 관계(:rel/includes)나 이 규칙의 상황과 별도인 Task 사실이다. 명시적인 :task-state 값으로만 반영한다."
+  :obligation-distinctness "설명이 같아도 다른 이행 의무라면 서로 다른 Task로 다룬다."}
+
+ :knowledge/loading
+ {:canonical-file "docs/knowledge/planning.edn"
+  :current-version 1
+  :consumer "quicksilver.planning.api/evaluate는 규칙을 인자로 받는 순수 함수이며 이 파일을 직접 읽지 않는다. 호출자가 이 파일의 전체 :rule/now를 데이터로 전달한다. evaluator는 전달된 requires만 적용하므로 부분 규칙은 Version 1 정책을 약화한다."
+  :bundle "현재 구현은 이 파일을 앱 번들에 로딩하지 않는다. 향후 번들에 포함한다면 이 파일에서 생성한 파생물이어야 하고 :knowledge/version을 기록해야 한다. 손으로 유지하는 두 번째 정본을 두지 않는다."
+  :trust "EDN 확장과 규칙은 신뢰된 코드만 로딩한다. LLM은 어휘와 정책을 읽고 설명할 수 있지만 EDN을 실행하거나 규칙을 임의로 확장하지 않는다."
+  :storage "이 지식은 Datalevin·HTTP·UI·Task/Plan 저장소에 직접 연결하지 않는다. 판정 결과를 저장하지 않는다."}
+
+ :knowledge/versioning
+ {:current 1
+  :change-policy "의미, 조건, 규칙 데이터가 바뀌면 knowledge 버전과 rule 버전을 올린다. 이전 버전으로 낸 판단은 당시 :decision/rule-version을 보존해 구분한다."
+  :rule-version-field ":rule/version"}
+
+ :knowledge/datom-boundary
+ {:meta-eav "이 파일의 :meta는 관계 술어와 역할을 설명하는 메타 수준 EAV다. 인스턴스 사실이 아니다."
+  :instance-datoms "특정 Task/Plan이 포함·채택·완료되었는지, 어떤 일정이 점유되었는지, 어떤 관측이 기록되었는지는 인스턴스 datom이다. 이 파일에는 저장하지 않는다."
+  :situation "evaluator는 인스턴스 사실을 호출자가 건넨 situation으로만 받는다."
+  :projection "메타 관계와 인스턴스 사실을 섞어 이 파일을 실행 가능한 자동 추론 DB로 확장하지 않는다."}
+
+ :knowledge/realization
+ {:concept-promotion "각 개념을 강제로 1급 DB 실체나 별도 Polylith 컴포넌트로 만들지 않는다. 실제 소비자와 반복 조회가 확인될 때만 승격을 검토한다."
+  :brick "components/planning은 순수 .cljc 판정 연산과 Malli 계약만 제공한다."
+  :non-goals ["자동 추론 엔진, FCA, RDF, TMS"
+              "MCP 서버, Pathom, registry/Inspector"
+              "assertion 저장소"
+              "모든 개인 일정과 생활 활동의 전체 모델링"
+              "Task/Plan 상태의 영속화와 전역 :waiting"]}
+
+ :concepts
+ {:concept/task "끝났는지 추적하기로 한 일. 설명이 같아도 별개의 이행 의무면 다른 Task다."
+  :concept/plan "수단·순서·대안의 판. 계획이 있다는 사실은 채택되었거나 착수 가능하다는 뜻이 아니다."
+  :concept/plan-revision "계획의 특정 판. :rel/includes 관계의 출발점이며 현재/대체됨 여부를 가진다."
+  :concept/action "행동 기술. 필요하다고 해서 1급 실체로 승격하지 않는다."
+  :concept/allocation "확보한 구간. 시간 범위를 차지하는 자원 배분을 가리킨다."
+  :concept/activity "실제로 일어난 활동."
+  :concept/report "활동에 대한 기록. 활동 자체와 구별한다."
+  :concept/effort "관심과 자원 범위. Task의 완료 여부와 같은 실체로 강제하지 않는다."
+  :concept/situation "한 번의 판정에 들어가는 사실 묶음. :rel/eligible의 문맥이다."
+  :concept/window "가용 시간 또는 점유 시간의 구간. 절대 시점의 반개구간 [start,end)로 다룬다."
+  :concept/equipment "특정 계획의 특정 Task가 요구하는 자원·장비."
+  :concept/observation "완료·중단·미착수·누락 관측과 그 근거."
+  :concept/estimate "동일 비교조건에서 근거가 확인된 완료 관측의 요약."
+  :concept/decision "규칙 평가 결과. 규칙 버전, 상태, 차단 근거, 미확인 근거를 가진다."}
+
+ :relations
+ {:rel/includes
+  {:from :concept/plan-revision
+   :to :concept/task
+   :role "계획 판이 Task를 포함한다는 관계. 포함은 착수 가능성이나 전역 상태가 아니다."
+   :cardinality :many
+   :scope :plan-revision}
+  :rel/eligible
+  {:from :concept/plan-revision
+   :to :concept/task
+   :role "주어진 상황에서 이 계획 판의 이 Task가 착수 가능한지에 대한 조건부 판정 술어."
+   :context :concept/situation
+   :guard :rule/now
+   :result :concept/decision
+   :scope :plan-revision-and-task}
+  :rel/task-state
+  {:from :concept/task
+   :to :concept/decision
+   :role "완료·취소 같은 Task 자체 사실은 계획 포함과 별개다. 판정은 이 사실을 상황으로 받는다."}}
+
+ :meta
+ [[:rel/includes :rel/from :concept/plan-revision]
+  [:rel/includes :rel/to :concept/task]
+  [:rel/eligible :rel/from :concept/plan-revision]
+  [:rel/eligible :rel/to :concept/task]
+  [:rel/eligible :rel/context :concept/situation]
+  [:rel/eligible :rel/guard :rule/now]
+  [:rel/eligible :rel/result :concept/decision]]
+
+ :conditions
+ {:membership
+  {:expected :present
+   :explicit-negatives [:absent]
+   :unknown [:unknown]
+   :meaning "이 계획 판이 Task를 포함한다. 전역 할당이나 착수 가능성을 뜻하지 않는다."}
+  :revision
+  {:expected :current
+   :explicit-negatives [:superseded]
+   :unknown [:unknown]
+   :meaning "평가 대상 계획 판이 현재 판인지."}
+  :plan-state
+  {:expected :adopted
+   :explicit-negatives [:draft :paused]
+   :unknown [:unknown]
+   :meaning "계획이 사용자에게 채택되었는지. 초안·제안의 존재는 채택이 아니다."}
+  :task-state
+  {:expected :open
+   :explicit-negatives [:done :cancelled]
+   :unknown [:unknown]
+   :meaning "Task 자체의 완료·취소 여부. 계획 포함과 별개다."}
+  :prerequisites
+  {:expected :met
+   :explicit-negatives [:unmet]
+   :unknown [:unknown]
+   :meaning "이 계획의 이 Task에 대한 선행 조건이 충족되었는지."}
+  :resources
+  {:expected :ready
+   :explicit-negatives [:unavailable]
+   :unknown [:unknown]
+   :meaning "이 계획의 이 Task에 필요한 자원·장비가 준비되었는지. 장비 미확인은 :unknown으로 남긴다."}
+  :window
+  {:expected :fits
+   :explicit-negatives [:too-short]
+   :unknown [:unknown]
+   :meaning "연속 가용 구간 하나가 Task 소요를 담을 수 있는지. 전체 가용 시간의 합만으로 판단하지 않는다."}}
+
+ :rule/now
+ {:rule/id :rule/now
+  :rule/version 1
+  :rule/requires [[:membership :present]
+                  [:revision :current]
+                  [:plan-state :adopted]
+                  [:task-state :open]
+                  [:prerequisites :met]
+                  [:resources :ready]
+                  [:window :fits]]
+  :rule/priority [:blocked :unknown :eligible]
+  :rule/effects []}
+
+ :rule/now-notes
+ {:interpretation "모든 조건이 명시적으로 충족될 때만 :eligible이다. 하나라도 명시적 부적합이면 :blocked이며, 확정 차단이 없고 결여·미확인만 있으면 :unknown이다."
+  :priority "확정 차단(:blocked)이 미확인(:unknown)보다 우선한다. :blocked인 상황에서도 결여·미확인 근거는 버리지 않고 unknowns에 남긴다."
+  :missing "상황에 없는 사실은 unknown으로 취급한다. 결여를 부정적 사실로 바꾸지 않는다."
+  :explicit-unknown ":unknown 값은 명시적으로 확인되지 않은 사실이며 부적합이 아니다."
+  :effects "빈 벡터다. 판정은 Task/Plan/저장소를 변경하지 않는다."
+  :evaluator-input "이 :rule/now 값을 그대로 quicksilver.planning.api/evaluate의 rule 인자로 넘길 수 있다."}
+
+ :adoption
+ {:adopted "계획이 :plan-state :adopted일 때만 채택된 것으로 본다. 채택은 사용자의 명시적 사실이어야 한다."
+  :proposal "초안(:draft)과 제안은 채택되지 않았다. 제안이나 계획 문서의 존재, LLM의 요약·제안, membership만으로 채택을 추정하지 않는다."
+  :no-inferred-adoption "이 파일은 어떤 사용자도 어떤 계획을 채택했다고 주장하지 않는다. 채택 기록은 이 지식 파일의 대상이 아니다."
+  :paused ":paused는 채택은 되었지만 현재 착수를 막는 상태로 다룬다. 예외적으로 허용할 근거가 필요하면 새 규칙 버전에서 명시한다."}
+
+ :window
+ {:unit :minute
+  :interval {:type :half-open
+             :notation "[start,end)"
+             :bounds "절대 시점(UTC instant), 밀리초 정밀도, 분 경계에 정렬"
+             :local-time "입력은 지역 시각이 아니다. 호출자가 IANA 시간대를 사용해 지역 시각을 절대 시점으로 변환한 뒤 넘긴다. 예: 같은 날 19:00 Asia/Seoul은 10:00Z다. 일광절약시간 전환은 이 변환이 처리하며, 구간 길이는 절대 시점 차이로 계산한다."}
+  :normalization "occupied 구간은 각각 [start,end)로 검증한 뒤 bounds에 맞춰 자르고, 시작순으로 정렬해 합집합으로 합친다. 인접 구간(앞 구간의 끝과 다음 구간의 시작이 같음)은 겹침 없이 합쳐진다."
+  :subtraction "가용 구간은 bounds에서 점유 합집합을 뺀 결과다. 겹치는 점유 구간은 합집합으로 한 번만 빼므로 이중 계산하지 않는다."
+  :evidence "겹치는 점유 구간 쌍의 교집합과 분 단위 겹침 길이를 별도 근거로 남긴다. 인접은 겹침이 아니다."
+  :totals "실제 가용 총분은 가용 구간 길이의 합이다. 원시 점유 합, 합집합 점유, 겹침으로 인한 초과분을 구분해 기록한다."
+  :fit "Task 소요 시간은 하나의 연속 가용 구간이 수용할 수 있어야 한다. 가용 총분의 합이 소요 이상이라는 이유만으로 수용된다고 판단하지 않는다. 여러 Task를 빈 틈에 욱여넣는 bin packing은 이 규칙의 일이 아니다."
+  :empty "점유 집합이 비어 있으면 bounds 전체가 가용하다. 점유가 bounds 전체를 덮으면 가용 구간은 비고 longest는 없다."
+  :reversal "시작이 끝보다 늦거나 모양이 잘못된 구간은 판정하지 않고 typed error로 거부한다."}
+
+ :equipment
+ {:scope "장비 제약은 전역 Task 속성이 아니라 특정 계획의 특정 Task에 대한 자원 조건이다."
+  :same-task "동일 Task가 계획 A에서는 장비가 필요하고 계획 B에서는 필요하지 않을 수 있다. A의 :resources :unavailable은 B의 판정에 전파되지 않는다."
+  :unknown "장비의 준비 여부가 확인되지 않으면 :resources :unknown이며 unknown으로 남는다. :unavailable로 추정하지 않는다."
+  :unavailable "명시적으로 이용할 수 없음을 확인한 경우에만 :blocked 근거가 된다."
+  :global-waiting "A에서 장비가 없다는 이유로 Task 자체를 전역 :waiting으로 바꾸지 않는다."}
+
+ :estimate
+ {:unit :minute
+  :comparison "표본은 하나의 동일한 비교조건(:observation/comparison)에 속해야 한다. 비교조건이 섞이면 :qs/conflict로 거부한다."
+  :included "상태가 :completed이고 근거 확인(:observation/evidence-verified?)이 true이며 양의 분 단위 duration이 있는 관측만 표본이다."
+  :excluded-reasons
+  {:not-completed "완료가 아닌 관측(:incomplete, :not-started, :missing)"
+   :unverified-evidence "완료라도 근거가 확인되지 않은 관측"
+   :missing-duration "완료이고 근거는 있지만 duration이 없는 관측"}
+  :status-counts "상태별 건수를 별도로 표시한다. 중단·미착수·누락은 완료 표본에 섞지 않는다."
+  :statistics "표본 수, 중앙값, 최솟값, 최댓값, 근거 ID를 분 단위로 보고한다. 짝수 표본의 중앙값은 두 가운데 값의 평균이다."
+  :unknown "표본이 없으면 상태는 :unknown이고 통계는 비어 있다. 성공 확률, 가용 시간, 확률적 완료 예측을 발명하지 않는다."
+  :insufficient "기록이 부족할 때 계산을 강제하지 않는다."}
+
+ :counterexamples
+ [{:title "같은 Task, 두 계획 A/B"
+   :situation "가상의 Task T가 A와 B에 모두 포함된다. A의 T에는 장비 제약이 있고 현재 이용 불가다. B의 T에는 그 장비 제약이 없다."
+   :wrong "A에서 자원이 부족하므로 Task T 전체를 :waiting으로 표시하거나 B에서도 착수 불가로 본다."
+   :right "A의 T는 :blocked, B의 T는 :eligible이다. 두 결정은 각 계획 판의 상황에만 국한된다."}
+  {:title "55분 합계와 35분 연속 구간"
+   :situation "가상의 19:00–21:00 창에서 점유를 빼면 25분과 30분의 가용 구간 두 개가 남는다. 합계는 55분이다."
+   :wrong "총 가용 시간이 35분 이상이므로 35분 Task가 들어간다고 본다. 또는 20+20+15분 작업을 세 구간에 모두 넣을 수 있다고 가정한다."
+   :right "35분 Task는 연속 구간이 최대 30분이므로 :window :too-short다. 가용 총분과 연속 수용 가능성은 다르다. 규칙은 단일 Task의 연속 수용만 검사한다."}
+  {:title "겹치는 점유 10분"
+   :situation "가상의 약속 19:40–20:10과 통화 20:00–20:20이 10분 겹친다. 원시 점유 합은 75분이지만 합집합은 65분이다."
+   :wrong "점유를 모두 더해 75분을 빼거나, 겹침 10분을 별도 근거 없이 사라지게 한다."
+   :right "합집합 65분만 빼서 가용 55분을 얻고, 약속·통화의 겹침 10분을 별도 근거로 남긴다. 통화가 취소되면 가용은 65분, 최장 연속은 40분이 된다."}
+  {:title "완료 30/35/50분과 미완료 관측"
+   :situation "가상의 완료 관측 세 건은 30, 35, 50분이고 근거가 확인되었다. 중단·미착수·누락·근거 미확인 관측이 함께 있을 수 있다."
+   :wrong "중단이나 미착수 관측을 완료 표본에 섞거나, 표본이 없는데 성공 확률을 발명한다."
+   :right "표본 수 3, 중앙값 35분, 근거 ID 세 개다. 나머지는 제외 이유와 별도 건수로 남긴다. 표본이 없으면 :unknown이다."}
+  {:title "초안 계획의 존재와 채택"
+   :situation "가상의 계획 초안에 Task가 포함되어 있다."
+   :wrong "계획이 문서에 있거나 LLM이 제안했으므로 사용자가 채택했다고 본다."
+   :right ":plan-state가 :adopted가 아니면 :blocked다. 채택은 사용자의 명시적 사실이며 이 지식 파일이 주장하지 않는다."}
+  {:title "같은 설명의 두 의무"
+   :situation "가상의 두 Task가 같은 설명을 가진다."
+   :wrong "하나가 완료되면 다른 하나도 완료된 것으로 합친다."
+   :right "별개의 Task로 유지한다. 같은 설명은 동일성의 근거가 아니다."}]
+
+ :knowledge/decisions
+ [{:decision/id :decision/plan-membership-is-not-startability
+   :decision/status :accepted
+   :decision/text "Plan revision에 Task가 포함된다는 사실과 그 Task가 지금 착수 가능하다는 판정은 별개의 질문이다."
+   :decision/why ["관계의 포함은 adopted/current 상태를 뜻하지 않는다."
+                  "같은 Task가 여러 계획 판에 참여할 수 있다."
+                  "전역 :waiting은 계획 판별 자원 제약을 지운다."]
+   :decision/revisit-trigger "계획 포함 자체가 권한이나 실행 예약을 뜻하게 되는 경우"}
+  {:decision/id :decision/missing-is-unknown-not-negative
+   :decision/status :accepted
+   :decision/text "결여나 :unknown은 :unknown으로 두고, 명시적 부정만 :blocked로 둔다."
+   :decision/why ["기록 부재를 사용자의 거부·불가능으로 해석하지 않는다."
+                  "확정 차단이 있어도 누락 근거를 지우지 않는다."]
+   :decision/revisit-trigger "결여를 명시적 :unknown으로 기록하는 입력 계약이 바뀌는 경우"}
+  {:decision/id :decision/windows-are-absolute-half-open
+   :decision/status :accepted
+   :decision/text "가용 구간은 절대 시점의 반개구간이고 분 경계에 정렬한다."
+   :decision/why ["지역 시간대는 호출자가 IANA 시간대를 통해 절대 시점으로 변환한다."
+                  "겹침을 한 번만 빼고 인접 구간을 합치기 위해서다."
+                  "총 가용 시간과 단일 연속 구간을 구분해야 한다."]
+   :decision/revisit-trigger "초 단위·지역 시간 기반 일정이 필요하거나 선점·분할 규칙이 생기는 경우"}
+  {:decision/id :decision/estimate-uses-verified-completed-only
+   :decision/status :accepted
+   :decision/text "동일 비교조건에서 완료되고 근거가 확인된 관측만 추정 표본으로 쓴다."
+   :decision/why ["중단·미착수·누락·근거 미확인은 완료 사례가 아니다."
+                  "표본이 없을 때 통계나 성공 확률을 발명하지 않는다."]
+   :decision/revisit-trigger "비교조건을 묶거나 가중치·확률을 도입하는 별도 지식 버전이 승인되는 경우"}]
+
+ :knowledge/open-questions
+ [{:question/id :question/multi-task-packing
+   :question/status :open
+   :question/text "여러 작업의 소요를 인접 구간에 걸쳐 채울 수 있는지, 선점·분할을 허용할지."
+   :question/current-boundary "Version 1은 단일 Task의 단일 연속 가용 구간만 검사한다."
+   :question/trigger "여러 작업과 선점·분할을 요구하는 실제 소비자가 생기면 별도 지식 버전·TX로 검토한다."}
+  {:question/id :question/global-constraints
+   :question/status :open
+   :question/text "전역 안전·취소·다계획 제약을 이 규칙과 별도 작업 사실로 어떻게 표현할지."
+   :question/current-boundary "이 규칙은 특정 계획 판의 특정 Task에만 적용한다."
+   :question/trigger "전역 제약이 실제로 필요해지면 별도 규칙과 사실 모델을 검토한다."}
+  {:question/id :question/automatic-inference
+   :question/status :open
+   :question/text "자동 추론·온톨로지·MCP·외부 registry가 필요한지."
+   :question/current-boundary "현재는 사람이 읽는 지식과 명시적 데이터 evaluator만 둔다."
+   :question/trigger "반복 조회와 실제 소비자가 확인되고 별도 승인이 있을 때만 검토한다."}
+  {:question/id :question/web-knowledge-loading
+   :question/status :open
+   :question/text "웹 앱이 정본 지식을 어떤 파생 자산으로 로딩할지."
+   :question/current-boundary "TX-033까지 웹 앱은 지식을 로딩하지 않고 규칙을 인자로 받는다."
+   :question/trigger "TX-034에서 후보 평가에 규칙이 필요해지면 단일 정본의 파생물과 버전 표시를 구현한다."}]
+
+ :review-conditions
+ ["규칙 조건이나 허용 값이 늘어나면 knowledge 버전과 rule 버전을 올리고 evaluator 계약을 갱신한다."
+  "Task를 쪼개거나 선점할 수 있게 되면 연속 구간 수용(window :fits)의 의미를 다시 검토한다."
+  "추정에서 여러 비교조건을 묶거나 가중치·확률을 도입하려면 별도 지식 버전과 API 검토가 필요하다."
+  "전역 안전이나 다계획 제약을 규칙에 넣으려면 별도 규칙/TX로 분리한다. 이 규칙은 특정 계획 판의 특정 Task에만 적용된다."
+  "앱 번들이 지식을 로딩하게 되면 신뢰된 로더와 파생 경계를 명시하고, 손으로 유지하는 두 번째 정본을 만들지 않는다."
+  "채택을 추정하거나 개인 일정·활동 기록을 정본에 넣어야 한다는 요구가 나오면 이 지식의 범위를 벗어난 것이므로 거부하거나 별도 승인을 받는다."
+  "표본 부족 시 :unknown 대신 확률·가용성을 계산하도록 요구받으면 계약 위반으로 검토한다."]
+
+ :data-policy
+ ["민감한 개인 데이터를 넣지 않는다."
+  "추정한 활동 기록이나 사용자 채택을 가장한 주장을 넣지 않는다."
+  "예시는 가상이며 실제 기록이 아니다."
+  "이 파일은 정책·메타 지식이며, 사용자 Task/Plan/일정 저장소와 직접 연결하지 않는다."]}

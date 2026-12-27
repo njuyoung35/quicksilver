@@ -19,6 +19,8 @@
                    :accesses-layers #{:id :proto :log :entity :ttt :horizon :store}}
           :cli    {:defined-by "^quicksilver\\.cli\\..*"
                    :accesses-layers #{:id}}
+          :planning {:defined-by "^quicksilver\\.planning\\..*"
+                     :accesses-layers #{:proto}}
           :ui     {:defined-by "^quicksilver\\.ui\\..*"
                    :accesses-layers #{}}
           :workbench {:defined-by "^quicksilver\\.workbench\\..*"
