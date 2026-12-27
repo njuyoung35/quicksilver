@@ -255,6 +255,8 @@ test("Horizon shows server lenses and a read-only TTT queue and opens Effort", a
   await connectRead(page);
   await expect(page.getByTestId("horizon-view")).toBeVisible();
   await expect(page.getByTestId("horizon-item").filter({ hasText: handle }).first()).toBeVisible();
+  const horizonItem = page.getByTestId("horizon-item").filter({ hasText: handle }).first();
+  await expect(horizonItem).not.toContainText(/마감 \d+\.\d{4,}일/);
   await expect(page.getByTestId("horizon-queue")).toBeVisible();
   await expect(page.getByTestId("horizon-queue-empty")).toBeVisible();
   await expect(page.getByTestId("horizon-readonly")).toContainText("읽기 전용");
@@ -481,4 +483,23 @@ test("Read-missing exploration modes stay explicit and do not query records", as
   await expect(page.getByTestId("mode-needs-read")).toContainText("Calendar");
   await expect(page.getByTestId("mode-needs-read")).toContainText("읽기 토큰");
   expect(queries).toHaveLength(0);
+});
+
+test("Calendar anchor links wrap long mentions at 360px without overflow", async ({ page, request }) => {
+  const seed = await seedAnchorAndLog(request);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/?view=calendar", { waitUntil: "networkidle" });
+  await connectRead(page);
+  const record = page.getByTestId("calendar-record").filter({ hasText: seed.body }).first();
+  await record.getByTestId("calendar-select").click();
+  await expect(page.getByTestId("calendar-detail")).toContainText(seed.body);
+  const link = page.getByTestId("calendar-anchor-link").filter({ hasText: seed.handle });
+  await expect(link).toBeVisible();
+  const box = await link.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
 });

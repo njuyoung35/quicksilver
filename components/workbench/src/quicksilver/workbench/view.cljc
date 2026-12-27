@@ -1,6 +1,7 @@
 (ns quicksilver.workbench.view
   "Pure Hiccup rendering for the M5 Capture foundation."
   (:require [clojure.string :as str]
+            #?(:clj [clojure.math :as math])
             [quicksilver.entity.api :as entity]
             [quicksilver.log.api :as log]
             [quicksilver.ui.api :as ui]
@@ -1808,6 +1809,10 @@
                    (str (name tier) " " tier-count " ")])
                 (:counts-by-tier summary)))]))
 
+(defn- format-due-days [days]
+  (let [centis (#?(:clj math/round :cljs js/Math.round) (* 100.0 days))]
+    (str (/ centis 100.0))))
+
 (defn- horizon-empty [kind]
   [:p {:class "qs-meta-text" :data-testid (str "horizon-" kind "-empty")}
    (if (= kind "items") "이 시야에 표시할 항목이 없습니다." "도래한 작업이 없습니다.")])
@@ -1830,7 +1835,8 @@
              (:flags item)))
      [:p {:class "qs-meta-text"}
       (str "idle " (:idle-days item) "일 · age " (:age-days item) "일"
-           (when-let [due (:due-in-days item)] (str " · 마감 " due "일")))]
+           (when-let [due (:due-in-days item)]
+             (str " · 마감 " (format-due-days due) "일")))]
      (ui/button {:class "qs-button qs-button-secondary"
                  :data-testid "horizon-open-anchor"
                  :on {:click [:horizon/open-anchor item-id]}}
@@ -1865,7 +1871,7 @@
 
       :else (today-loading))))
 
-(defn- horizon-queue-list [queue]
+(defn- horizon-queue-list [queue zone]
   (if (empty? (:items queue))
     (horizon-empty "queue")
     (into [:ul {:class "qs-horizon-list"}]
@@ -1877,7 +1883,7 @@
                    (str "상태 " (name (:ttt/state record))
                         " · 규칙 " (name (:ttt/rule record))
                         (when (:ttt/due-at record)
-                          (str " · 마감 " (:ttt/due-at record))))]
+                          (str " · 마감 " (log/instant->day (:ttt/due-at record) zone))))]
                   (ui/button {:class "qs-button qs-button-secondary"
                               :on {:click [:horizon/open-anchor (:ttt/target record)]}}
                              ["Effort에서 열기"])])
@@ -1907,7 +1913,7 @@
           (ui/badge {:class "qs-count-badge"} (str (:count queue)))]
          [:p {:class "qs-meta-text"}
           "읽기 전용입니다. 도래·전이·마감 조정 명령은 웹에 노출하지 않습니다."]
-         (horizon-queue-list queue)])
+         (horizon-queue-list queue (get-in state [:session :session/display-zone]))])
 
       :else nil)))
 

@@ -21,9 +21,13 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 - `TX-037` Calendar·Effort·Horizon 읽기 탐색을 추가했습니다. Calendar는 기존 `/q/day` day view로 Day/Week를 조회하고 현지 월요일–일요일 경계·요청 ID 경쟁·일부 날짜 실패·빈 날짜를 구분합니다. Effort는 `/q/anchors`·`/q/anchors/:id`·`/q/resolve`·`/q/refs`로 앵커 상세·관련 기록을 읽고 모호한 지칭 후보를 자동 선택하지 않으며 병합·퇴역 출처를 표시합니다. Horizon은 `/q/horizon?lens=`과 `/q/ttt/queue`를 읽기 전용으로 보여줍니다. 기록 선택에서 Effort로 갔다가 원래 날짜·선택·스크롤·포커스로 돌아오는 세션 복귀와 읽기 토큰 없음 상태를 추가했습니다.
 - Calendar·Effort·Horizon은 서버·DB·M4 API·인증·CLI·TUI 계약을 바꾸지 않습니다. 웹은 admin 토큰을 받지 않으며 브라우저 테스트 fixture 준비에만 disposable admin 토큰을 사용합니다. 모바일 상단 탐색 3모드와 데스크톱 활동 막대 6목적지, 260px 보조 사이드바, 760px 읽기 폭을 적용하고 Atlas와 외부 캘린더는 M5에서 제외했습니다.
 - `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
+- `TX-038` M5 최종 검증·패키징을 완료했습니다. 실제 disposable HTTP/DB와 Chromium에서 34개 Playwright 테스트(5 viewport, 360px 긴 앵커 지칭 줄바꿈, 늦은 응답·부분 실패, 모호 후보, 병합/퇴역, 읽기 권한 없음, 새 브라우저 Resume)를 통과했습니다. JVM 200 tests/3321 assertions, CLI 53 tests/876 assertions, CLJS 11 tests/203 assertions다.
+- 독립 Go TUI를 60×20·80×24·120×32·160×40 로컬 PTY에서 실행하고 이전 날짜 Resume 기록을 같은 source ID·명시 props로 확인했습니다. compiled `qs-tui` 0.1.0, Go 11패키지 `tui-check`·race 통과. disposable DB `qs export -o` 뒤 `just backup-drill`에서 `logs=33 days=0`·SHA-256 검증을 통과했습니다.
+- README를 M4/M5 실제 구조·실행 명령·검증 경계에 맞게 갱신하고, 운영 런북에 M5 최종 검증 기록을 추가했습니다.
 
 ### Changed
 
+- Horizon의 `:due-in-days`를 두 자리 소수로 표시하고 TTT 큐의 마감은 현지 날짜로 표시하도록 정리했습니다. 360px Calendar의 긴 앵커 지칭 버튼은 카드 안에서 줄바꿈하며 가로 넘침을 만들지 않습니다.
 - `AGENTS.md`의 개발 SemVer 안내를 `0.1.x`로 갱신하고 `v0.1.0`을 M4 기준선으로 명시했습니다.
 - CI에 웹 CLJS·실제 브라우저 테스트 작업을 추가했고, 아키텍처에 Core/Knowledge/Life/Clients 제품 책임과 구 Workbench 자산 계승 판정을 기록했습니다.
 

@@ -248,6 +248,7 @@
   .qs-calendar-record-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .qs-calendar-detail { display: flex; flex-direction: column; gap: 12px; border-left: 3px solid var(--qs-color-accent); }
   .qs-calendar-ments { display: flex; flex-direction: column; gap: 8px; }
+  .qs-calendar-ments .qs-button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; padding-block: 8px; }
   .qs-anchor-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .qs-anchor-item { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--qs-color-border); border-radius: var(--qs-radius-control); background: var(--qs-color-surface); min-width: 0; }
   .qs-anchor-item-head { display: flex; align-items: center; gap: 6px; }

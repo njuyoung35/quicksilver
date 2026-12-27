@@ -727,3 +727,28 @@ mise x -- just tui
 - 네 크기 golden transcript는 `native/tui/internal/app/testdata/today-*.golden`에 있으며 `UPDATE_GOLDEN=1`로 의도적으로만 갱신한다.
 - 실제 M4 disposable 서버 대상 live 테스트는 `QS_LIVE_URL`·`QS_LIVE_READ_TOKEN`·`QS_LIVE_APPEND_TOKEN`(선택 `QS_LIVE_ANCHOR_ID`)을 설정해 실행한다. `TestLiveM4Responses`와 `TestLiveCaptureThroughApp`은 각각 UUID/instant/keyword/props·201/200·401/403·Today/day/Horizon/refs와 실제 앱 Capture를 검증한다. 테스트가 로그를 append하므로 운영 DB에 절대 사용하지 않는다.
 - 로컬 PTY에서 compiled `qs-tui`를 실행해 대체 화면 진입, `?` 도움말, 120×32 resize, `Ctrl+C` 종료 후 alt-screen-exit·cursor-show를 확인했다. 같은 실행에서 만들어진 로그를 실제 Web Today와 `qs logs`에서 같은 UUID·본문으로 확인했다. 실제 SSH 세션·실기기 터미널·IME 조합은 **미검증**이다.
+
+
+## 15. M5 최종 검증 기록
+
+M5(`TX-031`~`TX-038`)의 최종 검증은 같은 작업 트리에서 다음 순서로 수행했다. 모든 수치는 최종 실행 기록이며, 이후 코드·fixture·도구 버전이 바뀌면 다시 실행한다.
+
+```sh
+mise x -- bb doctor
+mise x -- clojure -M:poly info
+mise x -- just check
+mise x -- just web-test
+mise x -- just tui-check
+mise x -- just tui-test-race
+mise x -- just tui-build
+mise x -- just backup-drill <exported-snapshot.edn>
+```
+
+- **JVM·CLI:** `just check` 통과. JVM 12브릭 200 tests/3321 assertions, Babashka CLI 53 tests/876 assertions. clj-kondo·actionlint·cljfmt·splint·`poly check`·clj-depend 모두 0.
+- **CLJS·브라우저:** `just web-test` 통과. CLJS Node 11 tests/203 assertions, Playwright 34 tests(candidate 4, capture 7, explore 10, pwa 6, today 7). 실제 disposable HTTP 백엔드에서 5 viewport, 360px 긴 앵커 지칭 줄바꿈, 늦은 응답·부분 실패, 모호 후보, 병합/퇴역, 읽기 권한 없음, 새 브라우저 Resume을 확인했다.
+- **Go TUI:** `tui-check`·`tui-test-race` 통과, 11개 패키지, `go build` 성공, `qs-tui --version` 0.1.0. compiled binary를 tmux PTY에서 60×20·80×24·120×32·160×40으로 실행하고 Resume(`r`)을 캡처했다. 120×32에서 이전 날짜의 `:planning/resume "다음에는 테스트부터"` 기록(실제 소요 12분, 완료, 본문 `Resume completed …`)을 선택해 같은 source ID·Outcome·명시 props를 확인했다. 같은 기록을 새 브라우저 문맥의 Resume 테스트도 다시 읽었다.
+- **백업:** disposable DB를 `qs export -o`로 16K 스냅샷으로 내보내 `just backup-drill`을 실행했다. 결과는 `Backup drill OK: logs=33 days=0`, SHA-256 체크섬. 원본 DB·운영 데이터는 사용하지 않았다.
+- **도구:** `bb doctor`의 git·mise·Java·Clojure·Babashka·clj-kondo·clojure-lsp·Node·actionlint·`poly check` 모두 OK. `poly info`: 4 projects, 3 bases, 11 components, 11 interfaces.
+- **스크린샷·transcript:** 360×800 Calendar 선택 상세, 412×915 Effort 앵커 상세, 768×1024 Calendar Week, 1024×768 Horizon 항목/TTT 큐, 1440×900 Calendar 선택 상세, 그리고 TUI 네 크기 Resume 캡처. 최종 보고서에 첨부하며 저장소에는 자동 생성물을 커밋하지 않는다.
+
+실제 스마트폰의 공개 HTTPS 설치·홈 화면·IME·safe area, 실제 SSH 터미널, 외부 캘린더/Atlas는 **미검증**이다. 이 문서의 검증은 Chromium 에뮬레이션, disposable 로컬 HTTP/DB, tmux 로컬 PTY 범위다.

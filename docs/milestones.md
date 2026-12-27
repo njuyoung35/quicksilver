@@ -11,7 +11,7 @@
 | **M2** | 4계층 Babashka CLI (`qs`) 및 파이프 연동 | `bases/server`, `bases/cli`, `projects/cli` | Babashka (`bb`), `babashka.cli`, `babashka.http-client`, `babashka.process`, `babashka.fs`, `fzf`/`rg` | `qs add`/`today`/`logs` 즉각 응답, `fzf`/`rg` 파이프 연동 및 실제 일상 기록 개시 | 완료 |
 | **M3** | 다중 기기 운영, 무손실 복원, 데스크톱 오프라인 합류 | 서버·CLI, `components/id` | Tailscale, Bearer 토큰, `components/id`, EDN Lines 스풀, Datalevin EDN 백업, Babashka, SecureRandom, systemd | 백업→빈 DB 복원 드릴, 재전송 시 중복 없는 `qs sync`, 상주 운영·토큰 위생 절차 확인 | 완료 |
 | **M4** | 정체성·지칭, 확정 전이와 시야 분리, Primary/Aux/Derived 복구 경계 | `components/proto`·`components/entity`·`components/ttt`·`components/horizon`·`components/evt`(활성) | Malli, Datalevin AVET 큐, 정책 EDN, 분리 `.edn.zst` 아카이브 | 지칭 역추적, 확정 전이와 읽기 투영 분리, Aux GC 참조·핀 보호 및 Primary 복원 유지 | 완료 |
-| **M5** | 생활 접점 워크벤치: Capture·Today/Timeline·Knowledge 판정·Resume·Go TUI·오프라인 Pocket Capture·Calendar/Effort/Horizon | `components/ui`, `components/workbench`, `components/planning`, `bases/web`, `projects/web`, `native/tui`, `docs/knowledge` | Replicant/Nexus, shadow-cljs, ClojureScript, Playwright, Go Bubble Tea/Lip Gloss/Bubbles, PWA/IndexedDB | `TX-031`~`TX-038`의 실제 브라우저·TUI·오프라인·전체 회귀 검증, 동일 UUID 정확히 한 건, 기존 M4 API·복구 경계 유지 | 진행 |
+| **M5** | 생활 접점 워크벤치: Capture·Today/Timeline·Knowledge 판정·Resume·Go TUI·오프라인 Pocket Capture·Calendar/Effort/Horizon | `components/ui`, `components/workbench`, `components/planning`, `bases/web`, `projects/web`, `native/tui`, `docs/knowledge` | Replicant/Nexus, shadow-cljs, ClojureScript, Playwright, Go Bubble Tea/Lip Gloss/Bubbles, PWA/IndexedDB | `TX-031`~`TX-038`의 실제 브라우저·TUI·오프라인·전체 회귀 검증, 동일 UUID 정확히 한 건, 기존 M4 API·복구 경계 유지 | 완료 |
 
 등록된 M0–M4 경로는 `/q/*`, `/cmd/*`, `/sys/*`다. M5 클라이언트도 같은 경로만 소비하며 서버 라우트·DB 스키마·권한 계약을 추가하지 않는다. `DEFAULT_USER = "user"`인 `/home/user/*`, `:doc/*`, MCP와 외부 캘린더 어댑터는 번호 없는 보류 항목이다.
 
@@ -74,7 +74,7 @@ M5는 M4 커널을 유지하면서 사람의 하루와 계획을 다루는 클�
 - [x] **`TX-035`**: Go TUI. `native/tui` 독립 모듈, Bubble Tea/Lip Gloss/Bubbles, EDN HTTP 클라이언트, 60×20·80×24·120×32·160×40 검증.
 - [x] **`TX-036`**: PWA·오프라인 Pocket Capture. 정적 셸만 캐시, IndexedDB outbox, 멱등 재시도·다중 탭·날짜 경계·권한 만료 복구.
 - [x] **`TX-037`**: Calendar/Effort/Horizon 워크벤치. 기존 로그·`:day/focus`·앵커·시야 읽기만 사용하고 날짜·선택·스크롤 복귀를 보존.
-- [ ] **`TX-038`**: M5 경험 검증·패키징. 전체 품질 게이트, Go test/build, 브라우저·백업 드릴, 실행 문서·스크린샷, 8개 TX 커밋과 통합 PR.
+- [x] **`TX-038`**: M5 경험 검증·패키징. 전체 품질 게이트, Go test/build, 브라우저·백업 드릴, 실행 문서·스크린샷, 8개 TX 커밋과 통합 PR.
 
 ---
 
