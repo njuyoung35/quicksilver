@@ -617,3 +617,69 @@ quicksilver.tailnet.example {
 - 브라우저에서 API를 호출할 때는 항상 현재 출처의 상대 경로를 쓴다. CORS·교차 출처 API·쿼리 문자열 토큰을 추가하지 않는다.
 - HTTPS와 인증이 모두 없으면 사설 Tailnet/루프백을 벗어나지 않는다. 공개 터널·포트 포워딩·HTTP 평문은 사용하지 않는다.
 - PWA manifest·서비스 워커·IndexedDB 오프라인 스풀은 TX-036의 범위이며, 이 단계의 정적 셸 캐시는 없는 것이 정상이다.
+
+## 14. Go TUI (`qs-tui`)
+
+`qs-tui`는 Polylith 외부의 독립 Go 모듈([`native/tui`](../native/tui/README.md))이다. 기존 M4 HTTP/EDN API만 소비하며 서버·DB·Polylith 브릭을 바꾸지 않는다. Go에 계획 판정을 복제하지 않는다. Go 1.27.5는 `mise.toml`로 고정한다.
+
+### 14.1 빌드·실행
+
+```sh
+mise x -- just tui-test
+mise x -- just tui-check
+mise x -- just tui-build
+mise x -- just tui
+```
+
+- `tui-build`는 `native/tui/qs-tui` 실행 파일을 만든다. 산출물은 `.gitignore` 대상이다.
+- TUI는 터미널에서만 실행한다. Bubble Tea 대체 화면을 사용하고 정상 종료·`Ctrl+C`에서 커서와 화면을 복원한다.
+- `--version`·`--help`는 TUI를 열지 않는다. 토큰은 어떤 flag로도 받지 않는다.
+
+### 14.2 설정과 자격
+
+설정 우선순위는 **flag > environment > config file > default**다.
+
+| 항목 | flag | environment | config | default |
+| --- | --- | --- | --- | --- |
+| 서버 | `--url` | `QS_URL` | `:url` | `http://127.0.0.1:18081` |
+| 표시/조회 시간대 | `--tz` | `QS_TZ` | `:tz` | 로컬 IANA 시간대 |
+| config 경로 | `--config` | `QS_CONFIG` | — | `$XDG_CONFIG_HOME/quicksilver/config.edn` 또는 `$HOME/.config/quicksilver/config.edn` |
+
+- 읽기 토큰은 `QS_READ_TOKEN`(또는 공용 fallback `QS_TOKEN`), 추가 토큰은 `QS_APPEND_TOKEN`(또는 `QS_TOKEN`)으로 분리한다. config 파일의 토큰 키는 읽지 않는다.
+- Settings(`s`)에서 읽기/추가 토큰을 각각 메모리에 넣을 수 있다. `Ctrl+X`는 메모리 override를 지운다. 토큰은 설정 파일·로그·화면·오류에 기록하지 않는다.
+- `QS_TOKEN` 공용 fallback은 편의용이며 최소 권한 운용에서는 역할별 변수를 쓴다.
+- TUI는 오프라인 스풀·큐가 없다. 실패한 Capture는 프로세스 메모리에만 머문다.
+- 서버 URL은 `http`/`https`만 허용하고 userinfo·query·fragment를 거부한다. redirect는 따라가지 않는다.
+
+### 14.3 화면·키
+
+| 키 | 동작 |
+| --- | --- |
+| `c` | Capture |
+| `t` | Today / Timeline (`GET /q/today`) |
+| `h` | Horizon (`GET /q/horizon?lens=...`) |
+| `r` | Resume (`GET /q/logs`에서 명시적 `:planning/resume`만) |
+| `s` | Settings(시간대·메모리 토큰) |
+| `?` | 도움말 |
+| `j` / `k` | Today/Resume 선택 이동. Horizon은 선택된 anchor를 `Enter`로 `/q/refs?id=...` 조회 |
+| `Enter` | 선택한 source log 상세 보기 |
+| `[` / `]` | Today 이전/다음 날 |
+| `i` | `include-retroactive` 전환·재조회 |
+| `l` | Horizon lens `work` / `review` / `all` |
+| `Ctrl+R` | 현재 화면 재조회 |
+| `Esc` | 상태 지우기, overlay/입력 닫기 |
+| `Ctrl+C` | 종료와 터미널 복원 |
+
+- 목록과 선택 본문은 분리한다. Today의 entry·checkpoint·retroactive-recorded는 서버 응답 그룹을 그대로 투영하고, 빈 날짜는 "기록 없음"으로 표시한다. 로그 본문·props는 표시 전에 terminal control/escape sequence를 제거한다.
+- Capture 입력 중에는 `j`·`k`·`c`·`t`·`?`를 단축키로 가로채지 않는다. `Enter` 저장, `Ctrl+J` 줄바꿈, `Esc` 취소, `Ctrl+C`는 항상 종료다.
+- Capture는 첫 `Enter`에서 UUIDv7·`at`·`tz`·본문을 고정해 EDN byte로 전송한다. 재시도는 같은 byte를 쓴다. 201 inserted, 200 skipped(빈 `:entries` 허용)을 구분하고 실패 시 본문·고정 payload를 유지한다. `Ctrl+N`은 새 UUID/timestamp로 새 초안을 만든다.
+- Resume은 `:planning/resume`이 있는 로그만 재개 지점으로 본다. 나머지 `:planning/*` 키는 있는 경우만 원문 그대로 보여주며 완료·예상/실제 비교를 추론하지 않는다.
+- Horizon은 서버의 tier/rank/state/rule/flags를 표시하고 다시 계산하지 않는다. `Enter`에서 선택한 anchor만 `/q/refs?id=<UUID>`로 조회한다.
+
+### 14.4 크기·검증
+
+- 60×20은 compact single column, 80×24는 단일 열, 120×32는 좌측 28셀 목록+본문, 160×40은 확장 목록/본문이다. Hangul/wide character를 2셀, ambiguous width는 1셀로 계산한다.
+- `just tui-test`는 11개 패키지의 단위·프로그램 루프·golden transcript 테스트를 실행한다. `tui-test-race`는 `go test -race ./...`, `tui-check`는 `gofmt -l`·`go vet`·`go test`를 실행한다.
+- 네 크기 golden transcript는 `native/tui/internal/app/testdata/today-*.golden`에 있으며 `UPDATE_GOLDEN=1`로 의도적으로만 갱신한다.
+- 실제 M4 disposable 서버 대상 live 테스트는 `QS_LIVE_URL`·`QS_LIVE_READ_TOKEN`·`QS_LIVE_APPEND_TOKEN`(선택 `QS_LIVE_ANCHOR_ID`)을 설정해 실행한다. `TestLiveM4Responses`와 `TestLiveCaptureThroughApp`은 각각 UUID/instant/keyword/props·201/200·401/403·Today/day/Horizon/refs와 실제 앱 Capture를 검증한다. 테스트가 로그를 append하므로 운영 DB에 절대 사용하지 않는다.
+- 로컬 PTY에서 compiled `qs-tui`를 실행해 대체 화면 진입, `?` 도움말, 120×32 resize, `Ctrl+C` 종료 후 alt-screen-exit·cursor-show를 확인했다. 같은 실행에서 만들어진 로그를 실제 Web Today와 `qs logs`에서 같은 UUID·본문으로 확인했다. 실제 SSH 세션·실기기 터미널·IME 조합은 **미검증**이다.

@@ -117,6 +117,26 @@ web-test-browser:
 # Run the web CLJS and real-browser test suites.
 web-test: web-test-cljs web-test-browser
 
+# Run the Go TUI unit tests.
+tui-test:
+    cd native/tui && mise x -- go test ./...
+
+# Run the Go TUI tests with the race detector.
+tui-test-race:
+    cd native/tui && mise x -- go test -race ./...
+
+# Check Go formatting, vet, and tests for the TUI.
+tui-check:
+    cd native/tui && files="$(mise x -- gofmt -l .)" && test -z "$files" && mise x -- go vet ./... && mise x -- go test ./...
+
+# Build the independent Go TUI executable.
+tui-build:
+    cd native/tui && mise x -- go build -o qs-tui ./cmd/qs-tui
+
+# Run the Go TUI in a terminal.
+tui:
+    cd native/tui && mise x -- go run ./cmd/qs-tui
+
 # Run clj-kondo without the other checks.
 lint:
     mise x -- bb kondo

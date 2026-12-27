@@ -1,0 +1,24 @@
+qs-tui  [Today]  Horizon  Resume                             read:env append:env
+Today | 2026-12-27 | Asia/Seoul | retroactive on | focus: 12장 정리 | entries 2…
+  Entries (2)
+> 09:30 장 시작 전 정리 둘째 줄
+  14:00 긴 본문: 한글 폭과 줄바꿈을 확인하는 두 번째 기록입니다
+  Checkpoints (1)
+  CP 15:00 오후 점검
+  Retroactive (1)
+  RT 00:00 소급 기록
+
+--------------------------------------------------------------------------------
+Entry | 09:30 Asia/Seoul
+ID: 0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e01
+At: 2026-12-27 09:30:00 KST (Asia/Seoul)
+Recorded: 2026-12-27 09:31:00 KST
+
+장 시작 전 정리
+둘째 줄
+
+
+
+
+
+j/k select | Enter detail | [ ] day | i retro | c capture | r resume | ? help
