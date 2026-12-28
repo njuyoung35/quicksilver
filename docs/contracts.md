@@ -55,6 +55,46 @@
 - `normalize-entry`는 `[input]` 또는 `[input {:now inst :zone-id tz :preserve-sys-at? bool}]`을 받아 `{:ok true :data LogEntry}` 또는 `:qs/invalid-input` 오류 봉투를 반환한다. `:now`를 생략하면 현재 시각을 쓴다. 잘못된 시간대·날짜와 빈 본문은 거부한다.
 - 정규화 후 `:log/id`, `:log/at`, `:log/sys-at`, `:log/tz`, `:log/day`, `:log/kind`, `:log/body`가 필수다. `:log/tags`·`:log/props`는 선택이다.
 
+### 2.2.1 M5 후보 실행·재개 props (`TX-034`)
+
+기존 `:log/props` 자유 맵을 확장 계약 없이 사용하는 M5 언어다. 새 DB 속성·엔티티·HTTP 경로를 만들지 않는다. 값이 미상이면 키를 만들지 않는다.
+
+| Key | 값 | 의미 |
+|---|---|---|
+| `:planning/spent-min` | 양의 정수 | 사용자가 명시한 실제 소요 분. 계획/예상 소요는 넣지 않는다. |
+| `:planning/outcome` | `:completed`·`:incomplete`·`:not-started` | 사용자가 명시한 결과. 기록 아님 상태를 자동으로 만들지 않는다. |
+| `:planning/resume` | 비공백 문자열 | 다음에 이어서 볼 지점. 없으면 키 없음. |
+| `:planning/action-kind` | `:main`·`:precheck` | 선택한 후보 행동 문맥. 사전 점검 완료가 본 검사 완료를 뜻하지 않는다. |
+| `:planning/action` | 문자열 | 선택한 행동의 표시 이름. |
+
+- 위 props는 기존 `POST /cmd/log`의 Capture로만 기록한다. 자격은 기존 `:append` 토큰이다.
+- 관측 요약은 `:planning/outcome`·`:planning/spent-min`이 있는 기록 중 사용자가 직접 고른 집합만 사용한다. 선택 집합은 하나의 비교 조건으로 간주하며, 별도 비교 키를 영속화하지 않는다. 완료·근거·실제 소요가 없는 관측은 제외하고 표본이 없으면 추정하지 않는다.
+- Resume은 `:planning/resume`·실행 결과·소요가 있는 로그에서 파생한다. 기록 부재는 미수행의 증거가 아니다.
+
+### 2.2.2 Pocket Capture 로컬 대기열 (`TX-036`)
+
+PWA 설치형 Capture가 오프라인에서도 한 건을 잃지 않도록 유지하는 클라이언트 계약이다. 서버·DB·HTTP 계약은 바꾸지 않고 기존 `POST /cmd/log`의 UUID 멱등성을 사용한다. TUI의 자체 오프라인 스풀은 없다.
+
+- **로컬 저장:** `quicksilver-outbox` IndexedDB 저장소에 origin별 항목을 둔다. 키는 `server|log-id`이고, 항목은 제출 시 고정한 정확한 payload EDN·서버 origin·날짜·상태·시도 횟수·마지막 오류·시각을 담는다. payload는 UUIDv7·`at`·`tz`·`kind`·`body`·선택 props를 포함해 다시 쓰지 않는다.
+- **제출 순서:** 한 줄 제출은 payload를 먼저 고정하고 IndexedDB 트랜잭션을 완료한다. 그 전에는 "저장됨"을 표시하지 않는다. 완료 뒤 정확한 EDN을 `POST /cmd/log`로 보내고, 201 inserted 또는 동일 UUID의 200 skipped를 서버 확인으로 받은 뒤 대기열에서 제거한다. `entries`는 비어 있어도 되지만 `inserted + skipped > 0`이어야 한다.
+- **실패:** 로컬 저장 실패는 원문을 유지하고 오류를 표시하며 성공으로 표시하지 않는다. 네트워크 단절·타임아웃·5xx는 자동 3회 제한 재시도와 수동 재시도를 제공한다. 401/403은 자동 재시도를 멈추고 재인증 뒤 같은 항목을 재시도한다. 다른 4xx와 malformed 응답은 원문과 오류를 보존하고 자동 재시도하지 않는다.
+- **서버 격리·자격:** 현재 origin의 대기열만 읽고 전송한다. 다른 서버로 항목을 자동 전송하지 않는다. 토큰·API 응답·인증 헤더는 IndexedDB·서비스 워커 캐시·대기열 payload에 넣지 않는다.
+- **다중 탭·업데이트:** 같은 origin의 탭은 대기열을 공유한다. Web Locks로 flush를 직렬화하고 BroadcastChannel로 변경·ACK를 전파한다. ACK를 받은 다른 탭은 자신의 같은 항목 초안만 정리한다. 앱 재시작·서비스 워커 갱신 뒤에도 IndexedDB 항목은 유지한다. **초안은 서버 ACK 전까지 유지**하며, ACK는 현재 초안이 아직 같은 제출일 때만 비운다. 앱이 닫히면 초안 입력값은 사라질 수 있지만 대기열 항목의 원문은 남는다.
+- **정적 셸:** 서비스 워커는 버전별 정적 셸(HTML, 버전 쿼리가 붙은 CSS/JS, manifest, 아이콘, 정적 지식)만 캐시한다. `/sys`·`/q`·`/cmd`, `Authorization` 요청, POST는 캐시하지 않는다. 탐색 요청은 정적 셸로 폴백한다. 오프라인 Today/Resume 조회는 제공하지 않는다.
+- **설치 자산:** manifest의 `start_url`은 Today, Capture 바로가기는 `/?view=capture`다. 앱 시작 뒤 Capture 입력에 포커스한다. 설치·오프라인 기록·대기열·재인증·기기 데이터 삭제 경고·확인 화면은 [운영](operations.md#13-웹-워크벤치-미리보기검증tls-same-origin)을 따른다.
+
+### 2.2.3 Calendar·Effort·Horizon 읽기 (`TX-037`)
+
+M5 탐색은 M4의 읽기 API를 그대로 소비하는 클라이언트 계약이다. 새 HTTP 경로·DB 스키마·admin 권한을 추가하지 않으며 웹은 admin 토큰을 받지 않는다.
+
+- **Calendar:** Day는 `GET /q/day/:day?tz=<zone>&include-retroactive=true`, Week는 선택한 현지 날짜가 속한 월요일–일요일 일곱 날짜의 같은 day view를 조회한다. 주 경계는 현지 날짜이고 날짜 키로 합친다. 응답은 요청 ID가 현재 요청과 같을 때만 적용하며, 일부 날짜 실패는 성공한 날짜를 보존하고 실패 날짜·오류를 따로 표시한다. 비어 있는 날짜는 가용 시간·미수행의 증거가 아니다.
+- **선택·복귀:** Calendar는 날짜·Day/Week·선택한 `:log/id`를 세션에 유지한다. 기록 선택은 본문·시간·기록일·적재일·원본 `:log/tz`·출처 기록 ID와 본문에서 파생한 앵커 지칭을 보여준다. Effort로 이동할 때 원래 날짜·선택을 세션의 `:calendar/return`에 두고, Effort에서 관련 기록을 열거나 "원래 날짜로 돌아가기"를 선택하면 같은 날짜·기록을 다시 불러와 선택 행으로 스크롤·포커스한다.
+- **Effort:** `GET /q/anchors?status=all&limit=200`, `GET /q/anchors/:id`, `GET /q/resolve`, `GET /q/refs?id=…&include-absorbed=true&limit=200`만 읽는다. 모든 앵커를 프로젝트로 분류하지 않으며 상태·태그·병합 대상·대표·퇴역·병합 이전 지칭을 그대로 표시한다. `/q/resolve`가 모호하면 자동 선택하지 않고 `/q/refs`의 후보를 표시하며, 사용자가 고른 뒤에만 상세를 읽는다. 해석 출처와 리다이렉트 체인을 보여주고 병합·보관·퇴역·분류 명령은 제공하지 않는다.
+- **Horizon:** `GET /q/horizon?lens=work|review|all`과 `GET /q/ttt/queue`의 서버 투영만 표시한다. tier·rank·state·rule·flags·due-at을 바꾸지 않으며 admin 명령·TTT 전이·외부 캘린더 연동을 노출하지 않는다.
+- **Resume:** 기존 `/q/logs`의 `:planning/resume`·`:planning/outcome`·`:planning/spent-min`·`:planning/action-kind`·`:planning/action`만 파생한다. 출처·시각·대상·조회 범위를 보여주고 재개 메모와 미완료/미착수 기록을 구분하며 자동 완료·이월을 하지 않는다.
+- **자격·내비게이션:** 탐색 읽기는 `:read` 자격이 필요하다. 읽기 토큰이 없으면 API를 호출하지 않고 모드별 안내와 연결 설정만 표시한다. 데스크톱은 48px 활동 막대의 여섯 목적지와 260px 보조 사이드바, 모바일은 상단 Calendar/Effort/Horizon 44px 전환과 하단 Today/Capture/Resume 세 동작을 쓴다. Timeline은 Today 안에 머물며 Atlas는 M5에서 숨김·보류다.
+- **테스트 경계:** 브라우저 테스트가 disposable 서버에 앵커·TTT 사실을 준비할 때만 임시 디렉터리의 fixture 전용 admin 토큰을 사용한다. 웹 앱·브라우저 저장소·사용자 입력에는 admin 토큰이 들어가지 않는다.
+
 ### 2.3 식별자와 일일 포매터
 
 - `:log/id`는 단일 UUID 타입(16바이트, EDN `#uuid`). ID를 생략하면 정규화에서 RFC 9562 UUIDv7을 생성하며, 재전송은 최초 ID를 재사용한다.

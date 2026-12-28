@@ -157,6 +157,7 @@ tailscale serve status
 ```
 
 - 출력에 `https://<machine>.<tailnet>.ts.net`과 `127.0.0.1:18081` 프록시가 보이면 된다. HTTPS 인증서·MagicDNS가 꺼져 있으면 Tailscale 관리 콘솔에서 먼저 활성화한다.
+- 이 절의 18081이 세션 게이트웨이를 가리키는 경우 native M4 API의 base URL은 `https://<machine>.<tailnet>.ts.net/.api`다. CLI/TUI의 `QS_URL`도 `/.api`를 포함해야 하며, 백엔드 18082를 직접 공개하지 않는다. 브라우저는 세션 쿠키/BFF만 쓴다.
 - `tailscale serve`가 권한 오류를 내면 호스트 관리자 권한으로 실행하거나 Tailscale의 operator를 설정한다.
 - 지점 간 접근은 Tailnet ACL로 추가 제한한다. Bearer 토큰과 Tailnet ACL은 서로 대체하지 않는 2중 방어다.
 
@@ -565,3 +566,214 @@ journalctl --user -u quicksilver-evt-archive -n 50
 
 - 두 타이머를 같은 시각에 겹치지 않게 둔다. GC 타이머는 HTTP만 사용하고, 아카이브 타이머는 서버를 정지시키므로 주간 창구 밖에서는 수동으로 실행하지 않는다. `quicksilver-evt-archive.service`가 비정상 종료되어 서버가 내려간 경우에는 `systemctl --user start quicksilver.service`를 먼저 확인한다.
 - 아카이브 파일 보관 기간·복제 정책과 `evt-gc --purge-archived` 시점은 운영 정책으로 정한다. 최신 아카이브의 `just evt-verify ... --require-checksum`과 복원 드릴이 성공하기 전에는 이전 `.edn.zst`·`.sha256` 쌍을 삭제하지 않는다.
+
+## 13. 웹 워크벤치 미리보기·세션 게이트웨이·검증
+
+웹 클라이언트는 M4 HTTP API만 소비한다. 빌드 산출물은 `projects/web/dist/`이며, 공개·프리뷰는 same-origin Node 세션 게이트웨이([ADR-0014](adr/ADR-0014-web-session-gateway-and-single-port-entrypoints.md)) 하나로 정적 웹과 API 엔트리포인트를 함께 제공한다. 같은 포트에서 `/` 웹, `/web/session`, `/q`·`/cmd`·`/sys` 브라우저 BFF, `/.api` M4 native bearer API를 분리한다. 브라우저 코드에 서버 주소나 토큰을 번들하지 않는다. `/q`·`/cmd`·`/sys` BFF 요청은 세션의 read/append 자격만 사용하고 admin 토큰은 로그인에서 거부한다. admin이 필요한 M4 native 명령은 `/.api`의 bearer로만 수행한다.
+
+### 13.1 로컬 미리보기
+
+```sh
+mise x -- just web-install
+mise x -- just web-dev
+```
+
+**단일 공개 포트 disposable 미리보기**
+
+```sh
+QS_PREVIEW_PUBLIC_ORIGIN=https://qs.example.ts.net scripts/preview-web.sh start
+scripts/preview-web.sh status
+scripts/preview-web.sh stop
+```
+
+- `preview-web.sh`는 M4 백엔드(18082)와 웹 세션 게이트웨이(18081)를 한 쌍으로 띄운다. 공개 포트는 18081 하나이며 백엔드 18082는 공개하지 않는다. 테스트/운영은 같은 origin·DB·토큰·서비스 워커를 동시에 공유하지 않는다.
+- 게이트웨이 URL은 `/` 웹, `/web/session` 로그인/로그아웃/상태, `/q`·`/cmd`·`/sys` 브라우저 BFF, `/.api` 기존 M4 bearer API다. CLI/TUI는 `QS_URL=https://<host>/.api`를 쓴다.
+- 세션은 서버 메모리 HttpOnly 쿠키(`__Host-qs_session`, HTTPS)와 세션별 CSRF다. 새로고침·앱 재개에는 유지되고 게이트웨이 재시작·로그아웃 시 다시 인증한다. admin 토큰은 로그인에서 거부된다.
+
+- 기본 웹 주소는 `http://127.0.0.1:4173`, API 프록시 기본값은 `http://127.0.0.1:18081`이다.
+- 다른 서버 포트는 `QS_API_ORIGIN=http://127.0.0.1:18082`로 지정한다. `QS_WEB_HOST=0.0.0.0`은 사설 LAN/Tailnet에서만 사용하고 공개 HTTP 노출은 하지 않는다.
+- 게이트웨이는 `/web`·`/.api`를 제외한 BFF `/sys`·`/q`·`/cmd`를 세션 자격으로 API에 프록시한다. 캐시는 `no-store`/`no-cache`이며 개인 응답을 정적 캐시에 남기지 않는다. admin 전용 M4 경로는 세션에 admin이 없으므로 실패하며, 운영 명령은 native `/.api` bearer로만 한다.
+- 기본 진입 화면은 Today이며 `?view=capture` 또는 하단/활동 막대의 Capture로 기록 화면을 연다. Today는 읽기 토큰만 있으면 날짜별 기록을 조회한다. `?view=resume` 또는 Resume으로 기록된 재개 지점을 본다.
+- Planning 후보·가용 구간·예상 소요·지식 판단은 실험 표면이다. Today에는 후보 카드를 두지 않고, titlebar의 **실험** 또는 `?view=lab`으로 명시 진입한다. `가상 예시`는 실제 개인 일정이 아니다. 후보 상태는 규칙상 평가일 뿐 저장된 계획·채택·수행이 아니며, `기록 남기기`는 Capture로 이동해 실제 소요·결과·재개 메모를 선택 기록에 남긴다. `:log/props`의 M5 planning 키는 [계약](contracts.md#221-m5-후보-실행재개-props-tx-034)을 따른다.
+- 브라우저에서 연결 설정을 열고 **읽기 토큰**과 **추가 토큰**을 각각 입력한다. 토큰은 로그인 요청으로 게이트웨이에만 전달되고 서버 메모리 세션에 보관되며 브라우저 스토리지·URL·DOM·SW에 남지 않는다. 기본 **이 브라우저에서 로그인 유지**는 90일 Max-Age 쿠키이고 브라우저 프로세스 전체를 재시작해도 유지된다. 체크를 해제한 `이번만`은 브라우저 세션 쿠키이며 Chrome 자체를 완전히 종료하면 사라진다. 연결 설정은 현재 세션 유형을 표시한다. admin 토큰은 입력하지 않는다.
+
+### 13.2 릴리스 빌드와 테스트
+
+```sh
+mise x -- just web-build
+mise x -- just web-test-cljs
+mise x -- just web-test-browser
+```
+
+- `web-test-cljs`는 shadow-cljs Node 테스트로 `components/id`·`components/log`·`components/planning`의 JavaScript 시간·UUID·정렬·판정 분기를 확인한다.
+- `web-test`는 `tool/session-gateway.test.mjs`도 실행한다. 게이트웨이 단위 테스트는 역할/admin 거부, 쿠키 속성, CSRF/Origin, `/.api` bearer 투명성, 세션 TTL·재시작을 확인한다.
+- `web-test-browser`는 임시 DB·임시 인증 토큰·임시 API 서버·임시 게이트웨이를 고유 포트와 `mkdtemp` 실행 디렉터리로 띄우고 Playwright를 실행한다. 실행마다 고유 임시 자격 증명을 생성하므로 저장소에 시크릿을 커밋하지 않는다. 테스트는 공개 18081·운영 DB·운영 프로세스와 겹치지 않는다.
+- Playwright는 Capture/Today/Resume/후보·Resume, 5 viewport, IME·포커스, 401/403/연결 실패·ACK 유실, 브라우저 탭·서버 오류를 실제 HTTP로 확인한다. TX-036 PWA 테스트는 manifest·아이콘·서비스 워커 정적 셸, 오프라인 재열기, 자정 전 기록→앱 닫기→다음 날 인증, 로컬 IndexedDB 실패, 5xx 재시도, 멀티탭 ACK, 서비스 워커 갱신 후 큐 보존을 추가로 확인한다. TX-037 탐색 테스트는 Calendar Day/Week·소급·체크포인트·빈 날짜·부분 실패·늦은 응답, Effort의 앵커 상세·모호 후보·병합/퇴역, Horizon 렌즈·읽기 전용 TTT 큐, 기록→앵커→관련 기록→원래 날짜 복귀, 5 viewport, 읽기 토큰 없음 상태를 확인한다.
+- 이 환경의 Chromium이 처음이면 `cd projects/web && mise x -- npx playwright install chromium`으로 브라우저를 설치한다. Linux에서 시스템 라이브러리가 부족하면 같은 명령에 `--with-deps`를 사용한다. 실제 스마트폰·공개 HTTPS 검증은 별도다.
+
+### 13.3 TLS same-origin 단일 공개 포트 세션 게이트웨이
+
+프리뷰/운영에서 공개하는 것은 Tailscale Serve 하나와 게이트웨이 포트 18081 하나다. 게이트웨이가 TLS 뒤에서 웹 정적 파일, 세션, BFF, native API를 분리 서빙하므로 Caddy 같은 별도 정적+API 리버스 프록시를 같은 origin에 겹쳐 두지 않는다. 기존 정적/프록시 조합은 로컬 dev 용도로만 남긴다.
+
+```sh
+QS_PREVIEW_PUBLIC_ORIGIN=https://qs.<tailnet>.ts.net scripts/preview-web.sh start
+tailscale serve --bg 18081
+# URL: https://qs.<tailnet>.ts.net/
+```
+
+- 게이트웨이는 `QS_PUBLIC_ORIGIN`에 맞춰 `__Host-qs_session` Secure 쿠키, Origin 검증, `no-store`, CORS 미제공을 적용한다. 백엔드 18082·DB·tokens·`.local/`은 공개하지 않는다.
+- 웹 포트 하나만 공개한다. `/`는 웹, `/web/session`은 세션, `/q`·`/cmd`·`/sys`는 세션 BFF, `/.api`는 기존 M4 bearer API다. native CLI/TUI는 `QS_URL=https://<host>/.api`를 쓰고 브라우저와 bearer/쿠키를 섞지 않는다.
+- `/.api`는 쿠키를 무시하고, BFF는 `Authorization`을 무시한다. admin 토큰은 브라우저 로그인에서 거부된다. `/sys` BFF도 세션의 read/append 자격만 가지므로 admin 전용 작업은 native `/.api`의 admin bearer로만 수행한다. 관리자 플레인을 더 물리적으로 분리하려면 `/sys` BFF를 native 전용으로 좁히는 별도 ADR/사용자 결정이 필요하다.
+- 테스트 자동화는 공개 포트·운영 origin·운영 DB를 쓰지 않는다. 같은 origin에서 테스트와 운영을 동시에 띄워 쿠키·SW·DB를 섞지 않는다.
+- HTTPS가 없거나 사설 Tailnet/루프백을 벗어나는 HTTP 공개는 하지 않는다. 공개 터널·포트 포워딩·평문 공개를 추가하지 않는다.
+
+### 13.4 PWA 설치·오프라인 Pocket Capture
+
+**빌드와 미리보기**
+
+```sh
+mise x -- just web-build
+cd projects/web && mise x -- npm run preview
+```
+
+- 빌드는 `projects/web/dist/`에 `manifest.webmanifest`, `icons/`, `sw.js`, `version.json`, 버전 쿼리가 붙은 CSS/JS를 조립한다. 서비스 워커 캐시 이름과 precache 목록은 빌드 해시로 생성된다.
+- `web-dev`는 개발용 서비스 워커를 생성하지만 HMR 자산은 서비스 워커 캐시에 남을 수 있다. PWA 설치·오프라인 검증은 `web-build` 뒤 `preview`를 사용한다.
+- PWA는 HTTPS 또는 `localhost`/`127.0.0.1`의 보안 문맥에서만 동작한다. 사설 LAN HTTP·공개 HTTP에서는 설치·오프라인을 기대하지 않는다. 공개 운영은 TLS 세션 게이트웨이 뒤에 둔다.
+- 설치 전에 한 번 온라인으로 로드해 서비스 워커가 설치되어야 한다. 브라우저 개발자 도구의 Application→Service Workers에서 활성화와 캐시를 확인할 수 있다.
+
+**설치**
+
+1. 지원 브라우저(예: Chrome/Edge Android·데스크톱)로 빌드된 같은 origin을 연다.
+2. 주소창의 설치 아이콘 또는 메뉴의 **앱 설치 / Install app**을 선택한다. 브라우저가 manifest와 서비스 워커를 확인한다.
+3. 홈 화면/앱 목록의 Capture 바로가기는 `/?view=capture`를 열고 Capture 입력에 포커스를 둔다. Today 아이콘은 `/?view=today`로 시작한다. 그 밖의 앱 기기는 브라우저의 홈 화면 추가를 사용할 수 있지만 설치 UX는 브라우저별로 다르다.
+4. 최초 로그인으로 읽기/추가 토큰을 세션에 연결하면 Today/Resume 조회까지 사용한다. 세션은 게이트웨이 재시작 전까지 유지된다. 오프라인 한 줄 작성은 토큰 없이도 가능하고, 추가 토큰은 서버 전송 시 필요하다.
+
+**오프라인 기록·복구**
+
+- 온라인으로 한 번 로드한 뒤 네트워크가 끊겨도 정적 셸은 서비스 워커 캐시에서 부팅된다. Topbar는 `오프라인`을 표시한다. API 응답 캐시 기반의 오프라인 Today/Resume 조회는 의도적으로 제공하지 않는다.
+- Capture 제출은 UUIDv7·시각·시간대·본문·선택 props를 고정하고 IndexedDB 트랜잭션 완료 뒤 **이 기기에 저장됨**을 표시한다. 이 시점에 초안은 서버 ACK까지 남고, 서버가 201 inserted 또는 200 skipped(빈 entries 허용)를 확인하면 같은 제출일 때만 초안을 비운다.
+- 대기열은 Capture 화면의 **이 기기의 대기열**과 기록 nav 배지에서 확인한다. 각 항목은 저장됨/전송 중/자동 재시도/재인증 필요/전송 보류와 오류·다시 시도·대기열 삭제를 제공한다. 401/403은 자동 재시도를 멈추고 연결 설정에서 재인증한 뒤 같은 항목을 다시 보낸다. 다른 4xx는 원문과 오류를 보존한다.
+- 네트워크 단절·타임아웃·5xx는 자동 3회와 수동 재시도를 제공한다. 앱을 닫으면 초안 입력값은 사라질 수 있지만 IndexedDB 항목은 남는다. 같은 origin의 다른 탭은 BroadcastChannel로 ACK를 받아 자신의 같은 항목 초안을 정리한다.
+- 서비스 워커 갱신·앱 재시작 뒤에도 대기열은 남는다. `sw.js` 갱신은 정적 캐시만 교체하며 IndexedDB를 지우지 않는다. `/web`·`/.api`·`/q`·`/cmd`·non-GET API 응답은 캐시하지 않는다. 새 버전을 배포한 뒤에는 게이트웨이 정적 `current`를 갱신하고 앱을 한 번 새로고침해 새 셸을 받는다.
+- 사이트 데이터·앱 데이터·기기 데이터를 삭제하거나 시크릿 모드를 종료하면 아직 서버가 확인하지 않은 대기 항목이 사라질 수 있다. UI에도 이 위험을 표시한다. 대기열 삭제 버튼은 사용자가 명시적으로 항목을 버리는 경우에만 사용한다.
+- Playwright는 360/412 등 모바일 폭에서 하단 56px+safe area와 44px 터치 목표를 확인한다. 실제 스마트폰의 설치·홈 화면 바로가기·IME·safe area·백그라운드 종료는 **미검증**이며, 이 문서의 절차는 데스크톱 Chromium 에뮬레이션과 서비스 워커 테스트로 확인한 범위다.
+
+### 13.5 Calendar·Effort·Horizon 읽기 탐색
+
+`Calendar`·`Effort`·`Horizon`은 Today·Capture·Resume와 같은 Life 사실을 다른 관점에서 읽는 M5 화면이다. M4의 기존 읽기 API만 사용하고 서버·DB·인증·CLI·TUI 계약을 바꾸지 않는다. 웹은 admin 토큰을 받지 않으며, 탐색 화면 어디에도 앵커 병합·보관·TTT 변경·분류 명령이 없다.
+
+- **Calendar:** 상단 도구 모음에서 Day/Week, 이전/다음, 날짜, 오늘, 새로고침을 제공한다. Week는 선택한 현지 날짜의 월요일–일요일을 일곱 `/q/day` 요청으로 조회한다. 주 경계는 현지 날짜 기준이며 일부 날짜 요청이 실패하면 성공한 날짜를 유지하고 실패한 날짜 카드와 재시도 안내를 보여준다. 날짜를 바꾼 뒤 도착한 이전 응답은 요청 ID로 버린다. 소급 기록은 발생일·적재일을 함께 표시하고 체크포인트를 별도로 표시한다. 빈 날짜는 "기록 없음"으로만 표시하며 가용 시간으로 해석하지 않는다.
+- **Effort:** 검색 입력은 `@handle` 또는 `CODE` 같은 지칭을 받는다. `/q/resolve` 결과가 모호하면 후보를 나열하고 사용자가 고른 뒤에만 상세를 조회한다. 앵커 상세는 상태·태그·대표/퇴역 지칭·병합 이전 출처·해석 출처·리다이렉트 체인과 `/q/refs` 관련 기록(최대 200건)을 보여준다. 병합된 앵커는 병합 대상과 "병합됨" 상태를 유지한다. 목록 응답 `/q/anchors`에는 지칭이 없으므로 선택 전 항목은 UUID로 표시하고, 선택한 앵커의 기존 지칭은 상세에서 보여준다. 웹에는 앵커 병합·보관·TTT·분류 명령이 없다.
+- **Horizon:** `작업`·`검토`·`전체` 렌즈를 전환하면 `/q/horizon?lens=`을 다시 읽는다. 항목은 서버의 tier·rank·state·rule·flags·idle/age/due만 표시한다. `/q/ttt/queue`는 "임박한 TTT"로 표시하되 읽기 전용이고, admin 명령·전이·마감 조정·외부 캘린더 연동을 제공하지 않는다. 도래한 작업이 없으면 빈 상태를 표시한다.
+- **선택 복귀:** Calendar에서 기록을 선택하면 상세가 전체 목록 끝이 아니라 선택 행 바로 뒤에 열리고 본문에서 파생한 앵커 지칭 버튼을 보여준다. 그 버튼으로 Effort에 가면 원래 날짜와 선택한 기록이 세션에 남는다. Effort의 관련 기록에서 "Calendar에서 보기"를 누르거나 "원래 날짜로 돌아가기"를 누르면 Calendar가 같은 날짜를 다시 읽고 실제 선택 행으로 스크롤·포커스한다. 같은 primary 로그가 주간에 발생·적재 두 출현으로 있으면 client view-day/facet 키로 선택 행을 구분한다. Calendar `오늘`은 자정 이후 host의 현재 현지 날짜를 다시 계산한다. 새로고침하면 선택·복귀 상태는 사라지지만 날짜와 기록은 서버에서 다시 얻는다.
+- **현재 지칭:** Calendar·Effort의 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따르며 UI에서 현재 지칭 해석임을 표시한다. 기록 당시 대상·소유 관계를 확정하지 않고 과거 identity 엔진·새 경로를 추가하지 않는다.
+- **내비게이션:** 데스크톱·태블릿 활동 막대는 Today·Capture·Resume·Calendar·Effort·Horizon 여섯 목적지다. 데스크톱은 260px 보조 사이드바와 760px 읽기 폭을 유지한다. 태블릿 보조 사이드바는 `layout-spec`의 drawer(92vw, 최대 360px) overlay이며 titlebar aria 상태·backdrop·Escape가 실제 기하와 일치한다. 모바일은 상단 Calendar·Effort·Horizon 전환(44px)과 하단 Today·Capture·Resume(56px+safe area) 세 동작을 함께 쓴다. Timeline은 Today 안에 머물고 Atlas는 표시하지 않는다.
+- **자격:** 탐색 API는 모두 `:read` 자격이 필요하다. 읽기 토큰이 없으면 Calendar·Effort·Horizon 각각 "읽기 토큰이 필요합니다" 안내와 연결 설정만 보여주고 `/q` 요청을 보내지 않는다. 자격은 브라우저 탭 메모리에 두지 않고 게이트웨이 세션 쿠키로만 운반한다. 연결 설정의 세션 유형 표시로 기억된 90일 세션과 `이번만` 브라우저 세션 쿠키를 구분한다.
+- **검증:** `mise x -- just web-test`가 실제 disposable 백엔드에서 Day/Week·소급·체크포인트·빈 날짜·부분 실패·늦은 응답, 모호한 후보·병합·퇴역·not-found, Horizon 렌즈·읽기 전용 TTT 큐, 기록→앵커→관련 기록→날짜 복귀와 포커스, 5 viewport를 확인한다. 앵커·TTT fixture를 준비할 때만 `/tmp/qs-web-e2e`의 테스트 전용 admin 토큰을 사용하며 브라우저 앱에는 넣지 않는다. 실제 스마트폰 HTTPS·SSH PTY 실측은 별도 미검증이다.
+
+## 14. Go TUI (`qs-tui`)
+
+`qs-tui`는 Polylith 외부의 독립 Go 모듈([`native/tui`](../native/tui/README.md))이다. 기존 M4 HTTP/EDN API만 소비하며 서버·DB·Polylith 브릭을 바꾸지 않는다. Go에 계획 판정을 복제하지 않는다. Go 1.27.5는 `mise.toml`로 고정한다.
+
+### 14.1 빌드·실행
+
+```sh
+mise x -- just tui-test
+mise x -- just tui-check
+mise x -- just tui-build
+mise x -- just tui
+```
+
+- `tui-build`는 `native/tui/qs-tui` 실행 파일을 만든다. 산출물은 `.gitignore` 대상이다.
+- TUI는 터미널에서만 실행한다. Bubble Tea 대체 화면을 사용하고 정상 종료·`Ctrl+C`에서 커서와 화면을 복원한다.
+- `--version`·`--help`는 TUI를 열지 않는다. 토큰은 어떤 flag로도 받지 않는다.
+
+### 14.2 설정과 자격
+
+설정 우선순위는 **flag > environment > config file > default**다.
+
+| 항목 | flag | environment | config | default |
+| --- | --- | --- | --- | --- |
+| 서버 | `--url` | `QS_URL` | `:url` | `http://127.0.0.1:18081` |
+| 표시/조회 시간대 | `--tz` | `QS_TZ` | `:tz` | 로컬 IANA 시간대 |
+| config 경로 | `--config` | `QS_CONFIG` | — | `$XDG_CONFIG_HOME/quicksilver/config.edn` 또는 `$HOME/.config/quicksilver/config.edn` |
+
+- 읽기 토큰은 `QS_READ_TOKEN`(또는 공용 fallback `QS_TOKEN`), 추가 토큰은 `QS_APPEND_TOKEN`(또는 `QS_TOKEN`)으로 분리한다. config 파일의 토큰 키는 읽지 않는다.
+- Settings(`s`)에서 읽기/추가 토큰을 각각 메모리에 넣을 수 있다. `Ctrl+X`는 메모리 override를 지운다. 토큰은 설정 파일·로그·화면·오류에 기록하지 않는다.
+- `QS_TOKEN` 공용 fallback은 편의용이며 최소 권한 운용에서는 역할별 변수를 쓴다.
+- TUI는 오프라인 스풀·큐가 없다. 실패한 Capture는 프로세스 메모리에만 머문다.
+- 서버 URL은 `http`/`https`만 허용하고 userinfo·query·fragment를 거부한다. redirect는 따라가지 않는다.
+
+### 14.3 화면·키
+
+| 키 | 동작 |
+| --- | --- |
+| `c` | Capture |
+| `t` | Today / Timeline (`GET /q/today`) |
+| `h` | Horizon (`GET /q/horizon?lens=...`) |
+| `r` | Resume (`GET /q/logs`에서 명시적 `:planning/resume`만) |
+| `s` | Settings(시간대·메모리 토큰) |
+| `?` | 도움말 |
+| `j` / `k` | Today/Resume 선택 이동. Horizon은 선택된 anchor를 `Enter`로 `/q/refs?id=...` 조회 |
+| `Enter` | 선택한 source log 상세 보기 |
+| `[` / `]` | Today 이전/다음 날 |
+| `i` | `include-retroactive` 전환·재조회 |
+| `l` | Horizon lens `work` / `review` / `all` |
+| `Ctrl+R` | 현재 화면 재조회 |
+| `Esc` | 상태 지우기, overlay/입력 닫기 |
+| `Ctrl+C` | 종료와 터미널 복원 |
+
+- 목록과 선택 본문은 분리한다. Today의 entry·checkpoint·retroactive-recorded는 서버 응답 그룹을 그대로 투영하고, 빈 날짜는 "기록 없음"으로 표시한다. 로그 본문·props는 표시 전에 terminal control/escape sequence를 제거한다.
+- Capture 입력 중에는 `j`·`k`·`c`·`t`·`?`를 단축키로 가로채지 않는다. `Enter` 저장, `Ctrl+J` 줄바꿈, `Esc` 취소, `Ctrl+C`는 항상 종료다.
+- Capture는 첫 `Enter`에서 UUIDv7·`at`·`tz`·본문을 고정해 EDN byte로 전송한다. 재시도는 같은 byte를 쓴다. 201 inserted, 200 skipped(빈 `:entries` 허용)을 구분하고 실패 시 본문·고정 payload를 유지한다. `Ctrl+N`은 새 UUID/timestamp로 새 초안을 만든다.
+- Resume은 `:planning/resume`이 있는 로그만 재개 지점으로 본다. 나머지 `:planning/*` 키는 있는 경우만 원문 그대로 보여주며 완료·예상/실제 비교를 추론하지 않는다.
+- Horizon은 서버의 tier/rank/state/rule/flags를 표시하고 다시 계산하지 않는다. `Enter`에서 선택한 anchor만 `/q/refs?id=<UUID>`로 조회한다.
+
+### 14.4 크기·검증
+
+- 60×20은 compact single column, 80×24는 단일 열, 120×32는 좌측 28셀 목록+본문, 160×40은 확장 목록/본문이다. Hangul/wide character를 2셀, ambiguous width는 1셀로 계산한다.
+- `just tui-test`는 11개 패키지의 단위·프로그램 루프·golden transcript 테스트를 실행한다. `tui-test-race`는 `go test -race ./...`, `tui-check`는 `gofmt -l`·`go vet`·`go test`를 실행한다.
+- 네 크기 golden transcript는 `native/tui/internal/app/testdata/today-*.golden`에 있으며 `UPDATE_GOLDEN=1`로 의도적으로만 갱신한다.
+- 실제 M4 disposable 서버 대상 live 테스트는 `QS_LIVE_URL`·`QS_LIVE_READ_TOKEN`·`QS_LIVE_APPEND_TOKEN`(선택 `QS_LIVE_ANCHOR_ID`)을 설정해 실행한다. `TestLiveM4Responses`와 `TestLiveCaptureThroughApp`은 각각 UUID/instant/keyword/props·201/200·401/403·Today/day/Horizon/refs와 실제 앱 Capture를 검증한다. 테스트가 로그를 append하므로 운영 DB에 절대 사용하지 않는다.
+- 로컬 PTY에서 compiled `qs-tui`를 실행해 대체 화면 진입, `?` 도움말, 120×32 resize, `Ctrl+C` 종료 후 alt-screen-exit·cursor-show를 확인했다. 같은 실행에서 만들어진 로그를 실제 Web Today와 `qs logs`에서 같은 UUID·본문으로 확인했다. 실제 SSH 세션·실기기 터미널·IME 조합은 **미검증**이다.
+
+
+## 15. M5 최종 검증 기록
+
+> Issue #10(H1–H4) 안정화 작업은 이 절의 최초 M5 기록 이후 진행 중이다. 최신 처리·보류·실제 기기 미검증 항목은 [Issue #10 리뷰 후속](reviews/issue-10.md)에 있으며, H4 최종 gate·백업 드릴·실제 Galaxy S24 Ultra 확인이 끝나면 이 절의 수치를 다시 갱신한다. 아래 13.3/13.4/13.5의 세션 게이트웨이·실험 표면·tablet drawer가 현재 절차다.
+
+M5(`TX-031`~`TX-038`)의 최종 검증은 같은 작업 트리에서 다음 순서로 수행했다. 모든 수치는 최종 실행 기록이며, 이후 코드·fixture·도구 버전이 바뀌면 다시 실행한다.
+
+```sh
+mise x -- bb doctor
+mise x -- clojure -M:poly info
+mise x -- just check
+mise x -- just web-test
+mise x -- just tui-check
+mise x -- just tui-test-race
+mise x -- just tui-build
+mise x -- just backup-drill <exported-snapshot.edn>
+```
+
+- **JVM·CLI:** `just check` 통과. JVM 12브릭 200 tests/3321 assertions, Babashka CLI 53 tests/876 assertions. clj-kondo·actionlint·cljfmt·splint·`poly check`·clj-depend 모두 0.
+- **CLJS·브라우저:** `just web-test` 통과. CLJS Node 11 tests/203 assertions, Playwright 34 tests(candidate 4, capture 7, explore 10, pwa 6, today 7). 실제 disposable HTTP 백엔드에서 5 viewport, 360px 긴 앵커 지칭 줄바꿈, 늦은 응답·부분 실패, 모호 후보, 병합/퇴역, 읽기 권한 없음, 새 브라우저 Resume을 확인했다.
+- **Go TUI:** `tui-check`·`tui-test-race` 통과, 11개 패키지, `go build` 성공, `qs-tui --version` 0.1.0. compiled binary를 tmux PTY에서 60×20·80×24·120×32·160×40으로 실행하고 Resume(`r`)을 캡처했다. 120×32에서 이전 날짜의 `:planning/resume "다음에는 테스트부터"` 기록(실제 소요 12분, 완료, 본문 `Resume completed …`)을 선택해 같은 source ID·Outcome·명시 props를 확인했다. 같은 기록을 새 브라우저 문맥의 Resume 테스트도 다시 읽었다.
+- **백업:** disposable DB를 `qs export -o`로 16K 스냅샷으로 내보내 `just backup-drill`을 실행했다. 결과는 `Backup drill OK: logs=33 days=0`, SHA-256 체크섬. 원본 DB·운영 데이터는 사용하지 않았다.
+- **도구:** `bb doctor`의 git·mise·Java·Clojure·Babashka·clj-kondo·clojure-lsp·Node·actionlint·`poly check` 모두 OK. `poly info`: 4 projects, 3 bases, 11 components, 11 interfaces.
+- **스크린샷·transcript:** 360×800 Calendar 선택 상세, 412×915 Effort 앵커 상세, 768×1024 Calendar Week, 1024×768 Horizon 항목/TTT 큐, 1440×900 Calendar 선택 상세, 그리고 TUI 네 크기 Resume 캡처. 최종 보고서에 첨부하며 저장소에는 자동 생성물을 커밋하지 않는다.
+
+실제 스마트폰의 공개 HTTPS 설치·홈 화면·IME·safe area, 실제 SSH 터미널, 외부 캘린더/Atlas는 **미검증**이다. 이 문서의 검증은 Chromium 에뮬레이션, disposable 로컬 HTTP/DB, tmux 로컬 PTY 범위다.
+
+### 15.1 Issue #10 H4 최종 검증 (2026-12-28)
+
+Issue #10의 H1–H4 안정화 후 최종 자동 검증을 다시 실행했다.
+
+- `mise x -- bb doctor`: git·mise·Java·Clojure·Babashka·clj-kondo·clojure-lsp·Node·actionlint·`poly check` 모두 OK.
+- `mise x -- clojure -M:poly info`: 4 projects, 3 bases, 11 components, 11 interfaces.
+- `mise x -- just check`: 통과. JVM 12브릭 **205 tests / 3373 assertions**, Babashka CLI **53 / 876**. clj-kondo·actionlint·cljfmt·splint·`poly check`·clj-depend 0.
+- `mise x -- just web-test`: 통과. CLJS Node **26 / 408**, gateway **3**, Playwright **52**(candidate 6, capture 8, explore 11, integrity 7, pwa 8, session 5, today 7). 새로 추가된 전체 브라우저 프로세스 재시작 세션 테스트가 기억된 세션을 확인했다.
+- `mise x -- just tui-check`·`tui-test-race`·`tui-build`: Go 11개 패키지 통과, `qs-tui` 빌드. 이 샌드박스에서는 PTY 생성이 거부되어 H4에서 대화형 TUI를 다시 캡처하지 못했다. 이전 M5 PTY transcript와 테스트가 남아 있고, 서버에 도착한 실제 폰 기록은 host CLI로 확인했다.
+- 백업 드릴: `.local/preview/backup-issue10-h4-20261228T005955Z.edn`을 disposable preview DB에서 native `/.api` admin bearer로 추출하고 SHA-256 검증했다. `Backup drill OK: logs=2 days=0`; SHA-256 `43699caecd7c1c60aebae0fa1a567bef1d36b0db3cdc443a21d9071fa2a56090`. 운영 DB·기존 18081 DB는 열지 않았다.
+- 실제 Galaxy S24 Ultra(사용자): preview에 `hello`와 `hello airplane mode really` 두 기록을 기기에 직접 작성했다. 비행기 모드 기록이 서버에 도착했고 host CLI가 두 UUID/본문을 읽었다. 설치 PWA 창을 닫았다 열면 세션이 유지됐고, Chrome 앱 자체를 완전히 닫았다 열면 로그인 화면으로 돌아갔다. 기억된 세션 전체 브라우저 재시작 테스트는 통과했고, 연결 설정에 세션 유형 표시를 추가했다. 사용자가 `이 브라우저에서 로그인 유지`를 체크했는지 여부는 확인되지 않았으므로, `이번만`이었다면 그 동작은 설계대로다. 실제 스마트폰 한글 IME 입력·H2 실험 표면·사용자 노트북의 같은 UUID 확인은 추가 확인이 필요하다.
+- 미구현/보류: R5-F(precheck/main 자원 가정 분리), native 엔드포인트 `/sys/.api` 이동과 토큰 역할 분리(사용자 제안, 별도 계약 변경), 브라우저 BFF `/sys`의 추가 권한 분리, 실제 운영 호스트 배포(별도 승인).
+- 최종 preview release는 이 커밋의 `version.json` commit으로 재빌드했으며, `projects/web/current`/`dist`가 같은 release를 가리킨다.

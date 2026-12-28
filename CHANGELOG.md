@@ -4,6 +4,52 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ## [Unreleased]
 
+### Added
+
+- Issue #10 사용자 승인 D1에 따라 Planning 후보·가용 구간·예상 소요·지식 판단을 `?view=lab` 실험 표면(명시적 titlebar `실험` 진입)으로 분리했습니다. Today는 후보 카드 없이 한 날짜의 기록에 집중하고, 기존 Capture의 명시적 실행 기록과 Resume은 그대로 유지합니다. 후보 상태는 `규칙상 가능/차단`, 계획 표시는 `세션 후보(저장된 채택 아님)`로 한정하며 지식 로딩 오류 시 판단하지 않습니다.
+- Issue #10 리뷰 대응으로 지속 웹 세션 게이트웨이를 추가했습니다(ADR-0014). 같은 HTTPS 공개 포트에서 `/` 웹 PWA, `/web/session` 세션, `/q`·`/cmd`·`/sys` 브라우저 BFF, `/.api` 기존 M4 bearer API를 분리합니다. 세션은 서버 메모리·opaque HttpOnly/Secure/SameSite 쿠키·세션별 CSRF/Origin 검증·유휴 30일/절대 90일·로그아웃으로 관리하고, admin·역할 불일치 토큰은 거부하며 raw bearer를 브라우저 스토리지/URL/로그/SW/상태에 두지 않습니다.
+- 단일 공개 포트 preview용 `scripts/preview-web.sh`와 E2E 실행마다 고유 임시 디렉터리·빈 포트를 쓰는 `tool/test-browser.mjs`를 추가했습니다. 빌드는 검증한 release 디렉터리를 만들고 `current`/`dist` 심링크를 원자적으로 전환하며 `version.json`에 build·commit·tools·artifact를 기록합니다.
+- PWA 서비스 워커 등록 실패를 사용자에게 알리는 닫기 가능한 알림을 추가했습니다.
+
+- M5 `TX-031`의 M4 기준선 위에 웹 워크벤치 기반을 추가했습니다. `components/ui`가 테마 역할·`vloc`/container/view 명세·Hiccup primitive를, `components/workbench`가 순수 Capture 상태와 Nexus 효과 요청을, `bases/web`가 Replicant 렌더·Nexus effect·메모리 자격 증명·same-origin EDN HTTP를 담당합니다.
+- `projects/web`에 shadow-cljs 3.5.15, Node 22, Playwright 1.65.2 기반 빌드·정적 자산·미리보기 리버스 프록시·CLJS Node 테스트·실제 브라우저 테스트를 추가했습니다. `just web-install|web-dev|web-build|web-test-cljs|web-test-browser|web-test`로 실행합니다.
+- Capture 화면은 UUIDv7·발생 시각·IANA 시간대를 전송 전에 확정하고, 서버 timeout·401/403 후 같은 UUID payload를 재사용하며, 실패 시 초안을 유지합니다. read/append 토큰은 탭 메모리에만 보관하고 admin 토큰을 웹에 넣지 않습니다.
+- `TX-032` Today/Timeline을 추가했습니다. `/q/day/:day`·`/q/today`를 날짜·시간대·소급 조건·요청 ID와 함께 호출하고, `log/day->view-model`로 entry/checkpoint를 투영하며 서버의 소급 적재 그룹·초점·원본 시간대와 적재일을 보존합니다. 401/403/네트워크/빈 날짜/읽기 토큰 없음 상태를 구분하고, Capture ACK 뒤 읽기 자격이 있으면 기록일을 다시 불러옵니다.
+- `TX-033` 계획 지식과 순수 판정 API를 추가했습니다. `docs/knowledge/planning.edn` Version 1 초안을 단일 정본으로 두고, `components/planning`의 `evaluate`·`available-windows`·`summarize-windows`·`fit-window`·`estimate-summary`가 결여=`unknown`·명시적 부정=`blocked`·확정 차단과 미확인 근거 보존, 절대 시점 반개구간, 겹침 증거, 단일 연속 구간 적합, 완료·근거 확인 관측만의 추정 요약을 제공합니다. JVM과 CLJS가 같은 fixture를 실행합니다.
+- `TX-034` Today 후보와 Resume을 추가했습니다. 작업명·예상 소요·연속 필요·가용 구간·점유 시간·장비·선행 준비를 세션 typed data로 두고 순수 planning API로 차단/미확인/가능 판단과 가용 합계·최장 연속·겹침 근거를 보여줍니다. 19:00–21:00, 55분/최장 30분, 통화 취소 65분/최장 40분 사례는 명시적 가상 예시에서만 제공하고 예시에서 선택·기록을 막습니다. 실제 수행은 기존 Capture로 저장하며 선택적인 `:planning/spent-min`·`:planning/outcome`·`:planning/resume`·`:planning/action-kind`·`:planning/action` props를 만들고, 값이 미상이면 키를 만들지 않습니다. 사전 점검 완료는 본 검사를 완료로 바꾸지 않습니다.
+- 웹 앱은 계획 지식 정본을 `/knowledge/planning.edn` 정적 파생 자산으로 로딩합니다. Resume은 저장된 `:planning/*` 로그에서 재개 지점을 파생하고 기록 부재를 미수행으로 단정하지 않습니다. 모바일 하단·데스크톱 활동 막대는 Today·Capture·Resume 3개 목적지를 제공합니다.
+- 모바일 하단 Today/Capture/Resume 내비게이션 56px·safe area, 데스크톱 48px 활동 막대·260px 날짜 선택 사이드바, 760px 읽기 폭과 타임라인 8px 행 간격·24px 그룹 간격을 적용했습니다. 요청 응답 순서가 뒤바뀌어도 현재 날짜를 덮지 않습니다.
+- `TX-035` 독립 Go TUI `qs-tui`를 추가했습니다. `native/tui` 모듈은 Bubble Tea·Lip Gloss·Bubbles와 `net/http`만으로 기존 `/q/today`·`/q/day`·`/q/horizon`·`/q/refs`·`/q/logs`·`/cmd/log`를 소비합니다. Today/Timeline·Horizon·명시적 `:planning/resume` 기반 Resume·Capture와 역할별 read/append 자격, 201/200·401/403·연결 실패 구분, UUID/at/tz 본문 고정과 재시도, terminal escape 제거, 60×20·80×24·120×32·160×40 레이아웃과 golden transcript를 제공합니다. 계획 판정은 Go에 복제하지 않습니다.
+- `TX-036` Pocket Capture PWA를 추가했습니다. `projects/web`에 manifest·Capture 바로가기·192/512/마스크 가능/Apple 아이콘·standalone 설치 메타와 빌드 해시 기반 서비스 워커를 추가하고, 정적 셸(버전 쿼리 CSS/JS·manifest·아이콘·정적 지식)만 precache합니다. `/sys`·`/q`·`/cmd`·`Authorization` 요청·POST는 캐시하지 않습니다.
+- Capture 제출은 UUIDv7·`at`·`tz`·본문·선택 props를 고정해 `quicksilver-outbox` IndexedDB에 origin별로 저장하고, IndexedDB 트랜잭션 완료 뒤 **이 기기에 저장됨**을 표시한 다음 정확한 EDN을 `POST /cmd/log`로 보냅니다. 201 inserted 또는 200 skipped(빈 entries 허용) 서버 확인 후 제거하고, 로컬 저장 실패 시 원문을 유지합니다. 네트워크·타임아웃·5xx는 자동 3회와 수동 재시도, 401/403은 재인증 뒤 재시도, 다른 4xx는 원문·오류 보존입니다.
+- 대기열은 Capture 화면·기록 nav 배지·서버 저장 확인에 표시하고, 대기 건수와 기기 데이터 삭제 시 유실 위험을 안내합니다. Web Locks와 BroadcastChannel로 멀티탭 ACK를 조정하고 서비스 워커 갱신·앱 재시작에도 큐를 보존합니다. 실제 스마트폰 설치·홈 화면 바로가기·IME·safe area는 미검증이며 Playwright 에뮬레이션으로 검증한 범위입니다.
+- `TX-037` Calendar·Effort·Horizon 읽기 탐색을 추가했습니다. Calendar는 기존 `/q/day` day view로 Day/Week를 조회하고 현지 월요일–일요일 경계·요청 ID 경쟁·일부 날짜 실패·빈 날짜를 구분합니다. Effort는 `/q/anchors`·`/q/anchors/:id`·`/q/resolve`·`/q/refs`로 앵커 상세·관련 기록을 읽고 모호한 지칭 후보를 자동 선택하지 않으며 병합·퇴역 출처를 표시합니다. Horizon은 `/q/horizon?lens=`과 `/q/ttt/queue`를 읽기 전용으로 보여줍니다. 기록 선택에서 Effort로 갔다가 원래 날짜·선택·스크롤·포커스로 돌아오는 세션 복귀와 읽기 토큰 없음 상태를 추가했습니다.
+- Calendar·Effort·Horizon은 서버·DB·M4 API·인증·CLI·TUI 계약을 바꾸지 않습니다. 웹은 admin 토큰을 받지 않으며 브라우저 테스트 fixture 준비에만 disposable admin 토큰을 사용합니다. 모바일 상단 탐색 3모드와 데스크톱 활동 막대 6목적지, 260px 보조 사이드바, 760px 읽기 폭을 적용하고 Atlas와 외부 캘린더는 M5에서 제외했습니다.
+- `TX-031`~`TX-038`을 M5 생활 접점 워크벤치로 재배정하고 이전 Doc/HNSW 예약을 번호 없는 보류 항목으로 이동했습니다.
+- `TX-038` M5 최종 검증·패키징을 완료했습니다. 실제 disposable HTTP/DB와 Chromium에서 34개 Playwright 테스트(5 viewport, 360px 긴 앵커 지칭 줄바꿈, 늦은 응답·부분 실패, 모호 후보, 병합/퇴역, 읽기 권한 없음, 새 브라우저 Resume)를 통과했습니다. JVM 200 tests/3321 assertions, CLI 53 tests/876 assertions, CLJS 11 tests/203 assertions다.
+- 독립 Go TUI를 60×20·80×24·120×32·160×40 로컬 PTY에서 실행하고 이전 날짜 Resume 기록을 같은 source ID·명시 props로 확인했습니다. compiled `qs-tui` 0.1.0, Go 11패키지 `tui-check`·race 통과. disposable DB `qs export -o` 뒤 `just backup-drill`에서 `logs=33 days=0`·SHA-256 검증을 통과했습니다.
+- README를 M4/M5 실제 구조·실행 명령·검증 경계에 맞게 갱신하고, 운영 런북에 M5 최종 검증 기록을 추가했습니다.
+
+### Changed
+
+- Planning 후보·지식 판정의 실험 표면을 Today와 분리하고, 상태·계획·지식 오류 표기를 `규칙상`/`세션 후보`/`지식 정본 오류`로 정직하게 바꿨습니다. Resume은 `:planning/resume`이 있는 기록을 먼저, 각 묶음은 최신순으로 표시하고 조회 범위·malformed props 처리 기준을 UI와 테스트에 일치시켰습니다.
+- 연결 설정에 현재 세션 유형(`이 브라우저에 저장`/`이번만`)을 표시하고, 기억된 세션이 브라우저 프로세스 전체 재시작 후에도 유지되는 Playwright 회귀 테스트를 추가했습니다. 로그인 유지 쿠키는 90일 Max-Age이고, `이번만`은 브라우저 세션 쿠키다.
+- Calendar 선택 상세를 선택 행 바로 뒤에 표시하고, 같은 기록의 주간 발생·적재 두 출현을 client view-day/facet 키로 구분해 실제 선택 행만 복원·스크롤·포커스합니다. Calendar `오늘`은 자정 이후 host의 현재 현지 날짜를 재계산합니다.
+- 태블릿 사이드바는 layout-spec의 92vw·최대 360px drawer 토큰을 사용하는 overlay로 표시하고, titlebar aria 상태·backdrop·Escape·기하를 일치시켰습니다. 데스크톱 260px 사이드바와 760px 읽기 폭은 유지합니다.
+- Calendar·Effort의 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따른다는 `현재 지칭 해석` 문구를 추가하고, 기록 당시 대상·소유 관계를 확정하지 않습니다. Effort 목록은 선택한 앵커의 기존 지칭을 표시하며 `/q/anchors`의 지칭 미포함 한계를 명시합니다.
+- 브라우저 자격 증명을 탭 메모리에만 두던 ADR-0009 결정을 웹 세션 게이트웨이(ADR-0014)로 대체했습니다. M4 37개 라우트·3역할 토큰·DB·CLI/TUI 계약은 그대로이며, 브라우저는 세션 쿠키+CSRF, CLI/TUI는 `/.api` bearer를 사용합니다. 이제 새로고침·앱 재개 후에도 세션이 유지되고 게이트웨이 재시작 시 다시 인증합니다.
+- PWA 서비스 워커는 자기 shell cache만 정리하고, `/web`·`/.api`를 캐시하지 않습니다. 공개 지식은 검증된 `planning.edn`만 포함합니다.
+- Calendar·Effort·Horizon의 현재 지칭·선택·복원, Calendar 자정·주간 두 출현, Resume memo-first·malformed props, 태블릿 drawer, Planning 실험 경계에 대한 회귀 테스트를 추가했습니다.
+- Horizon의 `:due-in-days`를 두 자리 소수로 표시하고 TTT 큐의 마감은 현지 날짜로 표시하도록 정리했습니다. 360px Calendar의 긴 앵커 지칭 버튼은 카드 안에서 줄바꿈하며 가로 넘침을 만들지 않습니다.
+- `AGENTS.md`의 개발 SemVer 안내를 `0.1.x`로 갱신하고 `v0.1.0`을 M4 기준선으로 명시했습니다.
+- CI에 Go TUI(fmt/vet/test/race/build)와 게이트웨이 테스트를 추가하고, CLJS Node suite에 workbench api/date/explore contract를 포함했습니다.
+- CI에 웹 CLJS·실제 브라우저 테스트 작업을 추가했고, 아키텍처에 Core/Knowledge/Life/Clients 제품 책임과 구 Workbench 자산 계승 판정을 기록했습니다.
+
+### Fixed
+
+- Planning 실험 화면의 후보 위치·채택 표기·지식 오류 처리, Resume 순서·malformed props, Calendar 자정·선택 출현, 태블릿 drawer 폭 0 문제를 수정했습니다.
+- 실제 Galaxy S24 Ultra 확인에서 Chrome 완전 종료 후 로그인 화면으로 돌아가는 현상을 세션 유형 표시로 드러냈습니다. 기억된 로그인은 전체 브라우저 재시작 후에도 유지됨을 재현 테스트로 확인했으며, `이번만` 로그인은 설계상 브라우저 종료 시 사라집니다.
+
 ## [0.1.0] - 2026-12-25
 
 M0~M4(`TX-001`~`TX-030`) 완료 기준선 — 5원소 커널과 운영·백업 경계가 모두 갖춰진 첫 상주 배포 가능 릴리스.

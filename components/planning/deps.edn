@@ -1,0 +1,4 @@
+{:paths ["src"]
+ :deps {metosin/malli {:mvn/version "0.20.0"}
+        quicksilver/proto {:local/root "../proto"}}
+ :aliases {:test {:extra-paths ["test"]}}}
