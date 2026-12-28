@@ -8,7 +8,7 @@
             [quicksilver.ttt.api :as ttt]
             [quicksilver.ui.api :as ui]))
 
-(def workbench-mode [:enum :today :capture :resume :calendar :effort :horizon])
+(def workbench-mode [:enum :today :capture :resume :calendar :effort :horizon :lab])
 (def local-hm [:re #"\d{2}:\d{2}"])
 (def candidate-action-kind [:enum :main :precheck])
 (def theme-mode ui/theme-mode)
@@ -186,10 +186,17 @@
    [:calendar/data [:maybe day-view]]
    [:calendar/error [:maybe capture-error]]])
 
+(def calendar-selection-key
+  [:map {:closed true}
+   [:calendar/log-id :uuid]
+   [:calendar/day proto/iso-day]
+   [:calendar/facet [:enum :entries :checkpoints :retroactive]]])
+
 (def calendar-return
   [:map {:closed true}
    [:calendar/day proto/iso-day]
-   [:calendar/selected-id [:maybe :uuid]]])
+   [:calendar/selected-id [:maybe :uuid]]
+   [:calendar/selected-key [:maybe calendar-selection-key]]])
 
 (def calendar-state
   [:map {:closed true}
@@ -203,6 +210,7 @@
    [:calendar/week [:vector calendar-week-day]]
    [:calendar/error [:maybe capture-error]]
    [:calendar/selected-id [:maybe :uuid]]
+   [:calendar/selected-key [:maybe calendar-selection-key]]
    [:calendar/return [:maybe calendar-return]]])
 
 (def anchor-detail

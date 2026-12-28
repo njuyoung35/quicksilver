@@ -162,6 +162,78 @@
         (is (= :http/load-calendar (ffirst (effects (workbench/expand calendar
                                                                       [:effort/return-calendar])))))))))
 
+(deftest calendar-client-occurrence-key-preserves-only-the-selected-row-test
+  (let [ready (state :calendar)
+        loading (apply-patch ready (workbench/expand ready [:ui/mode-changed :calendar]))
+        request-id (get-in loading [:calendar :calendar/request-id])
+        duplicate (entry "같은 로그 두 출현" {:log/at #inst "2026-12-21T03:00:00Z"})
+        duplicate-id (:log/id duplicate)
+        days (mapv #(str "2026-12-" %) (range 21 28))
+        view-for (fn [view-day entries retro]
+                   {:day view-day
+                    :zone-id "Asia/Seoul"
+                    :focus nil
+                    :entries entries
+                    :checkpoints []
+                    :retroactive-recorded retro})
+        views (mapv (fn [week-day]
+                      (cond
+                        (= week-day "2026-12-21") (view-for week-day [duplicate] [])
+                        (= week-day "2026-12-27") (view-for week-day [] [duplicate])
+                        :else (view-for week-day [] [])))
+                    days)
+        week-state (-> loading
+                       (assoc-in [:calendar :calendar/day] "2026-12-27")
+                       (assoc-in [:calendar :calendar/view] :week))
+        loaded (apply-patch week-state
+                            (workbench/expand week-state
+                                              [:calendar/week-loaded request-id views []]))
+        selected-entry (apply-patch loaded
+                                    (workbench/expand loaded
+                                                      [:calendar/select-log
+                                                       duplicate-id
+                                                       {:calendar/log-id duplicate-id
+                                                        :calendar/day "2026-12-21"
+                                                        :calendar/facet :entries}]))
+        selected-retro (apply-patch loaded
+                                    (workbench/expand loaded
+                                                      [:calendar/select-log
+                                                       duplicate-id
+                                                       {:calendar/log-id duplicate-id
+                                                        :calendar/day "2026-12-27"
+                                                        :calendar/facet :retroactive}]))
+        entry-view (pr-str (workbench/render selected-entry))
+        retro-view (pr-str (workbench/render selected-retro))]
+    (is (state-valid? selected-entry))
+    (is (= 2 (count (re-seq #":data-testid \"calendar-record\"" entry-view))))
+    (is (= 1 (count (re-seq #":data-selected \"true\"" entry-view))))
+    (is (= 1 (count (re-seq #":data-testid \"calendar-detail\"" entry-view))))
+    (is (= 1 (count (re-seq #":data-testid \"calendar-detail-item\"" entry-view))))
+    (is (= "2026-12-21" (get-in selected-entry [:calendar :calendar/selected-key :calendar/day])))
+    (is (= :entries (get-in selected-entry [:calendar :calendar/selected-key :calendar/facet])))
+    (is (= "2026-12-27" (get-in selected-retro [:calendar :calendar/selected-key :calendar/day])))
+    (is (= :retroactive (get-in selected-retro [:calendar :calendar/selected-key :calendar/facet])))
+    (is (= 1 (count (re-seq #":data-selected \"true\"" retro-view))))
+    (is (some #(and (= :ui/scroll-to (first %))
+                    (= (str "2026-12-21|entries|" duplicate-id)
+                       (get-in % [1 :calendar-key])))
+              (effects (workbench/expand loaded
+                                         [:calendar/select-log
+                                          duplicate-id
+                                          {:calendar/log-id duplicate-id
+                                           :calendar/day "2026-12-21"
+                                           :calendar/facet :entries}]))))))
+
+(deftest calendar-today-uses-the-host-current-day-test
+  (let [calendar-state (state :calendar)
+        actions (workbench/expand calendar-state [:calendar/go-today])
+        changed (apply-patch calendar-state
+                             (workbench/expand calendar-state
+                                               [:session/today-changed "2026-12-29"]))]
+    (is (= [:host/current-day] (first (effects actions))))
+    (is (= "2026-12-29" (get-in changed [:session :session/today])))
+    (is (state-valid? changed))))
+
 (deftest horizon-is-read-only-and-keeps-query-scope-test
   (let [ready (state :today)
         actions (workbench/expand ready [:ui/mode-changed :horizon])

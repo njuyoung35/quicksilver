@@ -34,10 +34,11 @@
       (subs (.toISOString (js/Date.)) 0 10))))
 
 (defn- viewport-for [width]
-  (cond
-    (< width 768) :mobile
-    (< width 1024) :tablet
-    :else :desktop))
+  (let [{:keys [mobile tablet]} (get (ui/layout-spec) :layout/breakpoints)]
+    (cond
+      (< width mobile) :mobile
+      (< width tablet) :tablet
+      :else :desktop)))
 
 (defn- current-viewport []
   (viewport-for (.-innerWidth js/window)))
@@ -51,6 +52,7 @@
       "calendar" :calendar
       "effort" :effort
       "horizon" :horizon
+      "lab" :lab
       "today" :today
       :today)))
 
@@ -120,6 +122,7 @@
     :calendar (focus-selector! "#qs-main-content")
     :effort (focus-selector! "#qs-main-content")
     :horizon (focus-selector! "#qs-main-content")
+    :lab (focus-selector! "#qs-main-content")
     (focus-selector! "#qs-capture-body")))
 
 (defn- restore-focus! [previous next-state]
@@ -206,6 +209,13 @@
           (and (= "Escape" key-name) connection-open?)
           (do (.preventDefault event)
               (dispatch! [[:ui/close-connection]]
+                         {:replicant/trigger :quicksilver/keyboard}))
+
+          (and (= "Escape" key-name)
+               (get-in @state [:ui :ui/sidebar-open?])
+               (not= :desktop (get-in @state [:ui :ui/viewport])))
+          (do (.preventDefault event)
+              (dispatch! [[:ui/toggle-sidebar]]
                          {:replicant/trigger :quicksilver/keyboard}))
 
           (and modified?

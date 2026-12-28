@@ -114,7 +114,7 @@ async function fillActualCandidate(page) {
     await page.getByTestId(testid).fill(value);
   }
   await page.getByTestId("candidate-evaluate").click();
-  await expect(page.getByTestId("candidate-main-status")).toHaveText("차단");
+  await expect(page.getByTestId("candidate-main-status")).toHaveText("규칙상 차단");
 }
 
 function normalizeCliLogs(dayView) {
@@ -151,12 +151,39 @@ test("Resume is a real third destination with an honest empty state", async ({ p
   await expect(page.getByTestId("activity-capture")).toBeVisible();
 });
 
-test("demo candidate shows the 55/30 blocked fixture and explicit demo boundary", async ({ page }) => {
+test("Today keeps Planning experimental and the lab boundary is explicit", async ({ page }) => {
   await page.goto("/", { waitUntil: "networkidle" });
+  await expect(page.getByTestId("today-view")).toBeVisible();
+  await expect(page.getByTestId("candidate-card")).toHaveCount(0);
+  await expect(page.getByTestId("candidate-name")).toHaveCount(0);
+  await page.getByTestId("open-lab").click();
+  await expect(page.getByTestId("lab-view")).toBeVisible();
+  await expect(page.getByTestId("lab-heading")).toHaveText("Planning 실험 표면");
+  await expect(page.getByTestId("lab-boundary")).toContainText("Today 기본 화면과 분리");
+  await expect(page.getByTestId("candidate-card")).toBeVisible();
+  await expect(page.getByTestId("candidate-heading")).toContainText("세션 조건으로 평가한 후보");
+  await expect(page.getByTestId("candidate-main-task-state")).toContainText("저장된 채택 아님");
+  await expect(page.getByTestId("candidate-main-task-state")).not.toContainText("계획: 채택됨");
+  await page.getByTestId("activity-today").click();
+  await expect(page.getByTestId("today-view")).toBeVisible();
+  await expect(page.getByTestId("candidate-card")).toHaveCount(0);
+});
+
+test("knowledge failure limits candidate judgment instead of guessing", async ({ page }) => {
+  await page.route("**/knowledge/planning.edn", (route) =>
+    route.fulfill({ status: 404, contentType: "text/plain", body: "missing" }));
+  await page.goto("/?view=lab", { waitUntil: "networkidle" });
+  await page.getByTestId("candidate-load-demo").click();
+  await expect(page.getByTestId("candidate-main-status")).toHaveText("지식 정본 오류");
+  await expect(page.getByTestId("candidate-main-status")).not.toContainText("규칙상 가능");
+});
+
+test("demo candidate shows the 55/30 blocked fixture and explicit demo boundary", async ({ page }) => {
+  await page.goto("/?view=lab", { waitUntil: "networkidle" });
   await expect(page.getByTestId("candidate-status")).toHaveText("미확인");
   await page.getByTestId("candidate-load-demo").click();
-  await expect(page.getByTestId("candidate-main-status")).toHaveText("차단");
-  await expect(page.getByTestId("candidate-precheck-status")).toHaveText("가능");
+  await expect(page.getByTestId("candidate-main-status")).toHaveText("규칙상 차단");
+  await expect(page.getByTestId("candidate-precheck-status")).toHaveText("규칙상 가능");
   await expect(page.getByTestId("candidate-window-summary")).toContainText("가용 합계 55분 · 최장 연속 30분");
   await expect(page.getByTestId("candidate-window-summary")).toContainText("점유 65분 · 겹침 10분");
   await expect(page.getByTestId("candidate-main-reasons")).toContainText("연속 가용 구간 · 연속 구간 부족");
@@ -166,7 +193,7 @@ test("demo candidate shows the 55/30 blocked fixture and explicit demo boundary"
   await expect(page.getByTestId("candidate-name")).not.toBeVisible();
 
   await page.getByTestId("candidate-call-cancelled").check();
-  await expect(page.getByTestId("candidate-main-status")).toHaveText("가능");
+  await expect(page.getByTestId("candidate-main-status")).toHaveText("규칙상 가능");
   await expect(page.getByTestId("candidate-window-summary")).toContainText("가용 합계 65분 · 최장 연속 40분");
   await expect(page.getByTestId("candidate-window-summary")).toContainText("점유 55분");
 
@@ -210,9 +237,9 @@ test("candidate and Resume cards hold across all five viewport widths", async ({
     const radius = await item.evaluate((element) => getComputedStyle(element).borderRadius);
     expect(radius).toBe("12px");
 
-    await page.goto("/", { waitUntil: "networkidle" });
+    await page.goto("/?view=lab", { waitUntil: "networkidle" });
     await page.getByTestId("candidate-load-demo").click();
-    await expect(page.getByTestId("candidate-main-status")).toHaveText("차단");
+    await expect(page.getByTestId("candidate-main-status")).toHaveText("규칙상 차단");
     const candidateOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -241,10 +268,10 @@ test("precheck completion leaves the main task open and Resume stores the eviden
     },
   });
 
-  await page.goto("/", { waitUntil: "networkidle" });
+  await page.goto("/?view=lab", { waitUntil: "networkidle" });
   await connectBoth(page);
   await fillActualCandidate(page);
-  await expect(page.getByTestId("candidate-precheck-status")).toHaveText("가능");
+  await expect(page.getByTestId("candidate-precheck-status")).toHaveText("규칙상 가능");
   await page.getByTestId("candidate-precheck-record-button").click();
   await expect(page.getByTestId("capture-context")).toContainText("10분 읽기 점검");
   await page.getByTestId("capture-input").fill(body);
@@ -270,11 +297,13 @@ test("precheck completion leaves the main task open and Resume stores the eviden
   });
   expect(saved["log/props"]["planning/action-kind"]).not.toBe("main");
 
-  await page.getByTestId("activity-today").click();
+  await page.getByTestId("open-lab").click();
+  await expect(page.getByTestId("lab-view")).toBeVisible();
   await expect(page.getByTestId("candidate-precheck-record")).toContainText("최근 기록: 완료 · 10분");
   await expect(page.getByTestId("candidate-main-record")).toContainText("기록 없음 · 실제 소요 미상");
   await expect(page.getByTestId("candidate-main-task-state")).toContainText("Task 상태: open");
-  await expect(page.getByTestId("candidate-main-status")).toHaveText("차단");
+  await expect(page.getByTestId("candidate-main-status")).toHaveText("규칙상 차단");
+  await page.getByTestId("activity-today").click();
   await expect(page.getByTestId("timeline-item").filter({ hasText: body })).toBeVisible();
 
   await page.getByTestId("activity-resume").click();

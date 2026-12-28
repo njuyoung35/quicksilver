@@ -39,7 +39,9 @@
                         ["--qs-activity-width" "--qs-sidebar-width"
                          "--qs-main-reading-max" "--qs-bottom-nav-height"])))
     (is (= "0px" (get (ui/layout-vars :mobile) "--qs-activity-width")))
-    (is (= "0px" (get (ui/layout-vars :tablet) "--qs-sidebar-width")))))
+    (is (= "0px" (get (ui/layout-vars :tablet) "--qs-sidebar-width")))
+    (is (= "92vw" (get (ui/layout-vars :tablet) "--qs-sidebar-drawer-width")))
+    (is (= "360px" (get (ui/layout-vars :tablet) "--qs-sidebar-drawer-max-width")))))
 
 (deftest theme-vars-use-the-approved-role-values-and-contrast-test
   (testing "role colors are exact and complete"

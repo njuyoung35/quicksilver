@@ -441,16 +441,22 @@
                                    {:kind :network
                                     :message "임박한 작업을 불러오지 못했습니다."}]]))))))
 
-(defn- scroll-to-calendar-record! [_ctx {:keys [log-id]}]
+(defn- scroll-to-calendar-record! [_ctx {:keys [log-id calendar-key]}]
   (when (or (string? log-id) (uuid? log-id))
     (js/setTimeout
      (fn []
        (when-let [node (js/document.querySelector
-                        (str "[data-testid=\"calendar-record\"][data-log-id=\"" log-id "\"]"))]
+                        (if (string? calendar-key)
+                          (str "[data-testid=\"calendar-record\"][data-calendar-key=\"" calendar-key "\"]")
+                          (str "[data-testid=\"calendar-record\"][data-log-id=\"" log-id "\"]")))]
          (.scrollIntoView node #js {:block "center" :behavior "smooth"})
          (when (fn? (.-focus node))
            (.focus node #js {:preventScroll true}))))
      0)))
+
+(defn- current-local-day [zone]
+  (let [{:keys [year month day]} (zoned-parts (js/Date.) zone)]
+    (str year "-" (if (< month 10) "0" "") month "-" (if (< day 10) "0" "") day)))
 
 (defn- capture-payload [system body props]
   (let [zone (get-in @system [:session :session/zone])
@@ -802,6 +808,14 @@
    :host/resolve-candidate-window
    (fn [ctx system request]
      (resolve-candidate-window! ctx system request)
+     nil)
+
+   :host/current-day
+   (fn [ctx system _]
+     (let [zone (get-in @system [:session :session/zone])
+           day (current-local-day (or zone "UTC"))]
+       (dispatch! ctx [[:session/today-changed day]
+                       [:calendar/date-changed day]]))
      nil)
 
    :http/load-calendar

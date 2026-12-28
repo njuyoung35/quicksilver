@@ -348,3 +348,26 @@
   font-size: 0.85rem;
   line-height: 1.4;
 }
+
+.qs-calendar-detail-item { list-style: none; margin: 12px 0 16px; }
+
+@layer app {
+  .qs-app[data-viewport="tablet"] .qs-sidebar {
+    position: fixed;
+    left: 0;
+    top: var(--qs-titlebar-height);
+    bottom: 0;
+    z-index: 40;
+    width: min(var(--qs-sidebar-drawer-width), var(--qs-sidebar-drawer-max-width));
+    max-width: var(--qs-sidebar-drawer-max-width);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  }
+  .qs-sidebar-backdrop {
+    position: fixed;
+    inset: var(--qs-titlebar-height) 0 0 0;
+    z-index: 30;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+}

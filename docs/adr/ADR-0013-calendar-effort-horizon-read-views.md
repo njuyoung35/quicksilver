@@ -88,3 +88,10 @@ Today는 한 날짜의 기록에 집중하고 Resume은 저장된 계획 근거�
   경계를 웹에 노출한다. 기존 CLI/admin 경로에 남긴다.
 - **모바일 전용 목적지 6개:** 하단 내비게이션의 세 동작을 유지하고 탐색
   모드는 상단 44px 전환으로 분리한다. Atlas는 M5에서 숨긴다.
+
+## 개정: Issue #10 D3·R3/R6 (2026-12-28)
+
+- **현재 지칭만 따른다(D3).** Calendar·Effort에서 앵커를 여는 연결은 현재 `/q/resolve`·`/q/refs` 해석만 사용하고, 화면에서 `현재 지칭 해석`임을 명시한다. 과거 기록의 대상·소유 관계를 확정하지 않으며, 과거 identity 엔진·새 라우트·리비전을 추가하지 않는다.
+- **Calendar 선택 출현을 구분한다(R6-D).** 선택은 primary log UUID에 client view-day/facet을 더한 세션 키로 보관해 같은 로그가 주간에 발생·적재 두 출현으로 나타나도 실제 선택 행만 복원·스크롤·포커스한다. 영속 스키마는 바꾸지 않는다. 상세는 긴 목록 끝이 아니라 선택 행 바로 뒤에 렌더한다(R3-D).
+- **자정·태블릿.** Calendar `오늘`은 host의 현재 현지 날짜로 재계산하고(R6-E), tablet drawer는 `components/ui`의 `layout-spec` drawer 토큰(92vw·최대 360px)을 사용하며 titlebar 상태·backdrop·Escape가 실제 기하와 일치한다(R3-A/B). core breakpoint도 같은 layout spec을 읽는다.
+- **Effort 목록 한계.** `/q/anchors` 목록은 지칭을 반환하지 않으므로 선택 전 항목은 UUID로 표시한다. 선택한 앵커는 이미 로딩한 상세의 기존 지칭을 보여주고, 목록 한계와 검색·상세 접근을 UI에 명시한다. 새 API를 추가하지 않는다(R3-C).

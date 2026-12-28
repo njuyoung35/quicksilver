@@ -16,6 +16,7 @@
     :calendar "Calendar"
     :effort "Effort"
     :horizon "Horizon"
+    :lab "실험"
     (name mode)))
 
 (defn- weekday-label [weekday]
@@ -90,6 +91,11 @@
       (when-not mobile?
         [:span {:class "qs-titlebar-mode"} (mode-label (:mode state))])]
      [:div {:class "qs-titlebar-actions"}
+      (ui/button {:class "qs-button qs-button-quiet"
+                  :aria-label "실험 기능"
+                  :data-testid "open-lab"
+                  :on {:click [:ui/mode-changed :lab]}}
+                 ["실험"])
       (ui/button {:class "qs-button qs-button-quiet"
                   :aria-label "연결 설정"
                   :data-testid "connection-open"
@@ -190,7 +196,7 @@
                    :on {:click [:ui/open-connection]}}
                   ["연결 설정"])]]]))
 
-(declare capture-sidebar resume-sidebar capture-outbox-view calendar-sidebar effort-sidebar horizon-sidebar)
+(declare capture-sidebar resume-sidebar capture-outbox-view calendar-sidebar effort-sidebar horizon-sidebar lab-sidebar)
 
 (defn- sidebar [state]
   (case (:mode state)
@@ -199,6 +205,7 @@
     :calendar (calendar-sidebar state)
     :effort (effort-sidebar state)
     :horizon (horizon-sidebar state)
+    :lab (lab-sidebar state)
     (capture-sidebar state)))
 
 (defn- capture-sidebar [state]
@@ -506,12 +513,24 @@
                 :data-testid "timeline-item"}]
           (timeline-item-content entry))))
 
-(defn- calendar-record [calendar entry]
+(defn- calendar-key-string [day facet id]
+  (str day "|" (name facet) "|" id))
+
+(defn- calendar-record-selected? [calendar entry day facet]
+  (let [selection-key (:calendar/selected-key calendar)]
+    (if (and selection-key (uuid? (:calendar/log-id selection-key)))
+      (and (= (:calendar/log-id selection-key) (:log/id entry))
+           (= (:calendar/day selection-key) day)
+           (= (:calendar/facet selection-key) facet))
+      (= (:log/id entry) (:calendar/selected-id calendar)))))
+
+(defn- calendar-record [calendar entry day facet]
   (let [kind (:log/kind entry)
-        selected? (= (:log/id entry) (:calendar/selected-id calendar))]
+        selected? (calendar-record-selected? calendar entry day facet)]
     (into [:li {:class (str "qs-timeline-item qs-calendar-record qs-kind-" (name kind)
                             (when selected? " is-selected"))
                 :data-log-id (str (:log/id entry))
+                :data-calendar-key (calendar-key-string day facet (:log/id entry))
                 :data-kind (name kind)
                 :data-testid "calendar-record"
                 :tabindex -1
@@ -522,7 +541,10 @@
                     (ui/button {:class "qs-button qs-button-secondary"
                                 :data-testid "calendar-select"
                                 :aria-pressed (str selected?)
-                                :on {:click [:calendar/select-log (:log/id entry)]}}
+                                :on {:click [:calendar/select-log (:log/id entry)
+                                             {:calendar/log-id (:log/id entry)
+                                              :calendar/day day
+                                              :calendar/facet facet}]}}
                                [(if selected? "선택됨" "선택")])]]))))
 
 (defn- retroactive-projections [logs zone]
@@ -678,7 +700,7 @@
   (case condition
     :membership "계획 포함"
     :revision "계획 판"
-    :plan-state "계획 채택"
+    :plan-state "세션 후보 상태"
     :task-state "Task 상태"
     :prerequisites "선행 준비"
     :resources "장비"
@@ -691,7 +713,7 @@
     :absent "포함되지 않음"
     :current "현재 판"
     :superseded "대체됨"
-    :adopted "채택됨"
+    :adopted "세션 후보로 평가(저장 아님)"
     :draft "초안"
     :paused "일시 중지"
     :open "열림"
@@ -709,17 +731,19 @@
 
 (defn- candidate-state-label [decision knowledge]
   (cond
+    (= :error (:knowledge/status knowledge)) "지식 정본 오류"
     (not= :loaded (:knowledge/status knowledge)) "규칙 확인 중"
     (and (map? decision) (false? (:ok decision))) "판단 오류"
     (nil? decision) "미확인"
     :else (case (:decision/state decision)
-            :blocked "차단"
+            :blocked "규칙상 차단"
             :unknown "미확인"
-            :eligible "가능"
+            :eligible "규칙상 가능"
             "미확인")))
 
 (defn- candidate-state-class [decision knowledge]
   (cond
+    (= :error (:knowledge/status knowledge)) "is-blocked"
     (not= :loaded (:knowledge/status knowledge)) "is-unknown"
     (and (map? decision) (false? (:ok decision))) "is-blocked"
     (nil? decision) "is-unknown"
@@ -855,7 +879,7 @@
         "M5는 연속 필요 여부와 무관하게 하나의 연속 가용 구간만 채웁니다."])
      [:p {:class "qs-meta-text"
           :data-testid (str testid-prefix "-task-state")}
-      "Task 상태: open (세션 임시) · 계획: 채택됨 · 현재 판"]
+      "Task 상태: open (세션 임시) · 계획: 세션 후보(저장된 채택 아님) · 현재 판"]
      [:p {:class "qs-candidate-record-line"
           :data-testid (str testid-prefix "-record")}
       (candidate-action-record-label record)]
@@ -1113,12 +1137,12 @@
             :data-testid "candidate-card"}
            [[:div {:class "qs-candidate-head"}
              [:div {}
-              [:p {:class "qs-eyebrow"} "오늘의 후보"]
+              [:p {:class "qs-eyebrow"} "실험 · 세션 후보"]
               [:h2 {:class "qs-section-title"} "오늘의 후보를 나중에 보기로 표시했습니다."]]
              (ui/badge {:class "qs-candidate-state is-unknown" :data-testid "candidate-status"}
                        "나중에 보기")]
             [:p {:class "qs-meta-text"}
-             "세션 표시만 바뀌었습니다. 계획·Task·기록은 자동으로 변경되지 않았습니다."]
+             "세션 후보 표시만 바뀌었습니다. 저장된 계획·Task·기록은 자동으로 변경되지 않았습니다."]
             (ui/button {:class "qs-button qs-button-secondary"
                         :data-testid "candidate-reconsider"
                         :on {:click [:candidate/reconsider]}}
@@ -1136,15 +1160,15 @@
       (ui/card {:class "qs-candidate-card" :data-testid "candidate-card"}
                [[:div {:class "qs-candidate-head"}
                  [:div {}
-                  [:p {:class "qs-eyebrow"} "오늘의 후보"]
+                  [:p {:class "qs-eyebrow"} "실험 · 세션 후보"]
                   [:h2 {:class "qs-section-title" :data-testid "candidate-heading"}
-                   "지금 할 수 있는 작은 행동"]]
+                   "세션 조건으로 평가한 후보"]]
                  (ui/badge {:class (str "qs-candidate-state "
                                         (candidate-state-class decision knowledge))
                             :data-testid "candidate-status"}
                            (candidate-state-label decision knowledge))]
                 [:p {:class "qs-meta-text"}
-                 "세션 안의 임시 계획 판과 Task에 대한 판단입니다. 저장된 계획을 만들거나 일정을 확정하지 않습니다."]
+                 "세션 로컬 후보 조건에 대한 실험적 판단입니다. 계획을 채택하거나 일정·수행·적합성을 확정하지 않으며 저장하지 않습니다."]
                 [:div {:class "qs-candidate-demo-bar"}
                  (ui/button {:class "qs-button qs-button-secondary"
                              :data-testid "candidate-load-demo"
@@ -1196,6 +1220,40 @@
                   [:p {:class "qs-meta-text" :data-testid "candidate-selection"}
                    (str "세션 선택: " (candidate-api/action-kind-label selected))])]))))
 
+(defn- lab-view [state]
+  [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
+          :data-testid "lab-view"}
+   [:div {:class "qs-content qs-lab-content"}
+    [:div {:class "qs-page-heading"}
+     [:p {:class "qs-eyebrow"} "실험 기능"]
+     [:h1 {:class "qs-page-title" :data-testid "lab-heading"} "Planning 실험 표면"]
+     [:p {:class "qs-page-lede"}
+      "가용 시간·예상 소요·후보 판단을 세션 안에서만 평가합니다. 기록된 채택·수행·적합성 판단이나 저장된 계획을 만들지 않으며, 실제 기록은 기존 Capture/Resume log props로 명시적으로 남깁니다."]]
+    [:div {:class "qs-callout qs-callout-stack" :role "note" :data-testid "lab-boundary"}
+     [:p {:class "qs-callout-text"}
+      "이 화면은 실험적입니다. Today 기본 화면과 분리되어 있으며, 세션 후보 입력과 선택은 저장되지 않습니다. 후보를 기록해도 그것은 명시적 실행 기록이지 계획 채택이나 실제 수행의 자동 증거가 아닙니다."]]
+    (candidate-card state)]])
+
+(defn- lab-sidebar [_state]
+  [:aside {:class "qs-sidebar" :aria-label "실험 기능 보조 정보"}
+   [:div {:class "qs-sidebar-inner"}
+    [:div {:class "qs-sidebar-heading"} "실험 기능"]
+    [:p {:class "qs-sidebar-copy"}
+     "Planning 후보·가용 구간·예상 소요는 세션 로컬 평가입니다. Today의 일상 타임라인과 분리합니다."]
+    [:section {:class "qs-sidebar-section"}
+     [:h2 {:class "qs-sidebar-section-title"} "경계"]
+     [:p {:class "qs-meta-text"}
+      "후보 선택·평가·defer는 이 세션의 표시일 뿐 저장된 계획·채택·수행 상태가 아닙니다."]
+     [:p {:class "qs-meta-text"}
+      "실제 기록과 Resume은 기존 Capture의 :planning/* log props를 통해서만 남습니다."]
+     [:p {:class "qs-meta-text"}
+      "가상 예시는 실제 일정이나 개인 기록과 섞이지 않습니다."]]
+    [:section {:class "qs-sidebar-section"}
+     [:h2 {:class "qs-sidebar-section-title"} "탐색"]
+     (ui/button {:class "qs-button qs-button-secondary"
+                 :on {:click [:ui/mode-changed :today]}}
+                ["Today로 돌아가기"])]]])
+
 (defn- today-view [state]
   (let [today (:today state)
         read? (get-in state [:connection :connection/read-configured?])
@@ -1213,8 +1271,6 @@
        [:p {:class "qs-page-lede"}
         (str "조회 시간대: " (:today/zone today)
              " · 기록 당시의 :log/tz는 그대로 보존됩니다.")]]
-      (when today?
-        (candidate-card state))
       [:section {:class "qs-timeline-area" :data-testid "today-timeline"}
        [:div {:class "qs-section-heading"}
         [:h2 {:class "qs-section-title" :id "qs-timeline-heading"} "타임라인"]]
@@ -1234,6 +1290,8 @@
    (ui/button {:class "qs-button qs-button-secondary"
                :on {:click [:ui/open-connection]}}
               ["연결 설정"])])
+
+(declare calendar-selected-detail)
 
 (defn- calendar-mode-day-button [state day]
   (let [calendar (:calendar state)
@@ -1288,7 +1346,7 @@
                  ["Week"])
       (ui/button {:class "qs-button qs-button-secondary"
                   :data-testid "calendar-today"
-                  :on {:click [:calendar/date-changed (get-in state [:session :session/today])]}}
+                  :on {:click [:calendar/go-today]}}
                  ["오늘"])
       (ui/button {:class "qs-button qs-button-secondary"
                   :disabled (or (not read?) loading?)
@@ -1296,29 +1354,50 @@
                   :on {:click [:calendar/reload]}}
                  ["새로고침"])]]))
 
-(defn- calendar-record-section [calendar title items testid & [note]]
+(defn- calendar-record-section [state title items testid day facet & [note]]
   (when (seq items)
-    [:section {:class "qs-timeline-section" :data-testid testid}
-     [:div {:class "qs-section-heading"}
-      [:h2 {:class "qs-section-title"} title]
-      (ui/badge {:class "qs-count-badge"} (str (count items)))]
-     (when note
-       [:p {:class "qs-meta-text"} note])
-     (into [:ol {:class "qs-timeline"}]
-           (map #(calendar-record calendar %) items))]))
+    (let [calendar (:calendar state)]
+      [:section {:class "qs-timeline-section" :data-testid testid}
+       [:div {:class "qs-section-heading"}
+        [:h2 {:class "qs-section-title"} title]
+        (ui/badge {:class "qs-count-badge"} (str (count items)))]
+       (when note
+         [:p {:class "qs-meta-text"} note])
+       (into [:ol {:class "qs-timeline"}]
+             (mapcat (fn [entry]
+                       (cond-> [(calendar-record calendar entry day facet)]
+                         (calendar-record-selected? calendar entry day facet)
+                         (conj [:li {:class "qs-calendar-detail-item"
+                                     :data-testid "calendar-detail-item"}
+                                (calendar-selected-detail state)])))
+                     items))])))
 
 (defn- calendar-data-entries [data]
   (when data
     (let [projection (today-projection data)]
       (concat (:entries projection) (:checkpoints projection) (:retroactive projection)))))
 
+(defn- calendar-day-data [calendar day]
+  (if (= :week (:calendar/view calendar))
+    (some (fn [week-day]
+            (when (= day (:calendar/day week-day))
+              (:calendar/data week-day)))
+          (:calendar/week calendar))
+    (when (= day (:calendar/day calendar))
+      (:calendar/data calendar))))
+
 (defn- calendar-selected-entry [calendar]
-  (some (fn [entry]
-          (when (= (:log/id entry) (:calendar/selected-id calendar))
-            entry))
-        (concat (mapcat calendar-data-entries
-                        (keep :calendar/data (:calendar/week calendar)))
-                (calendar-data-entries (:calendar/data calendar)))))
+  (if-let [selection-key (:calendar/selected-key calendar)]
+    (let [data (calendar-day-data calendar (:calendar/day selection-key))
+          projection (when data (today-projection data))]
+      (some #(when (= (:calendar/log-id selection-key) (:log/id %)) %)
+            (get projection (:calendar/facet selection-key))))
+    (some (fn [entry]
+            (when (= (:log/id entry) (:calendar/selected-id calendar))
+              entry))
+          (concat (mapcat calendar-data-entries
+                          (keep :calendar/data (:calendar/week calendar)))
+                  (calendar-data-entries (:calendar/data calendar))))))
 
 (defn- mention-label [mention-key]
   (let [[scheme value] (str/split mention-key #":" 2)]
@@ -1351,15 +1430,18 @@
                    (str "출처 log " (:log/id entry))]
                   (when (seq mentions)
                     [:section {:class "qs-calendar-ments"}
-                     [:h3 {:class "qs-field-label"} "이 기록의 앵커 지칭"]
+                     [:h3 {:class "qs-field-label"} "본문의 앵커 지칭 (현재 해석)"]
                      (into [:div {:class "qs-capture-actions"}]
                            (map (fn [mention-key]
                                   (ui/button {:class "qs-button qs-button-secondary"
                                               :data-testid "calendar-anchor-link"
                                               :data-mention mention-key
                                               :on {:click [:calendar/open-mention mention-key]}}
-                                             [(str (mention-label mention-key) " Effort에서 열기")]))
+                                             [(str (mention-label mention-key) " 현재 지칭으로 열기")]))
                                 mentions))])
+                  (when (seq mentions)
+                    [:p {:class "qs-meta-text" :data-testid "calendar-mention-current-note"}
+                     "이 동작은 현재 지칭 해석으로 앵커를 찾습니다. 기록 당시의 대상·소유 관계를 확정하지 않습니다."])
                   (when (empty? mentions)
                     [:p {:class "qs-meta-text"}
                      "본문에 앵커 지칭이 없습니다. Effort에서 직접 검색할 수 있습니다."])
@@ -1390,18 +1472,17 @@
                        (ui/card {:class "qs-focus-card"}
                                 [[:h2 {:class "qs-section-title"} "이 날의 초점"]
                                  [:p {:class "qs-focus-text"} (:focus projection)]]))
-                     (calendar-record-section calendar "기록" (:entries projection)
-                                              "calendar-entries")
-                     (calendar-record-section calendar "체크포인트" (:checkpoints projection)
-                                              "calendar-checkpoints")
-                     (calendar-record-section calendar "소급 기록" (:retroactive projection)
-                                              "calendar-retroactive"
+                     (calendar-record-section state "기록" (:entries projection)
+                                              "calendar-entries" (:calendar/day calendar) :entries)
+                     (calendar-record-section state "체크포인트" (:checkpoints projection)
+                                              "calendar-checkpoints" (:calendar/day calendar) :checkpoints)
+                     (calendar-record-section state "소급 기록" (:retroactive projection)
+                                              "calendar-retroactive" (:calendar/day calendar) :retroactive
                                               "다른 날짜에 발생했지만 이 날짜에 적재된 기록입니다.")]))
       (calendar-empty))))
 
 (defn- calendar-week-day-card [state week-day]
-  (let [calendar (:calendar state)
-        day (:calendar/day week-day)
+  (let [day (:calendar/day week-day)
         data (:calendar/data week-day)
         projection (when data (today-projection data))
         entry-count (if projection
@@ -1427,14 +1508,14 @@
        (into [:div {:class "qs-week-day-body"}]
              (remove nil?
                      [(when (seq (:entries projection))
-                        (calendar-record-section calendar "기록" (:entries projection)
-                                                 "week-entries"))
+                        (calendar-record-section state "기록" (:entries projection)
+                                                 "week-entries" day :entries))
                       (when (seq (:checkpoints projection))
-                        (calendar-record-section calendar "체크포인트" (:checkpoints projection)
-                                                 "week-checkpoints"))
+                        (calendar-record-section state "체크포인트" (:checkpoints projection)
+                                                 "week-checkpoints" day :checkpoints))
                       (when (seq (:retroactive projection))
-                        (calendar-record-section calendar "소급" (:retroactive projection)
-                                                 "week-retroactive"))])))
+                        (calendar-record-section state "소급" (:retroactive projection)
+                                                 "week-retroactive" day :retroactive))])))
      (ui/button {:class "qs-button qs-button-quiet"
                  :data-testid "calendar-week-open-day"
                  :on {:click [:calendar/open-day day]}}
@@ -1483,8 +1564,7 @@
                         :on {:click [:ui/open-connection]}}
                        ["연결 설정"]))]]
         (= :week (:calendar/view calendar)) (calendar-week-content state)
-        :else (calendar-day-content state))
-      (calendar-selected-detail state)]]))
+        :else (calendar-day-content state))]]))
 
 (defn- calendar-sidebar [state]
   (let [calendar (:calendar state)
@@ -1509,7 +1589,7 @@
              " · 주간 경계는 현지 날짜 기준입니다.")]
        (ui/button {:class "qs-button qs-button-secondary"
                    :data-testid "sidebar-calendar-today"
-                   :on {:click [:calendar/date-changed (get-in state [:session :session/today])]}}
+                   :on {:click [:calendar/go-today]}}
                   ["오늘로 이동"])]
       [:section {:class "qs-sidebar-section" :aria-labelledby "qs-calendar-side-connection"}
        [:h2 {:id "qs-calendar-side-connection" :class "qs-sidebar-section-title"} "연결"]
@@ -1535,8 +1615,11 @@
         (some-> (pick :label) :desig/value))))
 
 (defn- effort-anchor-list-item [state anchor]
-  (let [selected? (= (:anchor/id anchor)
-                     (get-in state [:effort :effort/selected-id]))
+  (let [effort (:effort state)
+        selected? (= (:anchor/id anchor) (:effort/selected-id effort))
+        detail (when (and selected? (= :loaded (:effort/detail-status effort)))
+                 (:effort/detail effort))
+        sign (when detail (effort-anchor-sign (:desigs detail)))
         merged-into (:anchor/merged-into anchor)]
     [:li {:class "qs-anchor-item"}
      [:div {:class "qs-anchor-item-head"}
@@ -1546,7 +1629,8 @@
                 :data-testid "effort-anchor"
                 :data-anchor-id (str (:anchor/id anchor))
                 :on {:click [:effort/select (:anchor/id anchor)]}}
-       [:span {:class "qs-anchor-id"} (short-id (:anchor/id anchor))]
+       [:span {:class "qs-anchor-id" :title (str (:anchor/id anchor))}
+        (or sign (short-id (:anchor/id anchor)))]
        (ui/badge {:class "qs-anchor-status"} (effort-status-label (:anchor/status anchor)))]]
      (when (seq (:anchor/tags anchor))
        (tag-nodes (:anchor/tags anchor)))
@@ -1564,6 +1648,8 @@
                (ui/badge {:class "qs-count-badge"} (str (count (:effort/anchors effort))))]
               [:p {:class "qs-meta-text"}
                "앵커를 모두 프로젝트로 분류하지 않습니다. 상태·태그·병합 출처를 그대로 표시합니다."]
+              [:p {:class "qs-meta-text" :data-testid "effort-anchor-list-note"}
+               "목록 응답에는 지칭이 포함되지 않아 선택하지 않은 앵커는 UUID로 표시합니다. 기존 핸들·코드·라벨은 위 검색이나 선택한 앵커 상세에서 확인할 수 있습니다."]
               (cond
                 (not read?) [:p {:class "qs-meta-text"} "읽기 토큰을 연결하면 앵커 목록을 불러옵니다."]
                 (= status :loading) [:p {:class "qs-meta-text"} "앵커 목록을 불러오는 중…"]
@@ -1613,13 +1699,14 @@
 
       (= status :resolved)
       [:p {:class "qs-meta-text" :data-testid "effort-resolve-note"}
-       "지칭을 활성 앵커로 확인했습니다."]
+       "현재 지칭을 활성 앵커로 확인했습니다. 과거 기록의 대상·소유 관계를 확정한 것은 아닙니다."]
 
       (= status :redirected)
       [:p {:class "qs-meta-text" :data-testid "effort-resolve-note"}
-       (str "출처: " (name (:via result))
+       (str "현재 지칭 해석 출처: " (name (:via result))
             (when (seq (:redirect-chain result))
-              (str " · " (clojure.string/join " → " (map short-id (:redirect-chain result))))))]
+              (str " · " (clojure.string/join " → " (map short-id (:redirect-chain result)))))
+            " · 과거 기록의 대상·소유 관계를 확정한 것은 아닙니다.")]
 
       :else nil)))
 
@@ -1631,7 +1718,7 @@
       [:h2 {:class "qs-section-title"} "관련 기록"]
       (ui/badge {:class "qs-count-badge"} (str (or (:count refs) 0)))]
      [:p {:class "qs-meta-text"}
-      "조회 범위: 현재 읽기 자격으로 /q/refs의 최대 200건을 봅니다. 이 목록은 앵커 지칭과 관련된 기록만 보여줍니다."]
+      "조회 범위: 현재 읽기 자격으로 /q/refs의 최대 200건을 봅니다. 이 목록은 현재 지칭 해석으로 연결된 기록이며 기록 당시의 대상·소유 관계를 확정하지 않습니다."]
      (cond
        (= :loading (:effort/refs-status effort))
        [:p {:class "qs-meta-text"} "관련 기록을 불러오는 중…"]
@@ -1658,7 +1745,9 @@
                            " · 원본 log " (:log/id entry))]
                      (ui/button {:class "qs-button qs-button-secondary"
                                  :data-testid "effort-open-log"
-                                 :on {:click [:effort/open-log (:log/day entry) (:log/id entry)]}}
+                                 :on {:click [:effort/open-log (:log/day entry) (:log/id entry)
+                                              (if (= :checkpoint (:log/kind entry))
+                                                :checkpoints :entries)]}}
                                 ["Calendar에서 보기"])])
                   logs)))]))
 
@@ -1987,10 +2076,20 @@
   (let [props (:log/props entry)
         when-info (candidate-api/log-local-day-time
                    entry (get-in state [:session :session/display-zone]))
-        resume (:planning/resume props)
-        spent (:planning/spent-min props)
-        action-kind (:planning/action-kind props)
-        action-title (:planning/action props)]
+        resume (when (and (string? (:planning/resume props))
+                          (not (str/blank? (:planning/resume props))))
+                 (:planning/resume props))
+        spent (when (and (integer? (:planning/spent-min props))
+                         (pos? (:planning/spent-min props)))
+                (:planning/spent-min props))
+        outcome (when (contains? #{:completed :incomplete :not-started}
+                                 (:planning/outcome props))
+                  (:planning/outcome props))
+        action-kind (when (contains? #{:main :precheck} (:planning/action-kind props))
+                      (:planning/action-kind props))
+        action-title (when (and (string? (:planning/action props))
+                                (not (str/blank? (:planning/action props))))
+                       (:planning/action props))]
     (ui/card {:class "qs-resume-item"
               :data-testid "resume-item"
               :data-log-id (str (:log/id entry))
@@ -2012,11 +2111,11 @@
                   (ui/badge {:class "qs-candidate-selected"} "본 검사와 별개"))]]
               (when action-title
                 [:p {:class "qs-meta-text"} (str "행동: " action-title)])
-              (when (or spent (:planning/outcome props))
+              (when (or spent outcome)
                 [:p {:class "qs-meta-text"}
-                 (str "실제 기록: " (candidate-outcome-label (:planning/outcome props))
+                 (str "실제 기록: " (candidate-outcome-label outcome)
                       (when spent (str " · " spent "분")))])
-              (when-not (str/blank? (or resume ""))
+              (when resume
                 [:div {:class "qs-resume-memo" :data-testid "resume-memo"}
                  [:p {:class "qs-field-label"} "다음 재개 지점"]
                  [:p {:class "qs-resume-memo-text"} resume]])
@@ -2061,9 +2160,7 @@
         observations (:observations state)
         status (:observations/status observations)
         records (candidate-api/resume-records state)
-        has-memo? (some (fn [entry]
-                          (not (str/blank? (or (:planning/resume (:log/props entry)) ""))))
-                        records)]
+        has-memo? (some candidate-api/resume-memo? records)]
     [:main {:class "qs-main" :id "qs-main-content" :tabindex -1
             :data-testid "resume-view"}
      [:div {:class "qs-content qs-resume-content"}
@@ -2094,10 +2191,10 @@
         (= status :loaded)
         [:div {:class "qs-resume-list" :data-testid "resume-list"}
          [:p {:class "qs-meta-text" :data-testid "resume-scope"}
-          "조회 범위: 현재 읽기 자격으로 전체 로그를 조회한 뒤 :planning/resume·outcome·spent-min이 있는 기록만 파생합니다. 서버 원문을 다시 읽으므로 새로고침과 다른 기기에서도 같은 근거를 봅니다."]
+          "조회 범위: 현재 읽기 자격으로 전체 로그를 조회한 뒤 :planning/resume·outcome·spent-min·action-kind/action 중 하나가 있는 기록만 파생합니다. :planning/resume이 있는 기록을 먼저 보여주고 각 묶음은 최신순입니다. 서버 원문을 다시 읽으므로 새로고침과 다른 기기에서도 같은 근거를 봅니다."]
          [:p {:class "qs-meta-text"}
           (if has-memo?
-            "재개 메모가 있는 기록을 먼저 보여줍니다. 기록은 저장된 로그의 :log/props에서 파생합니다."
+            "명시적 :planning/resume이 있는 기록을 먼저 보여줍니다. 공백·잘못된 props는 재개 메모로 추정하지 않으며 기록은 저장된 로그의 :log/props에서 파생합니다."
             "아직 재개 메모는 없지만 실제 실행 기록은 남아 있습니다. 기록 부재를 미수행으로 단정하지 않습니다.")]
          (into [:div {:class "qs-resume-items"}]
                (map #(resume-record-view state %) records))]
@@ -2279,6 +2376,12 @@
      [:div {:class "qs-workspace"}
       (when-not mobile?
         (activity-bar state))
+      (when (and sidebar? (not= :desktop viewport))
+        [:button {:type "button"
+                  :class "qs-sidebar-backdrop"
+                  :aria-label "보조 패널 닫기"
+                  :data-testid "sidebar-backdrop"
+                  :on {:click [:ui/toggle-sidebar]}}])
       (when sidebar?
         (sidebar state))
       (case (:mode state)
@@ -2287,6 +2390,7 @@
         :calendar (calendar-view state)
         :effort (effort-view state)
         :horizon (horizon-view state)
+        :lab (lab-view state)
         (capture-view state))]
      (when-not mobile?
        (statusbar state))

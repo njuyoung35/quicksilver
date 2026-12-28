@@ -6,7 +6,8 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ### Added
 
-- Issue #10 리뷰 대응으로 지속 웹 세션 게이트웨이를 추가했습니다(ADR-0014). 같은 HTTPS 공개 포트에서 `/` 웹 PWA, `/web/session` 세션, `/q`·`/cmd` 브라우저 BFF, `/.api` 기존 M4 bearer API를 분리합니다. 세션은 서버 메모리·opaque HttpOnly/Secure/SameSite 쿠키·세션별 CSRF/Origin 검증·유휴 30일/절대 90일·로그아웃으로 관리하고, admin·역할 불일치 토큰은 거부하며 raw bearer를 브라우저 스토리지/URL/로그/SW/상태에 두지 않습니다.
+- Issue #10 사용자 승인 D1에 따라 Planning 후보·가용 구간·예상 소요·지식 판단을 `?view=lab` 실험 표면(명시적 titlebar `실험` 진입)으로 분리했습니다. Today는 후보 카드 없이 한 날짜의 기록에 집중하고, 기존 Capture의 명시적 실행 기록과 Resume은 그대로 유지합니다. 후보 상태는 `규칙상 가능/차단`, 계획 표시는 `세션 후보(저장된 채택 아님)`로 한정하며 지식 로딩 오류 시 판단하지 않습니다.
+- Issue #10 리뷰 대응으로 지속 웹 세션 게이트웨이를 추가했습니다(ADR-0014). 같은 HTTPS 공개 포트에서 `/` 웹 PWA, `/web/session` 세션, `/q`·`/cmd`·`/sys` 브라우저 BFF, `/.api` 기존 M4 bearer API를 분리합니다. 세션은 서버 메모리·opaque HttpOnly/Secure/SameSite 쿠키·세션별 CSRF/Origin 검증·유휴 30일/절대 90일·로그아웃으로 관리하고, admin·역할 불일치 토큰은 거부하며 raw bearer를 브라우저 스토리지/URL/로그/SW/상태에 두지 않습니다.
 - 단일 공개 포트 preview용 `scripts/preview-web.sh`와 E2E 실행마다 고유 임시 디렉터리·빈 포트를 쓰는 `tool/test-browser.mjs`를 추가했습니다. 빌드는 검증한 release 디렉터리를 만들고 `current`/`dist` 심링크를 원자적으로 전환하며 `version.json`에 build·commit·tools·artifact를 기록합니다.
 - PWA 서비스 워커 등록 실패를 사용자에게 알리는 닫기 가능한 알림을 추가했습니다.
 
@@ -31,12 +32,21 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ### Changed
 
+- Planning 후보·지식 판정의 실험 표면을 Today와 분리하고, 상태·계획·지식 오류 표기를 `규칙상`/`세션 후보`/`지식 정본 오류`로 정직하게 바꿨습니다. Resume은 `:planning/resume`이 있는 기록을 먼저, 각 묶음은 최신순으로 표시하고 조회 범위·malformed props 처리 기준을 UI와 테스트에 일치시켰습니다.
+- Calendar 선택 상세를 선택 행 바로 뒤에 표시하고, 같은 기록의 주간 발생·적재 두 출현을 client view-day/facet 키로 구분해 실제 선택 행만 복원·스크롤·포커스합니다. Calendar `오늘`은 자정 이후 host의 현재 현지 날짜를 재계산합니다.
+- 태블릿 사이드바는 layout-spec의 92vw·최대 360px drawer 토큰을 사용하는 overlay로 표시하고, titlebar aria 상태·backdrop·Escape·기하를 일치시켰습니다. 데스크톱 260px 사이드바와 760px 읽기 폭은 유지합니다.
+- Calendar·Effort의 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따른다는 `현재 지칭 해석` 문구를 추가하고, 기록 당시 대상·소유 관계를 확정하지 않습니다. Effort 목록은 선택한 앵커의 기존 지칭을 표시하며 `/q/anchors`의 지칭 미포함 한계를 명시합니다.
 - 브라우저 자격 증명을 탭 메모리에만 두던 ADR-0009 결정을 웹 세션 게이트웨이(ADR-0014)로 대체했습니다. M4 37개 라우트·3역할 토큰·DB·CLI/TUI 계약은 그대로이며, 브라우저는 세션 쿠키+CSRF, CLI/TUI는 `/.api` bearer를 사용합니다. 이제 새로고침·앱 재개 후에도 세션이 유지되고 게이트웨이 재시작 시 다시 인증합니다.
 - PWA 서비스 워커는 자기 shell cache만 정리하고, `/web`·`/.api`를 캐시하지 않습니다. 공개 지식은 검증된 `planning.edn`만 포함합니다.
+- Calendar·Effort·Horizon의 현재 지칭·선택·복원, Calendar 자정·주간 두 출현, Resume memo-first·malformed props, 태블릿 drawer, Planning 실험 경계에 대한 회귀 테스트를 추가했습니다.
 - Horizon의 `:due-in-days`를 두 자리 소수로 표시하고 TTT 큐의 마감은 현지 날짜로 표시하도록 정리했습니다. 360px Calendar의 긴 앵커 지칭 버튼은 카드 안에서 줄바꿈하며 가로 넘침을 만들지 않습니다.
 - `AGENTS.md`의 개발 SemVer 안내를 `0.1.x`로 갱신하고 `v0.1.0`을 M4 기준선으로 명시했습니다.
 - CI에 Go TUI(fmt/vet/test/race/build)와 게이트웨이 테스트를 추가하고, CLJS Node suite에 workbench api/date/explore contract를 포함했습니다.
 - CI에 웹 CLJS·실제 브라우저 테스트 작업을 추가했고, 아키텍처에 Core/Knowledge/Life/Clients 제품 책임과 구 Workbench 자산 계승 판정을 기록했습니다.
+
+### Fixed
+
+- Planning 실험 화면의 후보 위치·채택 표기·지식 오류 처리, Resume 순서·malformed props, Calendar 자정·선택 출현, 태블릿 drawer 폭 0 문제를 수정했습니다.
 
 ## [0.1.0] - 2026-12-25
 

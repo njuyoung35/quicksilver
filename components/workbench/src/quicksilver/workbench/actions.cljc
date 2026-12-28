@@ -205,7 +205,7 @@
       [])))
 
 (defn- mode-changed [state mode]
-  (if (contains? #{:today :capture :resume :calendar :effort :horizon} mode)
+  (if (contains? #{:today :capture :resume :calendar :effort :horizon :lab} mode)
     (let [base [(state-apply {:mode mode})]
           next-state (assoc state :mode mode)
           observations-status (get-in state [:observations :observations/status])]
@@ -213,7 +213,7 @@
         (and (= mode :today) (read-configured? state))
         (into (today-load-request next-state (get-in state [:today :today/day])))
 
-        (and (= mode :resume)
+        (and (contains? #{:resume :lab} mode)
              (read-configured? state)
              (not (contains? #{:loading :loaded} observations-status)))
         (into (observations-load-request next-state))
@@ -548,10 +548,51 @@
                             (:checkpoints data)
                             (:retroactive-recorded data)))))
 
-(defn- calendar-selected-visible? [calendar selected]
-  (or (some #(contains? (calendar-entry-ids %) selected)
-            (keep :calendar/data (:calendar/week calendar)))
-      (contains? (calendar-entry-ids (:calendar/data calendar)) selected)))
+(defn- calendar-facet-entries [data facet]
+  (case facet
+    :entries (:entries data)
+    :checkpoints (:checkpoints data)
+    :retroactive (:retroactive-recorded data)
+    []))
+
+(defn- calendar-data-for-day [calendar day]
+  (if (= :week (:calendar/view calendar))
+    (some (fn [week-day]
+            (when (= day (:calendar/day week-day))
+              (:calendar/data week-day)))
+          (:calendar/week calendar))
+    (when (= day (:calendar/day calendar))
+      (:calendar/data calendar))))
+
+(defn- calendar-selection-key-valid?
+  ([selection-key id]
+   (calendar-selection-key-valid? selection-key id nil))
+  ([selection-key id day]
+   (and (map? selection-key)
+        (uuid? id)
+        (= id (:calendar/log-id selection-key))
+        (date/valid-day? (:calendar/day selection-key))
+        (or (nil? day) (= day (:calendar/day selection-key)))
+        (contains? #{:entries :checkpoints :retroactive} (:calendar/facet selection-key)))))
+
+(defn- calendar-selected-visible?
+  ([calendar selected] (calendar-selected-visible? calendar selected nil))
+  ([calendar selected selection-key]
+   (if (and selection-key (= selected (:calendar/log-id selection-key)))
+     (let [data (calendar-data-for-day calendar (:calendar/day selection-key))]
+       (boolean (some #(= selected (:log/id %))
+                      (calendar-facet-entries data (:calendar/facet selection-key)))))
+     (or (some #(contains? (calendar-entry-ids %) selected)
+               (keep :calendar/data (:calendar/week calendar)))
+         (contains? (calendar-entry-ids (:calendar/data calendar)) selected)))))
+
+(defn- calendar-key-string [selection-key]
+  (when (calendar-selection-key-valid? selection-key (:calendar/log-id selection-key))
+    (str (:calendar/day selection-key) "|" (name (:calendar/facet selection-key)) "|" (:calendar/log-id selection-key))))
+
+(defn- calendar-scroll-action [id selection-key]
+  [:ui/scroll-to (cond-> {:log-id id}
+                   (calendar-key-string selection-key) (assoc :calendar-key (calendar-key-string selection-key)))])
 
 (defn- calendar-load-request
   ([state] (calendar-load-request state {}))
@@ -573,7 +614,7 @@
                                    :calendar/data nil
                                    :calendar/week []
                                    :calendar/error nil)
-                      (not preserve-selection?) (assoc :calendar/selected-id nil))})]
+                      (not preserve-selection?) (assoc :calendar/selected-id nil :calendar/selected-key nil))})]
 
        :else
        (let [next-seq (inc (:calendar/sequence calendar))
@@ -594,7 +635,7 @@
                                      :calendar/data nil
                                      :calendar/week []
                                      :calendar/error nil)
-                        (not preserve-selection?) (assoc :calendar/selected-id nil))})
+                        (not preserve-selection?) (assoc :calendar/selected-id nil :calendar/selected-key nil))})
           [:http/load-calendar request]])))))
 
 (defn- calendar-loaded [state request-id data]
@@ -613,8 +654,11 @@
                                                               :checkpoints :retroactive-recorded])
                                  :calendar/error nil)]
         (cond-> [(state-apply {:calendar next-calendar})]
-          (calendar-selected-visible? next-calendar (:calendar/selected-id next-calendar))
-          (conj [:ui/scroll-to {:log-id (:calendar/selected-id next-calendar)}])))
+          (calendar-selected-visible? next-calendar
+                                      (:calendar/selected-id next-calendar)
+                                      (:calendar/selected-key next-calendar))
+          (conj (calendar-scroll-action (:calendar/selected-id next-calendar)
+                                        (:calendar/selected-key next-calendar)))))
       [])))
 
 (defn- calendar-week-loaded [state request-id views errors]
@@ -654,8 +698,11 @@
                                                     :message "일부 날짜를 불러오지 못했습니다. 다시 시도할 수 있습니다."
                                                     :status nil}))]
         (cond-> [(state-apply {:calendar next-calendar})]
-          (calendar-selected-visible? next-calendar (:calendar/selected-id next-calendar))
-          (conj [:ui/scroll-to {:log-id (:calendar/selected-id next-calendar)}])))
+          (calendar-selected-visible? next-calendar
+                                      (:calendar/selected-id next-calendar)
+                                      (:calendar/selected-key next-calendar))
+          (conj (calendar-scroll-action (:calendar/selected-id next-calendar)
+                                        (:calendar/selected-key next-calendar)))))
       [])))
 
 (defn- calendar-failed [state request-id error]
@@ -671,6 +718,14 @@
 
 (defn- calendar-date-changed [state day]
   (calendar-load-request state {:day day :preserve-selection? false}))
+
+(defn- calendar-go-today [_state]
+  [[:host/current-day]])
+
+(defn- session-today-changed [state day]
+  (if (date/valid-day? day)
+    [(state-apply {:session (assoc (:session state) :session/today day)})]
+    []))
 
 (defn- calendar-view-changed [state view]
   (if (contains? #{:day :week} view)
@@ -693,14 +748,19 @@
 (defn- calendar-open-day [state day]
   (calendar-load-request state {:day day :view :day :preserve-selection? false}))
 
-(defn- calendar-select-log [state id]
+(defn- calendar-select-log [state id & [selection-key]]
   (if (uuid? id)
-    [(state-apply {:calendar (assoc (:calendar state) :calendar/selected-id id)})
-     [:ui/scroll-to {:log-id id}]]
+    (let [selection-key (when (calendar-selection-key-valid? selection-key id) selection-key)]
+      [(state-apply {:calendar (assoc (:calendar state)
+                                      :calendar/selected-id id
+                                      :calendar/selected-key selection-key)})
+       (calendar-scroll-action id selection-key)])
     []))
 
 (defn- calendar-close-detail [state]
-  [(state-apply {:calendar (assoc (:calendar state) :calendar/selected-id nil)})])
+  [(state-apply {:calendar (assoc (:calendar state)
+                                  :calendar/selected-id nil
+                                  :calendar/selected-key nil)})])
 
 (defn- mention-query [mention-key]
   (when (string? mention-key)
@@ -908,14 +968,16 @@
                                                            (validation-error "관련 기록을 불러오지 못했습니다.")))})]
       [])))
 
-(defn- effort-open-log [state day id]
-  (if (and (date/valid-day? day) (uuid? id))
+(defn- effort-open-log [state day id facet]
+  (if (and (date/valid-day? day) (uuid? id) (contains? #{:entries :checkpoints :retroactive} facet))
     (let [calendar (:calendar state)
+          selection-key {:calendar/log-id id :calendar/day day :calendar/facet facet}
           next-state (assoc state
                             :mode :calendar
                             :calendar (assoc calendar
                                              :calendar/day day
-                                             :calendar/selected-id id))]
+                                             :calendar/selected-id id
+                                             :calendar/selected-key selection-key))]
       (into [(state-apply {:mode :calendar
                            :calendar (:calendar next-state)})]
             (calendar-load-request next-state {:day day :preserve-selection? true})))
@@ -943,7 +1005,8 @@
                          (assoc :mode :effort)
                          (assoc-in [:calendar :calendar/return]
                                    {:calendar/day (:calendar/day calendar)
-                                    :calendar/selected-id (:calendar/selected-id calendar)}))
+                                    :calendar/selected-id (:calendar/selected-id calendar)
+                                    :calendar/selected-key (:calendar/selected-key calendar)}))
           effort (:effort next-state)
           query-id (inc (:effort/sequence effort))
           anchors-id (inc query-id)
@@ -1495,6 +1558,8 @@
    :calendar/load calendar-reload
    :calendar/reload calendar-reload
    :calendar/date-changed calendar-date-changed
+   :calendar/go-today calendar-go-today
+   :session/today-changed session-today-changed
    :calendar/view-changed calendar-view-changed
    :calendar/open-day calendar-open-day
    :calendar/prev calendar-prev

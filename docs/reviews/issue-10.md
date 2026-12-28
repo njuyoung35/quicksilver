@@ -26,9 +26,33 @@
 - **실제 폰 검증 상태:** **미검증** — 사용자 Galaxy S24 Ultra의 HTTPS 프리뷰 접속·재인증·오프라인 재개는 아래 프리뷰에서 사용자가 확인해야 한다.
 - **운영 경계:** 게이트웨이는 클라이언트 어댑터이며 도메인 DB/라우트를 추가하지 않는다. M4 native API bearer와 브라우저 BFF cookie/CSRF는 같은 포트여도 절대 섞지 않는다. 동일 origin의 테스트/운영 동시 운영은 쿠키·SW 때문에 금지하고, 필요하면 다른 hostname 또는 순차 운영한다.
 
-## H2/H3 — 아직 처리 중 (정직한 상태)
+## H2 — 의미 정합 (이번 커밋에서 수정·검증)
 
-H2 semantic(D1 실험 분리, 후보/지식 의미, Resume 정합, 현재 지칭 follow, Calendar/Effort 정렬·범위)와 H3 experience(달력 상세 위치, 태블릿 drawer, Effort 목록, 자정 today, 모바일 IME/safe area)는 **이 커밋에서 완료하지 않았다**. 이슈의 요구대로 D1·D3 정직성과 최소 일상 루프가 남아 있다. 아래 프리뷰는 H1/D2 검증용이며, H2/H3를 완료로 주장하지 않는다. 후속 커밋에서 R ID별로 처리/보류/미검증을 갱신한다.
+| R | 처리 | 근거·검증 |
+|---|---|---|
+| R2-A/R5-A/B/C | 수정 | D1에 따라 Today에서 후보 카드를 제거하고 `?view=lab` 실험 표면(명시적 titlebar `실험` 진입)으로 분리했다. 후보는 `실험 · 세션 후보`, 상태는 `규칙상 가능/차단`, 계획 상태는 `세션 후보(저장된 채택 아님)`로 표시하며 저장된 계획·채택·수행을 만들지 않는다. 순수 `planning` API·지식 정본·기존 명시적 log props/Resume은 보존한다. `candidate.spec.mjs`(Today 경계·lab·지식 오류), JVM 후보 렌더. |
+| R5-D | 수정(표기) | 가용 구간은 `가용 합계/최장 연속`과 세션 조건 평가를 별도 표시하고, 후보 상태를 `규칙상`으로 한정했다. 실험 표면 경계 문구가 실제 실행·적합성 판정을 주장하지 않는다. 이는 적합성 표시를 분리한 것이며 Knowledge V1 evaluator의 의미를 바꾸지 않는다. |
+| R5-E | 수정 | 지식 로딩 실패 시 `지식 정본 오류`로 판정을 제한하고 `규칙상 가능`을 표시하지 않는다. `candidate.spec.mjs`의 knowledge 404 시나리오. |
+| R5-F | 보류 | precheck/main은 아직 하나의 세션 `equipment`·`prerequisites` 입력을 공유한다. Knowledge V1의 `resources`/`prerequisites`는 단일 조건이고 별도 precheck 자원 조건이 없다. 분리하려면 새 입력·지식 버전·제품 결정이 필요해 이번 범위에서 만들지 않았다. 거짓 분리 데이터를 추가하지 않는다. |
+| R5-G/R5-I | 수정(부분) | Resume은 명시적이고 유효한 `:planning/resume`·`outcome`·`spent-min`·`action-kind`만 표시하고, 잘못된 값(숫자 resume, 문자열 outcome, bogus action-kind)을 추정·배지·오류로 승격하지 않는다. 후보 관측의 잘못된 outcome/spent도 표본에서 제외한다. JVM `resume-memo-first-and-malformed-props-are-safe-test`, `repeated-observation...`, 브라우저 Resume malformed 시나리오. |
+| R5-H | 검증 | 같은 관측을 다시 토글하면 추가가 아니라 제거되고, 재추가해도 한 항목만 남는다. JVM 반복 선택 테스트. |
+| R2-B/C | 수정 | Resume은 `:planning/resume`이 있는 기록을 먼저, 각 묶음은 최신순으로 표시하고 조회 범위를 `resume·outcome·spent-min·action-kind/action`으로 일치시켰다. memo-first·malformed props를 JVM/브라우저로 확인했다. |
+| R6-A | 수정 | Calendar·Effort의 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따르며 현재 지칭 해석임을 명시한다. 기록 당시 대상·소유 관계를 확정하지 않고, 과거 identity 엔진·새 경로·리비전을 추가하지 않는다. D3. `explore.spec.mjs`의 현재 지칭 문구 단언. |
+| R6-D | 수정 | Calendar 선택을 primary log UUID와 client view-day/facet으로 구분하고, 주간에 같은 로그가 발생·적재 두 출현으로 나타나도 실제 선택 행 하나만 스크롤·포커스한다. 선택 키는 세션 상태이며 영속 스키마를 바꾸지 않는다. JVM 두 출현 선택 테스트, 브라우저 선택 복원. |
+| R6-E | 수정 | Calendar `오늘`은 세션 초기 날짜가 아니라 host의 현재 현지 날짜를 재계산한다. 자정 전후 페이지 시계 브라우저 테스트와 JVM host-effect. |
+| R6-B/C/F/G | 검증·한계 명시 | Effort query/detail/refs는 각자 request-id로 늦은 응답을 버리고 모호 후보를 자동 선택하지 않는다. `/q/anchors`가 지칭을 반환하지 않으므로 목록의 UUID 한계와 선택한 앵커 상세의 기존 지칭을 표시한다. 200건 refs·읽기 전용 TTT·미조회 상태는 기존 테스트 범위다. 새 API는 추가하지 않았다. |
+
+## H3 — 최소 일상 루프 경험 (이번 커밋에서 수정·검증)
+
+| R | 처리 | 근거·검증 |
+|---|---|---|
+| R3-A/B | 수정 | tablet 사이드바가 `layout-spec`의 `:drawer` 92vw·최대 360px 토큰을 사용하는 overlay가 되도록 했다. titlebar aria-expanded·backdrop·Escape·열림/닫힘 기하를 브라우저로 확인했다. `ui/layout-vars`와 core breakpoint가 같은 spec을 읽는다. 데스크톱 260px sidebar는 유지한다. |
+| R3-C | 수정(부분) | 선택한 앵커 목록 항목은 이미 로딩한 상세의 기존 핸들·코드·라벨을 보여준다. 목록 API가 지칭을 반환하지 않는 한계는 UI에 명시하고, 검색·상세로 기존 지칭·출처에 접근한다. 새 API 없음. |
+| R3-D | 수정 | Calendar 상세를 긴 목록 끝이 아니라 선택한 기록 바로 다음 list item에 렌더한다. 브라우저에서 상세 위치·이전 형제가 선택 행임을 확인했다. |
+| R3-E | 수정 | Today 기본 화면에서 Planning 후보를 제거하고 실험 표면 진입을 명시했다. |
+| R3-F/G | 수정(부분) | 실험 모드 진입 시 main focus, tablet drawer Escape, 기존 연결 dialog 포커스·IME 가드를 유지한다. `?view=lab` 초기화를 추가했고, 브라우저 history push는 이번 범위에서 추가하지 않았다. |
+| R3-H/I | 검증 | H1에서 outbox 상태·재시도·삭제 확인을 다뤘고, 기존 44px·safe area·긴 지칭·IME 브라우저 테스트를 유지한다. 실제 스마트폰 검증은 H4/사용자 확인 항목이다. |
+
 
 ## H4 — Operability (이번 커밋)
 

@@ -38,7 +38,7 @@
 
 (defn- base-state []
   (let [state (workbench/initial-state
-               {:mode :today
+               {:mode :lab
                 :theme :dark
                 :zone "Asia/Seoul"
                 :display-zone "Asia/Seoul"
@@ -198,6 +198,30 @@
     (testing "without a user selection no success estimate is made"
       (is (nil? (:project/estimate (candidate/project state)))))))
 
+(deftest repeated-observation-selection-and-malformed-props-do-not-duplicate-evidence-test
+  (let [valid-id (random-uuid)
+        malformed-id (random-uuid)
+        valid (observation-log valid-id :completed 30)
+        malformed (assoc (observation-log malformed-id :completed 20)
+                         :log/props {:planning/outcome "completed"
+                                     :planning/spent-min "20"})
+        state (with-observations (demo-state) [valid malformed])
+        once (select-observations state [valid-id malformed-id])
+        repeated (select-observations once [valid-id])
+        readded (select-observations repeated [valid-id])
+        summary (:project/estimate (candidate/project readded))]
+    (is (= [valid-id malformed-id]
+           (get-in once [:candidate :candidate/observation-ids])))
+    (is (= [malformed-id]
+           (get-in repeated [:candidate :candidate/observation-ids]))
+        "toggling an existing observation removes it rather than adding a duplicate")
+    (is (= [malformed-id valid-id]
+           (get-in readded [:candidate :candidate/observation-ids]))
+        "re-adding yields one entry per observation")
+    (is (= 1 (:estimate/sample-count summary)))
+    (is (= [valid-id] (vec (:estimate/evidence-ids summary))))
+    (is (= 1 (get-in summary [:estimate/exclusion-counts :not-completed])))))
+
 (deftest candidate-selection-defer-and-record-context-test
   (let [state (demo-state)
         selected (apply-actions state (workbench/expand state [:candidate/select :precheck]))
@@ -331,6 +355,35 @@
     (testing "the main task has no synthesized execution record"
       (is (nil? (:candidate/record (:project/main projection))))
       (is (= :precheck (:planning/action-kind (:log/props (first (candidate/resume-records state)))))))))
+(deftest resume-memo-first-and-malformed-props-are-safe-test
+  (let [memo-id (random-uuid)
+        no-memo-id (random-uuid)
+        malformed-id (random-uuid)
+        memo (assoc-in (observation-log memo-id :completed 10)
+                       [:log/props :planning/resume]
+                       "명시적 재개 메모")
+        no-memo (observation-log no-memo-id :incomplete 20)
+        malformed (assoc (observation-log malformed-id :completed 5)
+                         :log/props {:planning/resume 123
+                                     :planning/action-kind "bogus"
+                                     :planning/outcome :mystery
+                                     :planning/action 42})
+        state (-> (demo-state)
+                  (assoc :mode :resume)
+                  (with-observations [no-memo malformed memo])
+                  (assoc-in [:connection :connection/read-configured?] true))
+        records (candidate/resume-records state)
+        view (workbench/render state)]
+    (is (= memo-id (:log/id (first records))))
+    (is (= #{memo-id no-memo-id malformed-id} (set (map :log/id records))))
+    (is (true? (candidate/resume-memo? memo)))
+    (is (false? (candidate/resume-memo? malformed)))
+    (is (hiccup-valid? view))
+    (is (str/includes? (pr-str view) "명시적 재개 메모"))
+    (is (str/includes? (pr-str view) "관측 :completed 5"))
+    (is (str/includes? (pr-str view) "resume-scope"))
+    (is (not (str/includes? (pr-str view) "123분")))))
+
 (deftest observations-load-race-is-ignored-test
   (let [state (-> (base-state)
                   (assoc-in [:connection :connection/read-configured?] true)

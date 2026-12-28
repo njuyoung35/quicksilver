@@ -255,11 +255,15 @@
        reverse
        vec))
 
+(defn resume-memo? [entry]
+  (let [resume (:planning/resume (:log/props entry))]
+    (and (string? resume) (not (str/blank? resume)))))
+
 (defn resume-records [state]
-  (->> (planning-logs state)
-       log/sort-timeline
-       reverse
-       vec))
+  (let [logs (planning-logs state)
+        ordered (fn [entries] (reverse (log/sort-timeline entries)))]
+    (vec (concat (ordered (filter resume-memo? logs))
+                 (ordered (remove resume-memo? logs))))))
 
 (defn project
   "Compute the candidate's planning evidence from state. The rule is the loaded

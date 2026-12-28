@@ -86,6 +86,7 @@
                  :calendar/week []
                  :calendar/error nil
                  :calendar/selected-id nil
+                 :calendar/selected-key nil
                  :calendar/return nil}
       :effort {:effort/anchors-status :idle
                :effort/anchors-request-id nil

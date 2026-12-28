@@ -73,7 +73,7 @@ scripts/preview-web.sh stop
 ```
 
 The gateway serves the web at `/`, sessions at `/web/session`, the browser BFF
-at `/q`·`/cmd`, and the unchanged M4 API at `/.api` for CLI/TUI bearer clients.
+at `/q`·`/cmd`·`/sys`, and the unchanged M4 API at `/.api` for CLI/TUI bearer clients.
 The browser submits read/append tokens once to the gateway and receives an
 HttpOnly/Secure session cookie plus a per-session CSRF token; raw bearer tokens
 are never retained by the browser. The admin token is rejected. On HTTPS the
@@ -81,6 +81,16 @@ cookie is `__Host-qs_session`; local HTTP E2E uses `qs_session` only as a test
 exception. Preview and production must not share an origin, database, or token
 set at the same time. The existing `just web-dev` local loop still uses
 port 18081 for the API and 4173 for the static preview.
+
+Planning evaluation is experimental and deliberately separated from the daily
+loop. Today shows the day's records without a candidate card; the candidate,
+window, estimate, and knowledge evaluation live in the explicit `?view=lab`
+surface (titlebar **실험**). Candidate labels are scoped as session-local rule
+evaluation and never adopted plans, execution, or schedule fit. Calendar and
+Effort anchor links follow the current `/q/resolve` and `/q/refs` only, and the
+UI labels them as current-handle interpretation rather than historical
+ownership. The tablet secondary sidebar is a layout-spec drawer (92vw, max
+360px); the desktop sidebar remains 260px.
 
 ### Go TUI
 

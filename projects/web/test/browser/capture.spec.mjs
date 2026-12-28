@@ -73,6 +73,45 @@ test("Today, Capture, and Resume fit all supported viewport widths", async ({ pa
   }
 });
 
+test("tablet sidebar state matches the visible drawer geometry", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  const toggle = page.getByTestId("sidebar-toggle");
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".qs-sidebar")).toHaveCount(0);
+  const mainLeftBefore = await page.locator("#qs-main-content").evaluate((node) => node.getBoundingClientRect().left);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const sidebar = page.locator(".qs-sidebar");
+  await expect(sidebar).toBeVisible();
+  await expect(page.getByTestId("sidebar-backdrop")).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const sidebarBox = document.querySelector(".qs-sidebar").getBoundingClientRect();
+    const mainBox = document.querySelector("#qs-main-content").getBoundingClientRect();
+    return {
+      width: sidebarBox.width,
+      sidebarLeft: sidebarBox.left,
+      sidebarTop: sidebarBox.top,
+      position: getComputedStyle(document.querySelector(".qs-sidebar")).position,
+      mainLeft: mainBox.left,
+    };
+  });
+  expect(geometry.width).toBe(360);
+  expect(geometry.position).toBe("fixed");
+  expect(geometry.sidebarLeft).toBe(0);
+  expect(geometry.sidebarTop).toBe(48);
+  expect(geometry.mainLeft).toBe(mainLeftBefore);
+  await page.keyboard.press("Escape");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".qs-sidebar")).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".qs-sidebar")).toHaveCount(0);
+});
+
 test("no append token saves to this device and connecting sends the frozen payload", async ({ page, request }) => {
   const body = `M5 offline queue ${Date.now()}`;
   const submittedIds = [];

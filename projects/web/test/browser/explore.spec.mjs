@@ -199,10 +199,22 @@ test("Calendar record to anchor to related record restores selection and scroll"
   await record.getByTestId("calendar-select").click();
   await expect(page.getByTestId("calendar-detail")).toContainText(seed.body);
   await expect(page.getByTestId("calendar-detail")).toContainText(seed.handle);
+  await expect(page.getByTestId("calendar-mention-current-note")).toContainText("현재 지칭 해석");
+  expect(
+    await page.evaluate(() => {
+      const detail = document.querySelector('[data-testid="calendar-detail"]');
+      const holder = detail?.closest("li");
+      return {
+        inList: Boolean(holder?.closest("ol")),
+        previousSelected: Boolean(holder?.previousElementSibling?.classList.contains("is-selected")),
+      };
+    }),
+  ).toEqual({ inList: true, previousSelected: true });
   await page.getByTestId("calendar-anchor-link").filter({ hasText: seed.handle }).click();
   await expect(page.getByTestId("effort-view")).toBeVisible();
   await expect(page.getByTestId("effort-detail")).toContainText(seed.handle);
   await expect(page.getByTestId("effort-ref").filter({ hasText: seed.body }).first()).toBeVisible();
+  await expect(page.getByTestId("effort-refs")).toContainText("기록 당시의 대상·소유 관계를 확정하지 않습니다");
   await page.getByTestId("effort-return-calendar").click();
   await expect(page.getByTestId("calendar-view")).toBeVisible();
   await expect(page.getByTestId("calendar-day-input")).toHaveValue(day);
@@ -276,6 +288,16 @@ test("Horizon shows server lenses and a read-only TTT queue and opens Effort", a
   await expect(page.getByTestId("effort-detail")).toContainText(handle);
 });
 
+test("Calendar today recalculates after local midnight", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-28T14:59:00Z") });
+  await page.goto("/?view=calendar", { waitUntil: "networkidle" });
+  await connectRead(page);
+  await expect(page.getByTestId("calendar-day-input")).toHaveValue("2026-12-28");
+  await page.clock.fastForward(2 * 60 * 1000);
+  await page.getByTestId("calendar-today").click();
+  await expect(page.getByTestId("calendar-day-input")).toHaveValue("2026-12-29");
+});
+
 test("Effort shows ambiguous candidates, merged and retired sources, and not-found", async ({ page, request }) => {
   const nonce = `${Date.now()}-${crypto.randomBytes(3).toString("hex")}`;
   const label = `공유 이름 ${nonce}`;
@@ -307,6 +329,7 @@ test("Effort shows ambiguous candidates, merged and retired sources, and not-fou
   await page.getByTestId("effort-search").click();
   await expect(page.getByTestId("effort-resolve-note")).toContainText(shortId(sourceId));
   await expect(page.getByTestId("effort-resolve-note")).toContainText(shortId(targetId));
+  await expect(page.getByTestId("effort-resolve-note")).toContainText("과거 기록의 대상·소유 관계를 확정한 것은 아닙니다");
   await expect(page.getByTestId("effort-detail")).toContainText(mergeTarget);
   await expect(page.getByTestId("effort-anchor-list")).toContainText("병합됨");
 
@@ -446,15 +469,35 @@ test("Resume reconstructs explicit props, source, time, target, and query scope"
   await expect(page.getByTestId("resume-list")).toBeVisible();
   await expect(page.getByTestId("resume-scope")).toContainText("전체 로그");
   await expect(page.getByTestId("resume-scope")).toContainText("서버 원문");
+  await expect(page.getByTestId("resume-scope")).toContainText("최신순");
+  await expect(page.getByTestId("resume-item").first().getByTestId("resume-memo")).toBeVisible();
   const completed = page.getByTestId("resume-item").filter({ hasText: completedBody });
   await expect(completed).toContainText(pastDay);
   await expect(completed).toContainText("행동: 메인 작업");
   await expect(completed).toContainText("실제 기록: 완료 · 12분");
   await expect(completed.getByTestId("resume-memo")).toContainText("다음에는 테스트부터");
   await expect(completed).toContainText(`log ${shortId(completedId)}`);
+  const itemOrder = await page
+    .getByTestId("resume-item")
+    .evaluateAll((items) => items.map((item) => item.textContent ?? ""));
+  expect(itemOrder.findIndex((text) => text.includes(completedBody))).toBeLessThan(
+    itemOrder.findIndex((text) => text.includes(incompleteBody)),
+  );
   const incomplete = page.getByTestId("resume-item").filter({ hasText: incompleteBody });
   await expect(incomplete).toContainText("실제 기록: 중단");
   await expect(incomplete.locator('[data-testid="resume-memo"]')).toHaveCount(0);
+  const malformedBody = `Resume malformed ${now.getTime()}`;
+  await appendLog(request, {
+    at: now,
+    body: malformedBody,
+    props:
+      ':planning/resume 123 :planning/action-kind "bogus" ' +
+      ':planning/outcome :mystery :planning/action 42',
+  });
+  await page.getByTestId("resume-refresh").click();
+  const malformed = page.getByTestId("resume-item").filter({ hasText: malformedBody });
+  await expect(malformed).toBeVisible();
+  await expect(malformed.locator('[data-testid="resume-memo"]')).toHaveCount(0);
 
   const secondContext = await browser.newContext({ viewport: { width: 412, height: 915 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const secondPage = await secondContext.newPage();
