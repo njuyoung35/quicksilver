@@ -110,12 +110,16 @@ web-build:
 web-test-cljs:
     cd projects/web && mise x -- npm run test:cljs
 
+# Run the web session-gateway unit tests.
+web-test-gateway:
+    cd projects/web && mise x -- npm run test:gateway
+
 # Run Playwright browser tests against a disposable authenticated backend.
 web-test-browser:
     cd projects/web && mise x -- npm run test:browser
 
 # Run the web CLJS and real-browser test suites.
-web-test: web-test-cljs web-test-browser
+web-test: web-test-cljs web-test-gateway web-test-browser
 
 # Run the Go TUI unit tests.
 tui-test:

@@ -332,3 +332,19 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.qs-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: #3a2a12;
+  color: #ffe2a8;
+  border-bottom: 1px solid #6b4a1c;
+}
+.qs-notice-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}

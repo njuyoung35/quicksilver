@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { clientTokens, authorization, parseEnvelope } from "./helpers.mjs";
+import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
 
 async function logsFor(request, body) {
-  const response = await request.get("/q/logs?limit=200", {
+  const response = await request.get(`${backendUrl}/q/logs?limit=200`, {
     headers: authorization(tokens.read),
   });
   expect(response.status()).toBe(200);
@@ -202,8 +202,8 @@ test("client timeout auto-retries the same payload after the server commit", asy
   expect(matches).toHaveLength(1);
 });
 
-test("read token in the append field gets 403 and re-auth sends the same payload", async ({ page, request }) => {
-  const body = `M5 forbidden retry ${Date.now()}`;
+test("gateway rejects role-mismatched and admin tokens before any capture is sent", async ({ page, request }) => {
+  const body = `M5 role check ${Date.now()}`;
   const submittedIds = [];
   page.on("request", (event) => {
     if (event.method() === "POST" && event.url().endsWith("/cmd/log")) {
@@ -216,23 +216,25 @@ test("read token in the append field gets 403 and re-auth sends the same payload
   await page.getByTestId("read-token").fill(tokens.read);
   await page.getByTestId("append-token").fill(tokens.read);
   await page.getByTestId("connection-submit").click();
+  await expect(page.getByTestId("connection-dialog")).toBeVisible();
+  await expect(page.getByTestId("connection-error")).toContainText("추가 토큰이 저장 역할이 아닙니다");
+
+  await page.getByTestId("read-token").fill(tokens.admin);
+  await page.getByTestId("connection-submit").click();
+  await expect(page.getByTestId("connection-dialog")).toBeVisible();
+  await expect(page.getByTestId("connection-error")).toContainText("관리자 토큰은 웹에서 사용할 수 없습니다");
+  await expect(page.getByTestId("read-token")).toHaveValue("");
+
+  await page.getByTestId("read-token").fill(tokens.read);
+  await page.getByTestId("append-token").fill(tokens.append);
+  await page.getByTestId("connection-submit").click();
   await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
 
   await page.getByTestId("capture-input").fill(body);
   await page.getByTestId("capture-submit").click();
-  await expect(page.getByTestId("capture-status")).toContainText("저장 권한이 없습니다");
-  await expect(page.getByTestId("capture-input")).toHaveValue(body);
-
-  await page.getByTestId("connection-open").click();
-  await page.getByTestId("append-token").fill(tokens.append);
-  await page.getByTestId("connection-submit").click();
-  await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
   await expect(page.getByTestId("capture-receipt")).toBeVisible();
-  await expect(page.getByTestId("capture-input")).toHaveValue("");
   await expect(page.getByTestId("outbox-count")).toContainText("0건");
-
-  expect(submittedIds).toHaveLength(2);
-  expect(submittedIds[1]).toBe(submittedIds[0]);
+  expect(submittedIds).toHaveLength(1);
   const matches = await logsFor(request, body);
   expect(matches).toHaveLength(1);
 });

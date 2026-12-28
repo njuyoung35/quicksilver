@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { test, expect } from "@playwright/test";
-import { clientTokens, authorization, parseEnvelope } from "./helpers.mjs";
+import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
 
@@ -36,7 +36,7 @@ function uuidv7() {
 }
 
 async function postEdn(request, path, body, token = tokens.admin) {
-  const response = await request.post(path, {
+  const response = await request.post(`${backendUrl}${path}`, {
     headers: {
       ...authorization(token),
       "Content-Type": "application/edn",
@@ -73,7 +73,7 @@ async function appendLog(request, { id = uuidv7(), at = new Date(), tz = "Asia/S
   const edn =
     `{:log/id #uuid "${id}" :log/at #inst "${at.toISOString()}" :log/tz "${tz}"` +
     ` :log/kind :${kind} :log/body ${JSON.stringify(body)}${propsEdn}}`;
-  const response = await request.post("/cmd/log", {
+  const response = await request.post(`${backendUrl}/cmd/log`, {
     headers: {
       ...authorization(tokens.append),
       "Content-Type": "application/edn",
@@ -86,7 +86,7 @@ async function appendLog(request, { id = uuidv7(), at = new Date(), tz = "Asia/S
 }
 
 async function getAnchorDetail(request, id) {
-  const response = await request.get(`/q/anchors/${id}`, {
+  const response = await request.get(`${backendUrl}/q/anchors/${id}`, {
     headers: { ...authorization(tokens.read), Accept: "application/edn" },
   });
   expect(response.status()).toBe(200);
@@ -245,7 +245,7 @@ test("Horizon shows server lenses and a read-only TTT queue and opens Effort", a
   const until = new Date(Date.now() + 60 * 60 * 1000);
   await setTtt(request, { id: anchorId, state: "snoozed", at: until });
   const futureQueue = await request.get(
-    `/q/ttt/queue?as-of=${encodeURIComponent(new Date(until.getTime() + 60 * 60 * 1000).toISOString())}`,
+    `${backendUrl}/q/ttt/queue?as-of=${encodeURIComponent(new Date(until.getTime() + 60 * 60 * 1000).toISOString())}`,
     { headers: { ...authorization(tokens.read), Accept: "application/edn" } },
   );
   expect(futureQueue.status()).toBe(200);

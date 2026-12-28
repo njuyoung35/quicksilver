@@ -39,12 +39,30 @@ jobs:
       - name: Install web dependencies
         working-directory: projects/web
         run: mise x -- npm ci
-      - name: Run focused CLJS tests
+      - name: Run gateway and CLJS tests
         working-directory: projects/web
-        run: mise x -- npm run test:cljs
+        run: mise x -- npm run test:gateway && mise x -- npm run test:cljs
       - name: Install Chromium for Playwright
         working-directory: projects/web
         run: mise x -- npx playwright install --with-deps chromium
       - name: Run browser tests against a disposable backend
         working-directory: projects/web
         run: mise x -- npm run test:browser
+
+  tui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          cache: false
+      - name: Check and test the Go TUI
+        run: mise x -- just tui-check
+      - name: Run the Go TUI race tests
+        run: mise x -- just tui-test-race
+      - name: Build the Go TUI
+        run: mise x -- just tui-build

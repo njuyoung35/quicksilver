@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 
-const runDirectory = path.join(os.tmpdir(), "qs-web-e2e");
+const runDirectory = process.env.QS_E2E_RUN_DIR || path.join(os.tmpdir(), "qs-web-e2e");
 fs.rmSync(runDirectory, { recursive: true, force: true });
 fs.mkdirSync(runDirectory, { recursive: true, mode: 0o700 });
 

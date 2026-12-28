@@ -1,27 +1,15 @@
 (ns quicksilver.web.credentials
-  "Tab-memory credentials. Never persisted, logged, or placed in workbench state."
+  "In-memory web adapter secret. Only the per-session CSRF token is retained;
+  M4 bearer tokens never cross into this namespace, state, URL, or storage."
   (:require [clojure.string :as str]))
 
-(defonce ^:private tokens (atom {:read-token nil :append-token nil}))
+(defonce ^:private csrf (atom nil))
 
-(defn configure! [{:keys [read-token append-token]}]
-  (swap! tokens
-         (fn [current]
-           (cond-> current
-             (and (string? read-token) (not (str/blank? read-token)))
-             (assoc :read-token read-token)
+(defn set-csrf-token! [token]
+  (reset! csrf (when (and (string? token) (not (str/blank? token))) token)))
 
-             (and (string? append-token) (not (str/blank? append-token)))
-             (assoc :append-token append-token)))))
+(defn csrf-token []
+  @csrf)
 
 (defn clear! []
-  (reset! tokens {:read-token nil :append-token nil}))
-
-(defn read-token []
-  (:read-token @tokens))
-
-(defn append-token []
-  (:append-token @tokens))
-
-(defn present? []
-  (boolean (or (read-token) (append-token))))
+  (reset! csrf nil))

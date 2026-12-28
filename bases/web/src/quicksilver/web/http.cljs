@@ -1,7 +1,10 @@
 (ns quicksilver.web.http
-  "Same-origin fetch + EDN boundary. Tokens travel only in Authorization headers."
+  "Same-origin fetch + EDN boundary. The browser authenticates with its
+  HttpOnly web-gateway session cookie and proves state changes with the
+  non-bearer X-QS-CSRF header. No M4 bearer token is sent by this namespace."
   (:require [cljs.reader :as edn]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [quicksilver.web.credentials :as credentials]))
 
 (defn- query-value [value]
   (if (keyword? value) (name value) (str value)))
@@ -15,10 +18,14 @@
         (str "?" params))
       "")))
 
-(defn- header-map [token body?]
+(defn- mutating-method? [method]
+  (not (contains? #{"GET" "HEAD" "OPTIONS"} (str/upper-case method))))
+
+(defn- header-map [method body?]
   (cond-> {"Accept" "application/edn"}
     body? (assoc "Content-Type" "application/edn")
-    token (assoc "Authorization" (str "Bearer " token))))
+    (mutating-method? method)
+    (assoc "X-QS-CSRF" (or (credentials/csrf-token) ""))))
 
 (defn- failure [kind message & [status raw]]
   (cond-> {:ok false
@@ -41,12 +48,12 @@
   {:ok bool :status int :data edn :kind keyword :error text :raw text}.
   The result is used to classify auth, validation, server, network, and timeout
   failures without exposing credentials or response contents to the UI."
-  [{:keys [method path query body raw-body token timeout-ms]
+  [{:keys [method path query body raw-body timeout-ms]
     :or {method "GET" timeout-ms 10000}}]
   (let [controller (js/AbortController.)
         timer (js/setTimeout (fn [] (.abort controller)) timeout-ms)
         options (clj->js (cond-> {:method (str/upper-case method)
-                                  :headers (header-map token (or (some? body) (some? raw-body)))
+                                  :headers (header-map method (or (some? body) (some? raw-body)))
                                   :cache "no-store"
                                   :credentials "same-origin"
                                   :signal (.-signal controller)}

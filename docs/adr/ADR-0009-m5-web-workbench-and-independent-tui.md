@@ -1,6 +1,6 @@
 # ADR-0009 | 2026-12-27 | M5 생활 접점: Replicant/Nexus 웹과 독립 Go TUI
 
-- **상태:** `Active`
+- **상태:** `Active` (브라우저 자격 증명 메모리 한정 결정은 [ADR-0014](ADR-0014-web-session-gateway-and-single-port-entrypoints.md)가 대체)
 - **관련 TX:** [TX-031](../tx/2026-12.md#tx-031), `TX-035`, `TX-036`, `TX-037`, `TX-038`
 - **관련 결정:** [ADR-0008: 5원소 커널과 공통 바닥 브릭](ADR-0008-five-element-kernel-and-shared-bricks.md), [아키텍처 제품 책임](../architecture.md#product-responsibility)
 

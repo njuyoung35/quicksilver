@@ -18,6 +18,8 @@ node_modules/
 .DS_Store
 # Web build and test output
 .shadow-cljs/
-projects/web/dist/
+projects/web/dist
+projects/web/current
+projects/web/releases/
 projects/web/test-results/
 projects/web/playwright-report/

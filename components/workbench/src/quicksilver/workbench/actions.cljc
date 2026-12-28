@@ -33,6 +33,14 @@
   [(state-apply {:connection (assoc (:connection state)
                                     :connection/open? false)})])
 
+(defn- ui-notice [state message]
+  (if (string? message)
+    [(state-apply {:ui (assoc (:ui state) :ui/notice message)})]
+    []))
+
+(defn- dismiss-notice [state]
+  [(state-apply {:ui (assoc (:ui state) :ui/notice nil)})])
+
 (defn- toggle-sidebar [state]
   [(state-apply {:ui (update (:ui state) :ui/sidebar-open? not)})])
 
@@ -220,24 +228,28 @@
         (into (horizon-load-request next-state))))
     []))
 
-(defn- connection-configure [state read-token append-token]
-  (let [read-token (some-> read-token str str/trim)
-        append-token (some-> append-token str str/trim)
-        read-token (when-not (str/blank? read-token) read-token)
-        append-token (when-not (str/blank? append-token) append-token)
-        connection (:connection state)
-        existing? (or (:connection/read-configured? connection)
-                      (:connection/append-configured? connection))]
-    (if (and (nil? read-token) (nil? append-token) (not existing?))
-      [(state-apply {:connection (assoc connection
-                                        :connection/error "읽기 토큰 또는 추가 토큰을 입력해 주세요.")})]
-      [(state-apply {:connection (assoc connection
-                                        :connection/open? true
-                                        :connection/busy? true
-                                        :connection/error nil)})
-       [:credential/configure (cond-> {}
-                                read-token (assoc :read-token read-token)
-                                append-token (assoc :append-token append-token))]])))
+(defn- connection-configure
+  ([state read-token append-token] (connection-configure state read-token append-token true))
+  ([state read-token append-token remember?]
+   (let [read-token (some-> read-token str str/trim)
+         append-token (some-> append-token str str/trim)
+         read-token (when-not (str/blank? read-token) read-token)
+         append-token (when-not (str/blank? append-token) append-token)
+         connection (:connection state)
+         remember? (if (some? remember?) (boolean remember?) true)]
+     (if (and (nil? read-token) (nil? append-token))
+       [(state-apply {:connection (assoc connection
+                                         :connection/error "읽기 토큰 또는 추가 토큰을 입력해 주세요.")})]
+       [(state-apply {:connection (assoc connection
+                                         :connection/open? true
+                                         :connection/busy? true
+                                         :connection/error nil)})
+        [:session/login (cond-> {:remember? remember?}
+                          read-token (assoc :read-token read-token)
+                          append-token (assoc :append-token append-token))]]))))
+
+(defn- connection-restore [_state]
+  [[:session/restore]])
 
 (defn- connection-clear [state]
   [(state-apply {:connection (assoc (:connection state)
@@ -250,7 +262,7 @@
                                     :connection/busy? false
                                     :connection/error nil
                                     :connection/open? true)})
-   [:credential/clear]])
+   [:session/logout]])
 
 (defn- connection-checked [state result]
   (let [connection (merge (:connection state)
@@ -262,7 +274,12 @@
                           {:connection/busy? false})
         healthy? (and (= :ok (:connection/health connection))
                       (nil? (:connection/error connection)))
-        base [(state-apply {:connection (assoc connection :connection/open? (not healthy?))})]
+        restore? (:connection/restore? result)
+        base [(state-apply {:connection (assoc connection
+                                               :connection/open?
+                                               (if restore?
+                                                 (:connection/open? connection)
+                                                 (not healthy?)))})]
         next-state (assoc state :connection connection)]
     (cond-> base
       (and healthy?
@@ -409,7 +426,11 @@
 
 (defn- capture-reload-actions [state capture-day]
   (cond-> []
-    (and (read-configured? state) (date/valid-day? capture-day))
+    ;; A background ACK may never replace the day the user is viewing. Refresh
+    ;; Today only when that selected day is the acknowledged record's day.
+    (and (read-configured? state)
+         (date/valid-day? capture-day)
+         (= capture-day (get-in state [:today :today/day])))
     (into (today-load-request state capture-day))
 
     (read-configured? state)
@@ -1374,22 +1395,35 @@
       (cond-> [] flush-effect (conj flush-effect)))
     []))
 
+(defn- outbox-drain [state]
+  (if-let [effect (outbox-flush-effect state :auto [])]
+    [effect]
+    []))
+
 (defn- outbox-remove [state id]
   (if (some #(= id (:outbox/id %)) (get-in state [:outbox :outbox/items]))
-    (let [capture (:capture state)
-          pending (:capture/pending capture)
-          next-capture (if (= id (:log/id pending))
-                         (assoc capture
-                                :capture/pending nil
-                                :capture/status :editing
-                                :capture/error nil)
-                         capture)]
-      [(state-apply {:outbox (assoc (:outbox state)
-                                    :outbox/items (vec (remove #(= id (:outbox/id %))
-                                                               (get-in state [:outbox :outbox/items]))))
-                     :capture next-capture})
-       [:outbox/remove id]])
+    [[:outbox/remove-request id]]
     []))
+
+(defn- outbox-removed [state id]
+  (let [capture (:capture state)
+        pending (:capture/pending capture)
+        next-capture (if (= id (:log/id pending))
+                       (assoc capture
+                              :capture/pending nil
+                              :capture/status :editing
+                              :capture/error nil)
+                       capture)]
+    [(state-apply {:outbox (assoc (:outbox state)
+                                  :outbox/items (vec (remove #(= id (:outbox/id %))
+                                                             (get-in state [:outbox :outbox/items])))
+                                  :outbox/error nil)
+                   :capture next-capture})]))
+
+(defn- outbox-remove-failed [state message]
+  [(state-apply {:outbox (assoc (:outbox state)
+                                :outbox/error (or message
+                                                  "대기열에서 삭제하지 못했습니다."))})])
 
 (defn- capture-field [state field value]
   (let [capture (:capture state)]
@@ -1420,6 +1454,8 @@
    :ui/viewport-changed viewport-changed
    :ui/online-changed online-changed
    :ui/mode-changed mode-changed
+   :ui/notice ui-notice
+   :ui/dismiss-notice dismiss-notice
    :today/load today-load
    :today/go-today today-go-today
    :today/refresh today-refresh
@@ -1432,6 +1468,7 @@
    :connection/configure connection-configure
    :connection/clear connection-clear
    :connection/checked connection-checked
+   :connection/restore connection-restore
    :capture/input capture-input
    :capture/submit capture-submit
    :capture/preparation-failed capture-preparation-failed
@@ -1449,6 +1486,9 @@
    :outbox/failed outbox-failed
    :outbox/retry outbox-retry
    :outbox/remove outbox-remove
+   :outbox/removed outbox-removed
+   :outbox/remove-failed outbox-remove-failed
+   :outbox/drain outbox-drain
    :capture/spent-changed capture-spent-changed
    :capture/outcome-changed capture-outcome-changed
    :capture/resume-changed capture-resume-changed

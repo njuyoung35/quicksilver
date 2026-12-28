@@ -112,8 +112,9 @@
   (let [state (initial)
         configured (workbench/expand state [:connection/configure "read-token-value" "append-token-value"])
         patch (second (first configured))]
-    (is (= [:credential/configure
-            {:read-token "read-token-value"
+    (is (= [:session/login
+            {:remember? true
+             :read-token "read-token-value"
              :append-token "append-token-value"}]
            (vec (first (effect-actions configured)))))
     (is (not (str/includes? (pr-str patch) "read-token-value")))
@@ -139,11 +140,48 @@
         (let [opened (apply-patch ready (workbench/expand ready [:ui/open-connection]))]
           (is (true? (get-in opened [:connection :connection/open?])))
           (is (hiccup-valid? (workbench/render opened)))
-          (is (str/includes? (pr-str (workbench/render opened)) "event/form.read-token"))))))
-  (testing "clear removes memory credential state and requests host clear"
+          (is (str/includes? (pr-str (workbench/render opened)) "event/form.read-token"))
+          (is (str/includes? (pr-str (workbench/render opened)) "event/form.remember"))))))
+  (testing "this-time-only login and logout stay effect-only"
     (let [state (initial)
+          ephemeral (workbench/expand state [:connection/configure "read-token-value" "" false])
           actions (workbench/expand state [:connection/clear])]
-      (is (= [[:credential/clear]] (vec (effect-actions actions)))))))
+      (is (= [:session/login
+              {:remember? false
+               :read-token "read-token-value"}]
+             (vec (first (effect-actions ephemeral)))))
+      (is (= [[:session/logout]] (vec (effect-actions actions))))))
+  (testing "startup restore updates roles without forcing the dialog open"
+    (let [state (initial)
+          restored (apply-patch state
+                                (workbench/expand state
+                                                  [:connection/checked
+                                                   {:connection/health :ok
+                                                    :connection/auth-mode :enabled
+                                                    :connection/read-role :read
+                                                    :connection/append-role :append
+                                                    :connection/read-configured? true
+                                                    :connection/append-configured? true
+                                                    :connection/error nil
+                                                    :connection/restore? true}]))]
+      (is (false? (get-in restored [:connection :connection/open?])))
+      (is (true? (get-in restored [:connection :connection/read-configured?]))))
+    (let [state (initial)
+          failed (apply-patch state
+                              (workbench/expand state
+                                                [:connection/checked
+                                                 {:connection/health :error
+                                                  :connection/auth-mode :unknown
+                                                  :connection/read-role nil
+                                                  :connection/append-role nil
+                                                  :connection/read-configured? false
+                                                  :connection/append-configured? false
+                                                  :connection/error "서버에 연결할 수 없습니다."
+                                                  :connection/restore? true}]))]
+      (is (false? (get-in failed [:connection :connection/open?])))
+      (is (= "서버에 연결할 수 없습니다."
+             (get-in failed [:connection :connection/error])))))
+  (is (= [[:session/restore]] (vec (effect-actions (workbench/expand (initial) [:connection/restore]))))))
 
 (deftest capture-lifecycle-preserves-uuid-draft-and-failure-test
   (let [state (initial)
@@ -229,7 +267,8 @@
                                                1 nil]))
         ready (assoc-in failed [:connection :connection/append-configured?] true)
         retried (workbench/expand ready [:outbox/retry event-id])
-        removed (apply-patch failed (workbench/expand failed [:outbox/remove event-id]))
+        remove-requests (workbench/expand failed [:outbox/remove event-id])
+        removed (apply-patch failed (workbench/expand failed [:outbox/removed event-id]))
         view (workbench/render (assoc loaded :mode :capture))]
     (is (= :ready (get-in loaded [:outbox :outbox/status])))
     (is (= 1 (count (get-in loaded [:outbox :outbox/items]))))
@@ -241,8 +280,52 @@
     (is (= :auth (get-in failed [:outbox :outbox/items 0 :outbox/status])))
     (is (= [[:outbox/flush {:mode :manual :ids [event-id]}]]
            (vec (effect-actions retried))))
+    (is (= [[:outbox/remove-request event-id]] (vec (effect-actions remove-requests))))
+    (is (= 1 (count (get-in failed [:outbox :outbox/items]))))
     (is (= [] (get-in removed [:outbox :outbox/items])))
-    (is (= [] (workbench/expand state [:outbox/retry (random-uuid)])))))
+    (is (= [] (workbench/expand state [:outbox/retry (random-uuid)])))
+    (testing "activation drains only when the network and append role are ready"
+      (let [ready-state (assoc-in queued [:connection :connection/append-configured?] true)
+            online-state (assoc-in ready-state [:ui :ui/online?] true)
+            offline-state (assoc-in ready-state [:ui :ui/online?] false)]
+        (is (= [[:outbox/flush {:mode :auto :ids []}]]
+               (vec (workbench/expand online-state [:outbox/drain]))))
+        (is (= [] (workbench/expand offline-state [:outbox/drain])))))
+    (testing "deletion failure keeps the item visible and reports the error"
+      (let [failed-delete (apply-patch failed
+                                       (workbench/expand failed
+                                                         [:outbox/remove-failed
+                                                          "삭제하지 못했습니다."]))]
+        (is (= 1 (count (get-in failed-delete [:outbox :outbox/items]))))
+        (is (= "삭제하지 못했습니다."
+               (get-in failed-delete [:outbox :outbox/error])))))))
+
+(deftest background-ack-preserves-selected-today-date-test
+  (let [state (-> (initial)
+                  (assoc-in [:connection :connection/read-configured?] true)
+                  (assoc-in [:today :today/day] "2026-12-20"))
+        typed (apply-patch state (workbench/expand state [:capture/input "capture on another day"]))
+        preparing (apply-patch typed (workbench/expand typed [:capture/submit]))
+        payload {:log/id event-id
+                 :log/at now
+                 :log/tz "Asia/Seoul"
+                 :log/kind :entry
+                 :log/body "capture on another day"}
+        prepared (workbench/expand preparing [:capture/prepared payload])
+        queueing (apply-patch preparing prepared)
+        acked (apply-patch queueing
+                           (workbench/expand queueing [:capture/ack event-id 1 0]))
+        effects (effect-actions (workbench/expand queueing [:capture/ack event-id 1 0]))]
+    (is (= "2026-12-20" (get-in acked [:today :today/day])))
+    (is (not-any? #(= :http/load-day (first %)) effects))
+    (is (= "" (get-in acked [:capture :capture/draft])))
+    (is (= :saved (get-in acked [:capture :capture/status])))
+    (testing "same-day ACK still refreshes the selected Today view"
+      (let [same-day (assoc-in queueing [:today :today/day] "2026-12-27")
+            same-effects (effect-actions
+                          (workbench/expand same-day [:capture/ack event-id 1 0]))]
+        (is (some #(= :http/load-day (first %)) same-effects))
+        (is (= "2026-12-27" (get-in same-day [:today :today/day])))))))
 
 (deftest empty-submit-validation-and-busy-submit-are-distinct-test
   (let [state (initial)

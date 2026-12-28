@@ -1,12 +1,14 @@
 (ns quicksilver.web.effects
   "Nexus effect handlers. Environment-dependent work (clock, UUID, fetch, memory
   credentials, DOM rendering) lives here; product decisions stay in workbench."
-  (:require [clojure.string :as str]
+  (:require [cljs.reader :as edn]
+            [clojure.string :as str]
             [quicksilver.id.api :as id]
             [quicksilver.log.api :as log]
             [quicksilver.web.credentials :as credentials]
             [quicksilver.web.http :as http]
-            [quicksilver.web.outbox :as outbox]))
+            [quicksilver.web.outbox :as outbox]
+            [quicksilver.web.session :as session]))
 
 (defn- dispatch! [ctx actions]
   ((:dispatch ctx) actions))
@@ -99,7 +101,6 @@
 
 (defn- load-observations! [ctx _system request-id]
   (-> (http/request! {:path "/q/logs"
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [envelope (:data result)
@@ -115,138 +116,116 @@
                                  {:kind :network
                                   :message "서버에 연결할 수 없습니다. 연결을 확인해 주세요."}]])))))
 
-(defn- connection-checked [ctx _system result]
-  (dispatch! ctx [[:connection/checked result]]))
+(defn- keyword-or [value fallback]
+  (cond
+    (keyword? value) value
+    (and (string? value) (not (str/blank? value))) (keyword value)
+    :else fallback))
 
-(defn- checked-map [health auth-mode read-role append-role read? append? error]
-  {:connection/health health
-   :connection/auth-mode auth-mode
-   :connection/read-role read-role
-   :connection/append-role append-role
-   :connection/read-configured? read?
-   :connection/append-configured? append?
-   :connection/error error})
+(defn- checked-map
+  ([health auth-mode read-role append-role read? append? error]
+   (checked-map health auth-mode read-role append-role read? append? error false))
+  ([health auth-mode read-role append-role read? append? error restore?]
+   {:connection/health health
+    :connection/auth-mode auth-mode
+    :connection/read-role read-role
+    :connection/append-role append-role
+    :connection/read-configured? read?
+    :connection/append-configured? append?
+    :connection/error error
+    :connection/restore? restore?}))
 
-(defn- token-label [field]
-  (case field :read "읽기" :append "추가" "토큰"))
+(defn- session-error [result]
+  (or (get-in result [:data :error])
+      (:error result)
+      (case (:kind result)
+        :timeout "세션 요청이 지연되었습니다."
+        :network "서버에 연결할 수 없습니다."
+        (case (:status result)
+          401 "세션이 없거나 만료되었습니다."
+          403 "요청을 확인하지 못했습니다."
+          "세션 서버에 연결할 수 없습니다."))))
 
-(defn- health-error-message [result]
-  (case (:kind result)
-    :timeout "서버 상태 확인이 지연되었습니다."
-    :network "서버에 연결할 수 없습니다."
-    "서버 상태를 확인하지 못했습니다."))
+(defn- session-result [result restore?]
+  (let [data (:data result)
+        authenticated? (and (:ok result)
+                            (= 200 (:status result))
+                            (true? (:authenticated data)))
+        reachable? (or (:ok result)
+                       (and (integer? (:status result))
+                            (>= (:status result) 400)
+                            (< (:status result) 500)))]
+    (cond
+      authenticated?
+      (assoc (checked-map :ok
+                          (keyword-or (:authMode data) :unknown)
+                          (keyword-or (:readRole data) nil)
+                          (keyword-or (:appendRole data) nil)
+                          (true? (:readConfigured data))
+                          (true? (:appendConfigured data))
+                          nil)
+             :connection/restore? restore?)
 
-(defn- whoami-error-message [field result]
-  (case (:kind result)
-    :timeout (str (token-label field) " 토큰 확인이 지연되었습니다.")
-    :network (str (token-label field) " 토큰을 확인할 서버에 연결할 수 없습니다.")
-    (if (auth? (:status result))
-      (str (token-label field) " 토큰이 거부되었습니다. 다시 확인해 주세요.")
-      (str (token-label field) " 토큰의 역할을 확인하지 못했습니다."))))
+      (and (:ok result)
+           (= 200 (:status result))
+           (false? (:authenticated data)))
+      (assoc (checked-map :ok :unknown nil nil false false nil)
+             :connection/restore? restore?)
 
-(defn- whoami-result [field token]
-  (if (nil? token)
-    (js/Promise.resolve {:field field
-                         :configured? false
-                         :role nil
-                         :error nil})
-    (-> (http/request! {:path "/sys/whoami"
-                        :token token
-                        :timeout-ms 7000})
-        (.then (fn [result]
-                 (if (and (:ok result) (= 200 (:status result)))
-                   (let [role (get-in result [:data :data :token/role])]
-                     {:field field
-                      :configured? true
-                      :role role
-                      :error (when (nil? role)
-                               (str (token-label field) " 토큰의 역할을 받지 못했습니다."))})
-                   {:field field
-                    :configured? true
-                    :role nil
-                    :error (whoami-error-message field result)})))
-        (.catch (fn [_]
-                  {:field field
-                   :configured? true
-                   :role nil
-                   :error (str (token-label field) " 토큰의 역할을 확인하지 못했습니다.")})))))
+      :else
+      (assoc (checked-map (if reachable? :ok :error)
+                          :unknown
+                          nil nil false false
+                          (session-error result))
+             :connection/restore? restore?))))
 
-(defn- roles-result [read-result append-result]
-  (let [errors (remove nil? [(:error read-result) (:error append-result)])
-        both-absent? (and (not (:configured? read-result))
-                          (not (:configured? append-result)))]
-    (checked-map :ok
-                 :enabled
-                 (:role read-result)
-                 (:role append-result)
-                 (:configured? read-result)
-                 (:configured? append-result)
-                 (cond
-                   (seq errors) (str/join " " (distinct errors))
-                   both-absent? "토큰을 입력해 주세요."
-                   :else nil))))
+(defn- clear-credential-inputs! []
+  (doseq [id ["qs-read-token" "qs-append-token"]
+          :let [element (js/document.getElementById id)]]
+    (when element (set! (.-value element) ""))))
 
-(defn- check-credentials! [ctx system]
-  (-> (http/request! {:path "/sys/health" :timeout-ms 5000})
-      (.then (fn [health]
-               (let [health-ok? (and (:ok health)
-                                     (= 200 (:status health))
-                                     (= :ok (get-in health [:data :data :status])))
-                     auth-mode (get-in health [:data :data :auth/mode])]
-                 (cond
-                   (not health-ok?)
-                   (connection-checked ctx system
-                                       (checked-map :error
-                                                    :unknown
-                                                    nil nil
-                                                    (boolean (credentials/read-token))
-                                                    (boolean (credentials/append-token))
-                                                    (health-error-message health)))
+(defn- restore-session! [ctx _system]
+  (-> (session/current!)
+      (.then (fn [result]
+               (if (and (:ok result)
+                        (= 200 (:status result))
+                        (true? (get-in result [:data :authenticated])))
+                 (credentials/set-csrf-token! (get-in result [:data :csrfToken]))
+                 (credentials/clear!))
+               (dispatch! ctx [[:connection/checked (session-result result true)]])))))
 
-                   (= :disabled auth-mode)
-                   (connection-checked ctx system
-                                       (checked-map :ok :disabled nil nil true true nil))
+(defn- login-session! [ctx _system {:keys [read-token append-token remember?]}]
+  (clear-credential-inputs!)
+  (-> (session/login! {:read-token read-token
+                       :append-token append-token
+                       :remember? (if (some? remember?) remember? true)})
+      (.then (fn [result]
+               (if (and (:ok result)
+                        (= 200 (:status result))
+                        (true? (get-in result [:data :authenticated])))
+                 (credentials/set-csrf-token! (get-in result [:data :csrfToken]))
+                 (credentials/clear!))
+               (dispatch! ctx [[:connection/checked (session-result result false)]])))))
 
-                   (= :enabled auth-mode)
-                   (-> (js/Promise.all
-                        #js [(whoami-result :read (credentials/read-token))
-                             (whoami-result :append (credentials/append-token))])
-                       (.then (fn [results]
-                                (connection-checked ctx system
-                                                    (roles-result (get (vec results) 0)
-                                                                  (get (vec results) 1)))))
-                       (.catch (fn [_]
-                                 (connection-checked ctx system
-                                                     (checked-map :ok
-                                                                  :enabled
-                                                                  nil nil
-                                                                  (boolean (credentials/read-token))
-                                                                  (boolean (credentials/append-token))
-                                                                  "토큰 역할을 확인하지 못했습니다.")))))
-
-                   :else
-                   (connection-checked ctx system
-                                       (checked-map :ok
-                                                    :unknown
-                                                    nil nil
-                                                    (boolean (credentials/read-token))
-                                                    (boolean (credentials/append-token))
-                                                    "서버 인증 모드를 확인하지 못했습니다."))))))
-      (.catch (fn [_]
-                (connection-checked ctx system
-                                    (checked-map :error
-                                                 :unknown
-                                                 nil nil
-                                                 (boolean (credentials/read-token))
-                                                 (boolean (credentials/append-token))
-                                                 "서버 상태를 확인하지 못했습니다."))))))
+(defn- logout-session! [ctx system]
+  (-> (session/logout!)
+      (.then (fn [result]
+               (if (and (:ok result) (= 200 (:status result)))
+                 (credentials/clear!)
+                 (dispatch! ctx [[:connection/checked
+                                  (checked-map :ok :unknown nil nil
+                                               (get-in @system [:connection :connection/read-configured?])
+                                               (get-in @system [:connection :connection/append-configured?])
+                                               (session-error result))]]))))))
 
 (defn- capture-error [result]
   (let [status (:status result)
         kind (cond
-               (:kind result) (:kind result)
+               (contains? #{:timeout :network :storage} (:kind result)) (:kind result)
                (auth? status) :auth
                (and status (>= status 500)) :server
+               (= :malformed (:kind result)) :malformed
+               (:kind result) (:kind result)
                :else :http)
         message (case kind
                   :timeout "서버 응답이 지연되었습니다. 같은 UUID와 시각으로 다시 시도할 수 있습니다."
@@ -262,14 +241,16 @@
     {:kind kind
      :message message
      :status (when status (if (nat-int? status) status 0))
-     :code (get-in result [:data :error])}))
+     :code (get-in result [:data :error :code])}))
 
 (defn- day-view-error [result]
   (let [status (:status result)
         kind (cond
-               (:kind result) (:kind result)
+               (contains? #{:timeout :network :storage} (:kind result)) (:kind result)
                (auth? status) :auth
                (and status (>= status 500)) :server
+               (= :malformed (:kind result)) :malformed
+               (:kind result) (:kind result)
                :else :http)
         message (case kind
                   :timeout "서버 응답이 지연되었습니다. 다시 시도할 수 있습니다."
@@ -283,7 +264,7 @@
     {:kind kind
      :message message
      :status (when (and (integer? status) (nat-int? status)) status)
-     :code (get-in result [:data :error])}))
+     :code (get-in result [:data :error :code])}))
 
 (defn- load-day! [ctx request]
   (let [{:keys [request-id day zone include-retroactive?]} request
@@ -298,7 +279,6 @@
       (-> (http/request! {:path path
                           :query {:tz zone
                                   :include-retroactive include-retroactive?}
-                          :token (credentials/read-token)
                           :timeout-ms 12000})
           (.then (fn [result]
                    (let [envelope (:data result)
@@ -325,7 +305,6 @@
 (defn- calendar-day-result! [day zone]
   (-> (http/request! {:path (str "/q/day/" day)
                       :query {:tz zone :include-retroactive true}
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [envelope (:data result)
@@ -357,7 +336,6 @@
 (defn- load-anchors! [ctx {:keys [request-id]}]
   (-> (http/request! {:path "/q/anchors"
                       :query {:status :all :limit 200}
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [data (read-data result)]
@@ -373,7 +351,6 @@
 (defn- resolve-candidates! [ctx request-id query]
   (-> (http/request! {:path "/q/refs"
                       :query (assoc query :limit 1)
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [candidates (get-in result [:data :error :details :candidates])]
@@ -385,7 +362,6 @@
   (let [query (cond-> {:sign sign} scheme (assoc :scheme scheme))]
     (-> (http/request! {:path "/q/resolve"
                         :query query
-                        :token (credentials/read-token)
                         :timeout-ms 12000})
         (.then (fn [result]
                  (let [data (read-data result)]
@@ -405,7 +381,6 @@
 
 (defn- load-anchor-detail! [ctx {:keys [request-id id]}]
   (-> (http/request! {:path (str "/q/anchors/" id)
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [data (read-data result)]
@@ -427,7 +402,6 @@
 (defn- load-refs! [ctx {:keys [request-id id]}]
   (-> (http/request! {:path "/q/refs"
                       :query {:id id :include-absorbed true :limit 200}
-                      :token (credentials/read-token)
                       :timeout-ms 12000})
       (.then (fn [result]
                (let [data (read-data result)]
@@ -443,10 +417,8 @@
 (defn- load-horizon! [ctx {:keys [request-id lens]}]
   (let [horizon (http/request! {:path "/q/horizon"
                                 :query {:lens lens}
-                                :token (credentials/read-token)
                                 :timeout-ms 12000})
         queue (http/request! {:path "/q/ttt/queue"
-                              :token (credentials/read-token)
                               :timeout-ms 12000})]
     (-> (js/Promise.all (clj->js [horizon queue]))
         (.then (fn [results]
@@ -493,9 +465,42 @@
 
 (defn- outbox-server [] (outbox/current-server))
 
-(defn- outbox-load! [ctx _system]
+(declare flush-outbox!)
+
+(defonce ^:private outbox-retry-timer (atom nil))
+
+(defn- clear-outbox-retry! []
+  (when-let [{:keys [timer]} @outbox-retry-timer]
+    (js/clearTimeout timer))
+  (reset! outbox-retry-timer nil))
+
+(defn- schedule-outbox-retry! [ctx system at]
+  (when at
+    (let [existing @outbox-retry-timer
+          at-ms (.getTime at)
+          replace? (or (nil? existing) (< at-ms (:at existing)))]
+      (when replace?
+        (clear-outbox-retry!)
+        (let [wait-ms (max 0 (- at-ms (.getTime (js/Date.))))
+              timer (js/setTimeout
+                     (fn []
+                       (reset! outbox-retry-timer nil)
+                       (flush-outbox! ctx system {:mode :auto :ids []}))
+                     wait-ms)]
+          (reset! outbox-retry-timer {:at at-ms :timer timer}))))))
+
+(defn- earliest-outbox-retry [items]
+  (some->> items
+           (keep :outbox/next-attempt-at)
+           seq
+           (apply min-key #(.getTime %))))
+
+(defn- outbox-load! [ctx system]
   (-> (outbox/load-items (outbox-server))
-      (.then (fn [items] (dispatch! ctx [[:outbox/loaded items]])))
+      (.then (fn [items]
+               (dispatch! ctx [[:outbox/loaded items]])
+               (when-let [next-at (earliest-outbox-retry items)]
+                 (schedule-outbox-retry! ctx system next-at))))
       (.catch (fn [_]
                 (dispatch! ctx [[:outbox/load-failed
                                  "이 기기의 대기열을 불러오지 못했습니다."]])))))
@@ -536,23 +541,64 @@
         id (aget record "id")
         attempts (aget record "attempts")
         next-at (aget record "nextAttemptAt")
-        stale-sending? (and (= status "sending")
-                            (< (js/Date.parse (aget record "updatedAt")) (- now 30000)))]
+        sending? (= status "sending")]
+
     (cond
       (= mode "manual") (and (some #(= id %) ids)
-                             (not= status "sending"))
-      (= mode "reauth") (and (or (contains? #{"queued" "retryable" "auth"} status)
-                                 stale-sending?)
+                             (not sending?))
+      (= mode "reauth") (and (contains? #{"queued" "retryable" "auth" "sending"} status)
                              (or (<= next-at now) (zero? next-at))
                              (or (< attempts attempts-limit)
                                  (= status "auth")
-                                 stale-sending?))
-      :else (and (or (contains? #{"queued" "retryable"} status)
-                     stale-sending?)
+                                 sending?))
+      :else (and (contains? #{"queued" "retryable" "sending"} status)
                  (or (<= next-at now) (zero? next-at))
-                 (< attempts attempts-limit)))))
+                 (or (< attempts attempts-limit) sending?)))))
 
-(declare flush-outbox!)
+(defn- same-instant? [left right]
+  (and (instance? js/Date left)
+       (instance? js/Date right)
+       (= (.getTime left) (.getTime right))))
+
+(defn- entry-matches-payload? [payload entry]
+  (and (map? entry)
+       (= (:log/id payload) (:log/id entry))
+       (same-instant? (:log/at payload) (:log/at entry))
+       (= (:log/tz payload) (:log/tz entry))
+       (= (:log/kind payload) (:log/kind entry))
+       (= (:log/body payload) (:log/body entry))
+       (= (or (:log/props payload) {}) (or (:log/props entry) {}))))
+
+(defn- append-success? [record result]
+  (let [status (:status result)
+        envelope (:data result)
+        data (:data envelope)
+        inserted (:inserted data)
+        skipped (:skipped data)
+        entries (:entries data)
+        payload (try
+                  (edn/read-string (aget record "payloadEdn"))
+                  (catch :default _ nil))]
+    (and (:ok result)
+         (true? (:ok envelope))
+         (map? data)
+         (vector? entries)
+         (or (and (= 201 status)
+                  (= 1 inserted)
+                  (zero? skipped)
+                  (or (empty? entries)
+                      (and (= 1 (count entries))
+                           (entry-matches-payload? payload (first entries)))))
+             (and (= 200 status)
+                  (zero? inserted)
+                  (= 1 skipped)
+                  (empty? entries))))))
+
+(defn- contract-error [result]
+  {:kind :malformed
+   :message "서버가 저장을 확인하지 못했습니다. 원문과 UUID를 유지하고 다시 확인해 주세요."
+   :status (:status result)
+   :code nil})
 
 (defn- outbox-fail-record! [ctx system record error]
   (let [id (aget record "id")
@@ -568,17 +614,15 @@
                                   error
                                   attempts
                                   next-at]])
-                 (when (and next-at (< attempts 3))
-                   (js/setTimeout
-                    (fn [] (flush-outbox! ctx system {:mode :auto :ids []}))
-                    (* 1000 (bit-shift-left 1 attempts))))))
+                 (when next-at
+                   (schedule-outbox-retry! ctx system next-at))))
         (.then (fn [_] (not= status :auth))))))
 
 (defn- outbox-send! [ctx system record]
-  (let [token (credentials/append-token)
-        id (aget record "id")
+  (let [id (aget record "id")
         day (aget record "day")]
-    (if (or (nil? token) (not (.-onLine js/navigator)))
+    (if (or (not (get-in @system [:connection :connection/append-configured?]))
+            (not (.-onLine js/navigator)))
       (js/Promise.resolve false)
       (-> (outbox/mark-sending! (outbox-server) id)
           (.then (fn [_]
@@ -588,19 +632,11 @@
                    (http/request! {:method "POST"
                                    :path "/cmd/log"
                                    :raw-body (aget record "payloadEdn")
-                                   :token token
                                    :timeout-ms 12000})))
           (.then (fn [result]
-                   (let [data (:data result)
-                         inserted (get-in data [:data :inserted])
-                         skipped (get-in data [:data :skipped])
-                         inserted (if (nat-int? inserted) inserted 0)
-                         skipped (if (nat-int? skipped) skipped 0)
-                         success? (and (:ok result)
-                                       (contains? #{200 201} (:status result))
-                                       (true? (:ok data))
-                                       (pos? (+ inserted skipped)))]
-                     (if success?
+                   (if (append-success? record result)
+                     (let [inserted (get-in result [:data :data :inserted])
+                           skipped (get-in result [:data :data :skipped])]
                        (-> (outbox/remove! (outbox-server) id)
                            (.then (fn [_]
                                     (outbox/broadcast! {:type "acked"
@@ -614,14 +650,19 @@
                                                      skipped
                                                      day
                                                      (js/Date.)]])))
-                           (.then (fn [_] true)))
-                       (outbox-fail-record! ctx system record (capture-error result))))))
+                           (.then (fn [_] true))))
+                     (let [contract? (and (:ok result)
+                                          (contains? #{200 201} (:status result)))
+                           error (if contract?
+                                   (contract-error result)
+                                   (capture-error result))]
+                       (outbox-fail-record! ctx system record error)))))
           (.then (fn [value] value)
                  (fn [_]
                    (outbox-fail-record!
                     ctx system record
-                    {:kind :network
-                     :message "서버에 연결할 수 없습니다. 같은 요청으로 다시 시도합니다."
+                    {:kind :storage
+                     :message "이 기기의 대기열 상태를 갱신하지 못했습니다. 원문과 UUID는 유지됩니다."
                      :status nil})))))))
 
 (defn- flush-outbox-loop! [ctx system records]
@@ -635,7 +676,7 @@
           records))
 
 (defn- flush-outbox! [ctx system request]
-  (when (credentials/append-token)
+  (when (get-in @system [:connection :connection/append-configured?])
     (when (.-onLine js/navigator)
       (let [mode (name (or (:mode request) :auto))
             ids (set (map str (or (:ids request) [])))
@@ -651,10 +692,43 @@
                     (.then (fn [_] nil)))))
             (.catch (fn [_] nil)))))))
 
-(defn- outbox-remove! [_ctx _system id]
-  (-> (outbox/remove! (outbox-server) (str id))
-      (.then (fn [_] (outbox/broadcast! {:type "changed"})))
-      (.catch (fn [_] nil))))
+(defn- remove-locked! [ctx id]
+  (-> (outbox/read-record (outbox-server) (str id))
+      (.then (fn [record]
+               (cond
+                 (nil? record)
+                 (do
+                   (dispatch! ctx [[:outbox/remove-failed
+                                    "이미 대기열에 없거나 서버로 전송된 항목입니다."]
+                                   [:outbox/reload]])
+                   (js/Promise.resolve nil))
+
+                 (= "sending" (aget record "status"))
+                 (do
+                   (dispatch! ctx [[:outbox/remove-failed
+                                    "전송 중인 항목은 삭제할 수 없습니다. 전송이 끝난 뒤 다시 시도해 주세요."]])
+                   (js/Promise.resolve nil))
+
+                 :else
+                 (-> (outbox/remove! (outbox-server) (str id))
+                     (.then (fn [_]
+                              (outbox/broadcast! {:type "changed"})
+                              (dispatch! ctx [[:outbox/removed (uuid id)]])))
+                     (.catch (fn [_]
+                               (dispatch! ctx [[:outbox/remove-failed
+                                                "이 기기에서 대기 항목을 삭제하지 못했습니다. 원문은 유지됩니다."]])))))))
+      (.catch (fn [_]
+                (dispatch! ctx [[:outbox/remove-failed
+                                 "이 기기에서 대기 항목을 삭제하지 못했습니다. 원문은 유지됩니다."]])))))
+
+(defn- outbox-remove! [ctx _system id]
+  (when (js/window.confirm
+         "이 대기 항목을 이 기기에서 삭제할까요? 아직 서버 저장이 확인되지 않은 원문은 복구할 수 없습니다.")
+    (-> (outbox/with-lock!
+          (fn [] (remove-locked! ctx id)))
+        (.catch (fn [_]
+                  (dispatch! ctx [[:outbox/remove-failed
+                                   "이 기기에서 대기 항목을 삭제하지 못했습니다. 원문은 유지됩니다."]]))))))
 
 (defn effects
   "Return Nexus effects bound to the host's synchronous render callback."
@@ -665,15 +739,19 @@
      (render!)
      nil)
 
-   :credential/configure
-   (fn [ctx system credential-map]
-     (credentials/configure! credential-map)
-     (check-credentials! ctx system)
+   :session/restore
+   (fn [ctx system _]
+     (restore-session! ctx system)
      nil)
 
-   :credential/clear
-   (fn [_ctx _system _]
-     (credentials/clear!)
+   :session/login
+   (fn [ctx system credential-map]
+     (login-session! ctx system credential-map)
+     nil)
+
+   :session/logout
+   (fn [ctx system _]
+     (logout-session! ctx system)
      nil)
 
    :capture/prepare
@@ -701,7 +779,7 @@
      (flush-outbox! ctx system request)
      nil)
 
-   :outbox/remove
+   :outbox/remove-request
    (fn [ctx system id]
      (outbox-remove! ctx system id)
      nil)

@@ -9,7 +9,8 @@
                 "../../components/workbench/src"
                 "../../bases/web/src"
                 "test"
-                "../../components/planning/test"]
+                "../../components/planning/test"
+                "../../components/workbench/test"]
  :dependencies [[metosin/malli "0.20.0"]
                 [no.cjohansen/replicant "2026.07.1"]
                 [no.cjohansen/nexus "2026.08.1"]]

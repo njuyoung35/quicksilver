@@ -63,9 +63,24 @@ mise x -- just web-build
 cd projects/web && mise x -- npm run preview   # static dist + API proxy :4173
 ```
 
-For a local dev loop use `mise x -- just web-dev` while the API is on port
-18081. The browser receives only read/append tokens in tab memory; it never
-receives the admin token or an API base URL.
+For a single-origin preview on the public port, start a disposable M4 backend
+(18082) and the web gateway (18081):
+
+```sh
+QS_PREVIEW_PUBLIC_ORIGIN=https://qs.example.ts.net scripts/preview-web.sh start
+scripts/preview-web.sh status
+scripts/preview-web.sh stop
+```
+
+The gateway serves the web at `/`, sessions at `/web/session`, the browser BFF
+at `/q`·`/cmd`, and the unchanged M4 API at `/.api` for CLI/TUI bearer clients.
+The browser submits read/append tokens once to the gateway and receives an
+HttpOnly/Secure session cookie plus a per-session CSRF token; raw bearer tokens
+are never retained by the browser. The admin token is rejected. On HTTPS the
+cookie is `__Host-qs_session`; local HTTP E2E uses `qs_session` only as a test
+exception. Preview and production must not share an origin, database, or token
+set at the same time. The existing `just web-dev` local loop still uses
+port 18081 for the API and 4173 for the static preview.
 
 ### Go TUI
 

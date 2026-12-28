@@ -7,21 +7,37 @@
 
 (def ^:private db-name "quicksilver-outbox")
 (def ^:private store-name "items")
+(defonce ^:private db-promise (atom nil))
 
 (defn current-server []
   (.-origin js/window.location))
 
-(defn- db-open! []
-  (js/Promise.
-   (fn [res rej]
-     (let [request (.open js/indexedDB db-name 1)]
-       (set! (.-onupgradeneeded request)
-             (fn [event]
-               (let [db (.-result (.-target event))]
-                 (when-not (some #(= store-name %) (array-seq (.-objectStoreNames db)))
-                   (.createObjectStore db store-name #js {:keyPath "key"})))))
-       (set! (.-onsuccess request) (fn [_] (res (.-result request))))
-       (set! (.-onerror request) (fn [_] (rej (.-error request))))))))
+(defn- open-db! []
+  (or @db-promise
+      (let [promise
+            (js/Promise.
+             (fn [res rej]
+               (let [request (.open js/indexedDB db-name)]
+                 (set! (.-onupgradeneeded request)
+                       (fn [event]
+                         (let [db (.-result (.-target event))]
+                           (when-not (some #(= store-name %) (array-seq (.-objectStoreNames db)))
+                             (.createObjectStore db store-name #js {:keyPath "key"})))))
+                 (set! (.-onsuccess request)
+                       (fn [_]
+                         (let [db (.-result request)]
+                           (set! (.-onversionchange db)
+                                 (fn [_]
+                                   (.close db)
+                                   (reset! db-promise nil)))
+                           (set! (.-onclose db) (fn [_] (reset! db-promise nil)))
+                           (res db))))
+                 (set! (.-onerror request)
+                       (fn [_]
+                         (reset! db-promise nil)
+                         (rej (.-error request)))))))]
+        (reset! db-promise promise)
+        promise)))
 
 (defn- transaction-done! [transaction]
   (js/Promise.
@@ -46,10 +62,8 @@
                                (js/Date. (aget record "nextAttemptAt")))
      :outbox/day (aget record "day")}))
 
-(defn load-items
-  "Load the current server's queue metadata for the product state."
-  [server]
-  (-> (db-open!)
+(defn- read-all [server]
+  (-> (open-db!)
       (.then (fn [db]
                (js/Promise.
                 (fn [res rej]
@@ -58,31 +72,34 @@
                         request (.getAll store)]
                     (set! (.-onsuccess request)
                           (fn [_]
-                            (let [records (into []
-                                                (filter #(= server (aget % "server")))
-                                                (array-seq (.-result request)))]
-                              (.close db)
-                              (res (mapv record->item records)))))
+                            (res (into []
+                                       (filter #(= server (aget % "server")))
+                                       (array-seq (.-result request))))))
                     (set! (.-onerror request)
                           (fn [_] (rej (.-error request)))))))))))
+
+(defn load-items
+  "Load the current server's queue metadata for the product state."
+  [server]
+  (-> (read-all server)
+      (.then (fn [records] (mapv record->item records)))))
 
 (defn load-records
   "Load raw records (including exact payload EDN) for sending. Internal to host."
   [server]
-  (-> (db-open!)
+  (read-all server))
+
+(defn read-record
+  "Read one raw record by server and log id, or nil when it is gone."
+  [server id]
+  (-> (open-db!)
       (.then (fn [db]
                (js/Promise.
                 (fn [res rej]
                   (let [transaction (.transaction db store-name "readonly")
                         store (.objectStore transaction store-name)
-                        request (.getAll store)]
-                    (set! (.-onsuccess request)
-                          (fn [_]
-                            (let [records (into []
-                                                (filter #(= server (aget % "server")))
-                                                (array-seq (.-result request)))]
-                              (.close db)
-                              (res (vec records)))))
+                        request (.get store (str server "|" id))]
+                    (set! (.-onsuccess request) (fn [_] (res (.-result request))))
                     (set! (.-onerror request)
                           (fn [_] (rej (.-error request)))))))))))
 
@@ -103,19 +120,17 @@
                     :updatedAt (.toISOString now)
                     :nextAttemptAt 0
                     :day (log/instant->day (:log/at payload) (:log/tz payload))}]
-    (-> (db-open!)
+    (-> (open-db!)
         (.then (fn [db]
                  (let [transaction (.transaction db store-name "readwrite")
                        store (.objectStore transaction store-name)]
                    (.put store record)
                    (-> (transaction-done! transaction)
-                       (.then (fn [_]
-                                (.close db)
-                                (record->item record))))))))))
+                       (.then (fn [_] (record->item record))))))))))
 
 (defn- update-record! [server id f]
   (let [record-key (str server "|" id)]
-    (-> (db-open!)
+    (-> (open-db!)
         (.then (fn [db]
                  (let [transaction (.transaction db store-name "readwrite")
                        store (.objectStore transaction store-name)
@@ -145,13 +160,13 @@
                           (if next-attempt-at (.getTime next-attempt-at) 0)))))
 
 (defn remove! [server id]
-  (-> (db-open!)
+  (-> (open-db!)
       (.then (fn [db]
                (let [transaction (.transaction db store-name "readwrite")
                      store (.objectStore transaction store-name)]
                  (.delete store (str server "|" id))
-                 (-> (transaction-done! transaction)
-                     (.then (fn [_] (.close db) nil))))))))
+                 (transaction-done! transaction))))
+      (.then (fn [_] nil))))
 
 (def ^:private channel
   (when (exists? js/BroadcastChannel)
@@ -165,13 +180,13 @@
   (when channel
     (try (.postMessage channel (clj->js message)) (catch :default _ nil))))
 
-(defn with-lock! [f]
+(defn with-lock!
+  "Run f while holding the origin-scoped outbox lock. Web Locks queues callers,
+  so a tab that crashes releases the lock and another tab can recover a
+  sending record. Browsers without Web Locks keep the single-tab fallback."
+  [f]
   (if (and (exists? js/navigator.locks) (some? (.-locks js/navigator)))
     (.request (.-locks js/navigator)
               (str "quicksilver-outbox-" (current-server))
-              #js {:ifAvailable true}
-              (fn [lock]
-                (if lock
-                  (f)
-                  (js/Promise.resolve nil))))
+              (fn [_lock] (f)))
     (f)))

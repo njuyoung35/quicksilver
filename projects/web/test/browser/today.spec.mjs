@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { test, expect } from "@playwright/test";
-import { clientTokens, authorization, parseEnvelope } from "./helpers.mjs";
+import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
 
@@ -36,7 +36,7 @@ function logEdn({ id, at, tz, kind, body }) {
 }
 
 async function appendLog(request, { id = uuidv7(), at, tz = "Asia/Seoul", kind = "entry", body }) {
-  const response = await request.post("/cmd/log", {
+  const response = await request.post(`${backendUrl}/cmd/log`, {
     headers: {
       ...authorization(tokens.append),
       "Content-Type": "application/edn",
@@ -58,7 +58,7 @@ async function connectRead(page) {
 }
 
 async function logsFor(request, body) {
-  const response = await request.get("/q/logs?limit=200", {
+  const response = await request.get(`${backendUrl}/q/logs?limit=200`, {
     headers: authorization(tokens.read),
   });
   expect(response.status()).toBe(200);
@@ -86,7 +86,7 @@ test("Capture receipt refreshes Today with the same UUID and recorded time", asy
   await expect(item).toBeVisible();
   await expect(item).toContainText(body);
 
-  const response = await request.get("/q/logs?limit=200", {
+  const response = await request.get(`${backendUrl}/q/logs?limit=200`, {
     headers: authorization(tokens.read),
   });
   const envelope = parseEnvelope(await response.text());

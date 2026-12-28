@@ -69,7 +69,9 @@
                target)]
     (when (and form (.-elements form))
       (when-let [element (.namedItem (.-elements form) field)]
-        (.-value element)))))
+        (if (= "checkbox" (.-type element))
+          (.-checked element)
+          (.-value element))))))
 
 (defn- event-placeholder [event value]
   (if (and (keyword? value) (= "event" (namespace value)))
@@ -185,7 +187,9 @@
   (when-let [{:keys [state]} @runtime]
     (when (not= (boolean online?) (get-in @state [:ui :ui/online?]))
       (dispatch! [[:ui/online-changed (boolean online?)]]
-                 {:replicant/trigger :quicksilver/network}))))
+                 {:replicant/trigger :quicksilver/network})))
+  (when online?
+    (dispatch! [[:connection/restore]] {:replicant/trigger :quicksilver/network})))
 
 (defn- composing? [event]
   (or (.-isComposing event)
@@ -228,10 +232,20 @@
                     ack? (conj [:capture/ack ack-id (:inserted data) (:skipped data)]))
                   {:replicant/trigger :quicksilver/outbox})))))
 
+(defn- drain-outbox-on-activation! []
+  (dispatch! [[:connection/restore] [:outbox/drain]]
+             {:replicant/trigger :quicksilver/outbox}))
+
 (defn- install-listeners! []
   (.addEventListener js/window "resize" schedule-viewport-sync!)
   (.addEventListener js/window "online" #(sync-online! true))
   (.addEventListener js/window "offline" #(sync-online! false))
+  (.addEventListener js/window "pageshow" #(drain-outbox-on-activation!))
+  (.addEventListener js/window "focus" #(drain-outbox-on-activation!))
+  (.addEventListener js/document "visibilitychange"
+                     (fn []
+                       (when (= "visible" (.-visibilityState js/document))
+                         (drain-outbox-on-activation!))))
   (.addEventListener js/document "keydown" document-keydown true)
   (subscribe-outbox!))
 
@@ -283,5 +297,9 @@
       (install-listeners!)
       (render!)
       (dispatch! [[:knowledge/load]
-                  [:outbox/reload]] {:replicant/trigger :quicksilver/init})
-      (pwa/register!))))
+                  [:outbox/reload]
+                  [:connection/restore]] {:replicant/trigger :quicksilver/init})
+      (pwa/register!
+       #(dispatch! [[:ui/notice
+                     "이 브라우저에서는 오프라인 준비를 시작하지 못했습니다. 온라인 기능은 계속 사용할 수 있습니다."]]
+                   {:replicant/trigger :quicksilver/pwa})))))

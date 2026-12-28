@@ -4,10 +4,13 @@
 
 (defn register!
   "Register the generated service worker on secure contexts and localhost.
-  Failures are non-fatal: the workbench remains usable online."
-  []
+  Failures are non-fatal: the workbench remains usable online, but the host
+  receives the failure so it can show an explicit notice."
+  [& [on-failure]]
   (when (and (exists? js/navigator.serviceWorker)
              (true? (.-isSecureContext js/window)))
     (-> (.register js/navigator.serviceWorker "/sw.js"
                    #js {:scope "/" :updateViaCache "none"})
-        (.catch (fn [_] nil)))))
+        (.catch (fn [_]
+                  (when (fn? on-failure)
+                    (on-failure)))))))

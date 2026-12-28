@@ -14,7 +14,9 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith("quicksilver-shell-") && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -26,7 +28,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/sys" || url.pathname.startsWith("/sys/") ||
       url.pathname === "/q" || url.pathname.startsWith("/q/") ||
-      url.pathname === "/cmd" || url.pathname.startsWith("/cmd/")) return;
+      url.pathname === "/cmd" || url.pathname.startsWith("/cmd/") ||
+      url.pathname === "/web" || url.pathname.startsWith("/web/") ||
+      url.pathname === "/.api" || url.pathname.startsWith("/.api/")) return;
   if (request.headers.has("authorization")) return;
 
   if (request.mode === "navigate") {

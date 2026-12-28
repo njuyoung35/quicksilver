@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { clientTokens, authorization, parseEnvelope } from "./helpers.mjs";
+import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
 const dist = path.resolve(import.meta.dirname, "../../dist");
@@ -26,7 +26,7 @@ async function connect(page) {
 }
 
 async function logsFor(request, body) {
-  const response = await request.get("/q/logs?limit=200", {
+  const response = await request.get(`${backendUrl}/q/logs?limit=200`, {
     headers: authorization(tokens.read),
   });
   expect(response.status()).toBe(200);
@@ -88,6 +88,7 @@ test("PWA manifest, icons, service worker, and static-only cache", async ({ page
   expect(cacheState.urls.some((url) => url.startsWith("/styles.css?v="))).toBe(true);
   expect(cacheState.urls.some((url) => url.startsWith("/js/main.js?v="))).toBe(true);
   expect(cacheState.urls.some((url) => /\/(sys|q|cmd)(\/|$)/.test(url))).toBe(false);
+  expect(fs.readdirSync(path.join(dist, "knowledge"))).toEqual(["planning.edn"]);
 
   await context.setOffline(true);
   await page.reload({ waitUntil: "networkidle" });
@@ -122,6 +123,9 @@ test("offline capture survives closing the app, the next day, and re-authenticat
   await expect(reopened.getByTestId("connection-status")).not.toContainText("오프라인");
   await connect(reopened);
   await expect(reopened.getByTestId("capture-pending-count")).toHaveCount(0);
+  // The next-day page keeps its selected day; the acknowledged record stays on its original day.
+  await expect(reopened.getByTestId("today-heading")).toContainText("2026년 12월 28일");
+  await reopened.getByTestId("day-input").fill("2026-12-27");
   await expect(reopened.getByTestId("today-heading")).toContainText("2026년 12월 27일");
   const timelineItem = reopened.locator(`[data-testid="timeline-item"][data-log-id="${logId}"]`);
   await expect(timelineItem).toContainText(body);
@@ -221,6 +225,10 @@ test("a service worker update keeps the pending queue", async ({ page, request }
   try {
     await page.goto("/?view=capture", { waitUntil: "networkidle" });
     await waitForShell(page);
+    await page.evaluate(async () => {
+      const cache = await caches.open("unrelated-app-cache");
+      await cache.put("/unrelated", new Response("keep me"));
+    });
     const body = `M5 update queue ${Date.now()}`;
     await page.getByTestId("capture-input").fill(body);
     await page.getByTestId("capture-submit").click();
@@ -241,6 +249,9 @@ test("a service worker update keeps the pending queue", async ({ page, request }
         { timeout: 20_000 },
       )
       .toBe(true);
+    expect(
+      await page.evaluate(async () => (await caches.keys()).includes("unrelated-app-cache")),
+    ).toBe(true);
     await page.reload({ waitUntil: "networkidle" });
     await expect(page.getByTestId("outbox-item")).toContainText(body);
     await connect(page);
@@ -252,4 +263,28 @@ test("a service worker update keeps the pending queue", async ({ page, request }
   } finally {
     fs.writeFileSync(swFile, original);
   }
+});
+
+test("a service worker registration failure surfaces a non-blocking notice", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (typeof ServiceWorkerContainer !== "undefined") {
+      ServiceWorkerContainer.prototype.register = () =>
+        Promise.reject(new Error("registration blocked in test"));
+    }
+  });
+  await page.goto("/?view=capture", { waitUntil: "networkidle" });
+  await expect(page.getByTestId("app-notice")).toContainText("오프라인 준비를 시작하지 못했습니다");
+  await page.getByTestId("app-notice-dismiss").click();
+  await expect(page.getByTestId("app-notice")).toHaveCount(0);
+  const body = `M5 pwa notice ${Date.now()}`;
+  await page.getByTestId("capture-input").fill(body);
+  await page.getByTestId("capture-submit").click();
+  await expect(page.getByTestId("outbox-item")).toContainText(body);
+});
+
+test("malformed preview paths return 400 and leave the server alive", async ({ request }) => {
+  const malformed = await request.get("/%E0%A4%A");
+  expect(malformed.status()).toBe(400);
+  const index = await request.get("/");
+  expect(index.status()).toBe(200);
 });

@@ -10,13 +10,15 @@
     "build": "node tool/build.mjs",
     "dev": "node tool/dev.mjs",
     "test:cljs": "shadow-cljs compile node-test && node target/node-tests.cjs",
-    "test:browser": "npm run build && node tool/prepare-e2e.mjs && playwright test --config test/browser/playwright.config.mjs",
+    "test:gateway": "node --test tool/session-gateway.test.mjs",
+    "test:browser": "node tool/test-browser.mjs",
     "preview": "node tool/serve.mjs"
   },
-  "dependencies": {},
+  "dependencies": {
+    "edn-data": "1.2.3"
+  },
   "devDependencies": {
     "@playwright/test": "1.65.2",
-    "edn-data": "1.2.3",
     "shadow-cljs": "3.5.15"
   }
 }

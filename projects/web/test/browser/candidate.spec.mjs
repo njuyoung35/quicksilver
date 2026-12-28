@@ -3,11 +3,10 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { parseEDNString } from "edn-data";
 import { test, expect } from "@playwright/test";
-import { clientTokens, authorization, parseEnvelope } from "./helpers.mjs";
+import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
 const repoRoot = path.resolve(import.meta.dirname, "../../../..");
-const backendUrl = `http://127.0.0.1:${process.env.QS_E2E_BACKEND_PORT || "18181"}`;
 
 function uuidv7() {
   const bytes = crypto.randomBytes(16);
@@ -51,7 +50,7 @@ function logEdn({ id, at, tz = "Asia/Seoul", kind = "entry", body, props }) {
 }
 
 async function appendLog(request, { id = uuidv7(), at, tz, kind, body, props }) {
-  const response = await request.post("/cmd/log", {
+  const response = await request.post(`${backendUrl}/cmd/log`, {
     headers: {
       ...authorization(tokens.append),
       "Content-Type": "application/edn",
@@ -257,7 +256,7 @@ test("precheck completion leaves the main task open and Resume stores the eviden
   const logId = await page.getByTestId("capture-receipt").getAttribute("data-log-id");
   expect(logId).toBeTruthy();
 
-  const logResponse = await request.get("/q/logs", { headers: authorization(tokens.read) });
+  const logResponse = await request.get(`${backendUrl}/q/logs`, { headers: authorization(tokens.read) });
   expect(logResponse.status()).toBe(200);
   const logs = parseEnvelope(await logResponse.text()).data;
   const saved = logs.find((entry) => entry["log/body"] === body);

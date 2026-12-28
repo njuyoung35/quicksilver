@@ -320,6 +320,7 @@
                   :on {:click [:outbox/retry (:outbox/id item)]}}
                  ["다시 시도"])
       (ui/button {:class "qs-button qs-button-quiet"
+                  :disabled (= status :sending)
                   :data-testid "outbox-remove"
                   :on {:click [:outbox/remove (:outbox/id item)]}}
                  ["대기열에서 삭제"])]]))
@@ -348,6 +349,10 @@
                 :else
                 (into [:ul {:class "qs-outbox-list"}]
                       (map outbox-item-view items)))
+              (when (and (:outbox/error outbox)
+                         (not= :error (:outbox/status outbox)))
+                [:p {:class "qs-error-text" :role "alert" :data-testid "outbox-error"}
+                 (:outbox/error outbox)])
               (when receipt
                 [:div {:class "qs-receipt" :role "status" :data-testid "outbox-receipt"
                        :data-log-id (str (:outbox/id receipt))}
@@ -2157,14 +2162,15 @@
       [:form {:class "qs-form" :novalidate true
               :on {:submit [:connection/configure
                             :event/form.read-token
-                            :event/form.append-token]}}
+                            :event/form.append-token
+                            :event/form.remember]}}
        [:div {:class "qs-form-row"}
         [:label {:class "qs-field-label" :for "qs-read-token"} "읽기 토큰"]
         [:input {:id "qs-read-token" :class "qs-input"
                  :name "read-token" :type "password"
                  :autocomplete "off" :autocapitalize "off" :spellcheck "false"
                  :placeholder (if (:connection/read-configured? connection)
-                                "저장됨 (비워 두면 유지)"
+                                "세션 토큰 (변경할 때만 입력)"
                                 "read 토큰")
                  :data-testid "read-token"}]
         [:p {:class "qs-field-hint"} "조회 화면에서만 사용합니다."]]
@@ -2174,10 +2180,17 @@
                  :name "append-token" :type "password"
                  :autocomplete "off" :autocapitalize "off" :spellcheck "false"
                  :placeholder (if (:connection/append-configured? connection)
-                                "저장됨 (비워 두면 유지)"
+                                "세션 토큰 (변경할 때만 입력)"
                                 "append 토큰")
                  :data-testid "append-token"}]
         [:p {:class "qs-field-hint"} "로그 저장에만 사용합니다. 관리자 토큰은 입력하지 마세요."]]
+       [:div {:class "qs-form-row qs-checkbox-row"}
+        [:label {:class "qs-field-label" :for "qs-remember"}
+         [:input {:id "qs-remember" :name "remember" :type "checkbox"
+                  :checked true :data-testid "session-remember"}
+          " 이 브라우저에서 로그인 유지"]]
+        [:p {:class "qs-field-hint"}
+         "체크 해제하면 브라우저를 닫을 때 세션이 사라집니다. 유휴 30일·절대 90일 뒤 만료됩니다."]]
        [:div {:class "qs-connection-state" :aria-live "polite"}
         [:p {:class "qs-meta-text"}
          (str "서버: " (connection-label connection)
@@ -2197,11 +2210,18 @@
                     :aria-busy (str busy?)
                     :data-testid "connection-submit"}
                    [(if busy? "확인 중…" "연결 확인")])
+        (when (or (:connection/read-configured? connection)
+                  (:connection/append-configured? connection))
+          (ui/button {:class "qs-button qs-button-quiet"
+                      :disabled busy?
+                      :data-testid "session-logout"
+                      :on {:click [:connection/clear]}}
+                     ["로그아웃"]))
         (ui/button {:class "qs-button qs-button-secondary"
                     :on {:click [:ui/close-connection]}}
                    ["닫기"])]
        [:p {:class "qs-meta-text"}
-        "토큰은 이 탭의 메모리에만 있습니다. 새로고침하거나 다른 탭을 열면 다시 입력해야 합니다."]]]]))
+        "토큰은 이 요청에서 웹 게이트웨이로 한 번 전달되어 서버 메모리에만 저장됩니다. 브라우저에는 HttpOnly 세션 쿠키만 남고, 새로고침해도 세션이 유지됩니다. 게이트웨이를 재시작하면 다시 로그인해야 합니다."]]]]))
 
 (defn- statusbar [state]
   (let [connection (:connection state)
@@ -2245,6 +2265,13 @@
            :data-mode mode
            :data-theme (name (:theme state))}
      (titlebar state)
+     (when-let [notice (get-in state [:ui :ui/notice])]
+       [:div {:class "qs-notice" :role "status" :data-testid "app-notice"}
+        [:p {:class "qs-notice-text"} notice]
+        (ui/button {:class "qs-button qs-button-quiet"
+                    :data-testid "app-notice-dismiss"
+                    :on {:click [:ui/dismiss-notice]}}
+                   ["알림 닫기"])])
      (when mobile?
        (mobile-mode-switch state))
      (when (:connection/open? (:connection state))

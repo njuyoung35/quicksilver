@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import http from "node:http";
-import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { devPrecacheUrls, renderServiceWorker } from "./pwa.mjs";
+import { publicKnowledgeAllowed } from "./knowledge.mjs";
+import { createSessionGateway } from "./session-gateway.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dev = process.argv.includes("--dev");
@@ -13,6 +14,16 @@ const devJsRoot = path.join(projectRoot, "target", "public", "js");
 const apiOrigin = process.env.QS_API_ORIGIN || "http://127.0.0.1:18081";
 const host = process.env.QS_WEB_HOST || "127.0.0.1";
 const port = Number.parseInt(process.env.QS_WEB_PORT || "4173", 10);
+const publicOrigin = process.env.QS_PUBLIC_ORIGIN || null;
+const secureCookies = process.env.QS_SESSION_COOKIE_SECURE === "1" ||
+  Boolean(publicOrigin && publicOrigin.startsWith("https://"));
+const gateway = createSessionGateway({
+  apiOrigin,
+  publicOrigin,
+  secureCookies,
+  idleMs: process.env.QS_SESSION_IDLE_MS ? Number.parseInt(process.env.QS_SESSION_IDLE_MS, 10) : undefined,
+  absoluteMs: process.env.QS_SESSION_ABSOLUTE_MS ? Number.parseInt(process.env.QS_SESSION_ABSOLUTE_MS, 10) : undefined,
+});
 
 const mimeTypes = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -32,40 +43,13 @@ const mimeTypes = new Map([
   [".map", "application/json; charset=utf-8"],
 ]);
 
-const isApiPath = (urlPath) =>
-  urlPath === "/sys" || urlPath.startsWith("/sys/") ||
-  urlPath === "/q" || urlPath.startsWith("/q/") ||
-  urlPath === "/cmd" || urlPath.startsWith("/cmd/");
-
-function proxyRequest(req, res, urlPath) {
-  const target = new URL(apiOrigin);
-  const transport = target.protocol === "https:" ? https : http;
-  const headers = { ...req.headers, host: target.host };
-  const upstream = transport.request(
-    {
-      protocol: target.protocol,
-      hostname: target.hostname,
-      port: target.port || (target.protocol === "https:" ? 443 : 80),
-      method: req.method,
-      path: req.url,
-      headers,
-    },
-    (upstreamRes) => {
-      res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
-      upstreamRes.pipe(res);
-    },
-  );
-  upstream.on("error", (error) => {
-    if (!res.headersSent) {
-      res.writeHead(502, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-    }
-    res.end(`API proxy error: ${error.message}\n`);
-  });
-  req.pipe(upstream);
-}
-
 function safePath(root, requestPath) {
-  const decoded = decodeURIComponent(requestPath);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(requestPath);
+  } catch (_) {
+    return null;
+  }
   const relative = decoded.replace(/^\/+/, "");
   const resolved = path.resolve(root, relative);
   const rootWithSep = `${path.resolve(root)}${path.sep}`;
@@ -100,15 +84,30 @@ function serveFile(req, res, filePath) {
   });
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   if (!req.url) {
     res.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
     res.end("Bad request\n");
     return;
   }
-  const url = new URL(req.url, "http://localhost");
-  if (isApiPath(url.pathname)) {
-    proxyRequest(req, res, url.pathname);
+  let url;
+  try {
+    url = new URL(req.url, "http://localhost");
+  } catch (_) {
+    res.writeHead(400, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+    res.end("Bad request\n");
+    return;
+  }
+  try {
+    if (await gateway.handle(req, res, url)) return;
+  } catch (_) {
+    if (!res.headersSent) {
+      res.writeHead(500, {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+      });
+    }
+    res.end("Gateway error\n");
     return;
   }
   if (dev && url.pathname === "/sw.js") {
@@ -135,8 +134,14 @@ const server = http.createServer((req, res) => {
     root = devJsRoot;
     relative = relative.slice("/js/".length);
   } else if (dev && relative.startsWith("/knowledge/")) {
+    const knowledgeFile = relative.slice("/knowledge/".length);
+    if (!publicKnowledgeAllowed(knowledgeFile)) {
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+      res.end("Not found\n");
+      return;
+    }
     root = path.resolve(projectRoot, "../../docs/knowledge");
-    relative = relative.slice("/knowledge/".length);
+    relative = knowledgeFile;
   } else if (dev && relative === "/js") {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     res.end("Not found\n");
@@ -159,4 +164,5 @@ server.listen(port, host, () => {
   const mode = dev ? "development" : "built static";
   console.log(`Quicksilver ${mode} preview listening on http://${host}:${port}`);
   console.log(`API proxy target: ${apiOrigin} (same-origin paths /sys, /q, /cmd)`);
+  console.log(`Session gateway: ${secureCookies ? "__Host-qs_session (Secure)" : "qs_session"} cookie; CSRF + Origin checks; memory sessions`);
 });

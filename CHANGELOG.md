@@ -6,6 +6,10 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ### Added
 
+- Issue #10 리뷰 대응으로 지속 웹 세션 게이트웨이를 추가했습니다(ADR-0014). 같은 HTTPS 공개 포트에서 `/` 웹 PWA, `/web/session` 세션, `/q`·`/cmd` 브라우저 BFF, `/.api` 기존 M4 bearer API를 분리합니다. 세션은 서버 메모리·opaque HttpOnly/Secure/SameSite 쿠키·세션별 CSRF/Origin 검증·유휴 30일/절대 90일·로그아웃으로 관리하고, admin·역할 불일치 토큰은 거부하며 raw bearer를 브라우저 스토리지/URL/로그/SW/상태에 두지 않습니다.
+- 단일 공개 포트 preview용 `scripts/preview-web.sh`와 E2E 실행마다 고유 임시 디렉터리·빈 포트를 쓰는 `tool/test-browser.mjs`를 추가했습니다. 빌드는 검증한 release 디렉터리를 만들고 `current`/`dist` 심링크를 원자적으로 전환하며 `version.json`에 build·commit·tools·artifact를 기록합니다.
+- PWA 서비스 워커 등록 실패를 사용자에게 알리는 닫기 가능한 알림을 추가했습니다.
+
 - M5 `TX-031`의 M4 기준선 위에 웹 워크벤치 기반을 추가했습니다. `components/ui`가 테마 역할·`vloc`/container/view 명세·Hiccup primitive를, `components/workbench`가 순수 Capture 상태와 Nexus 효과 요청을, `bases/web`가 Replicant 렌더·Nexus effect·메모리 자격 증명·same-origin EDN HTTP를 담당합니다.
 - `projects/web`에 shadow-cljs 3.5.15, Node 22, Playwright 1.65.2 기반 빌드·정적 자산·미리보기 리버스 프록시·CLJS Node 테스트·실제 브라우저 테스트를 추가했습니다. `just web-install|web-dev|web-build|web-test-cljs|web-test-browser|web-test`로 실행합니다.
 - Capture 화면은 UUIDv7·발생 시각·IANA 시간대를 전송 전에 확정하고, 서버 timeout·401/403 후 같은 UUID payload를 재사용하며, 실패 시 초안을 유지합니다. read/append 토큰은 탭 메모리에만 보관하고 admin 토큰을 웹에 넣지 않습니다.
@@ -27,8 +31,11 @@ Quicksilver의 주요 변경 사항을 이 문서에 기록합니다. 형식은 
 
 ### Changed
 
+- 브라우저 자격 증명을 탭 메모리에만 두던 ADR-0009 결정을 웹 세션 게이트웨이(ADR-0014)로 대체했습니다. M4 37개 라우트·3역할 토큰·DB·CLI/TUI 계약은 그대로이며, 브라우저는 세션 쿠키+CSRF, CLI/TUI는 `/.api` bearer를 사용합니다. 이제 새로고침·앱 재개 후에도 세션이 유지되고 게이트웨이 재시작 시 다시 인증합니다.
+- PWA 서비스 워커는 자기 shell cache만 정리하고, `/web`·`/.api`를 캐시하지 않습니다. 공개 지식은 검증된 `planning.edn`만 포함합니다.
 - Horizon의 `:due-in-days`를 두 자리 소수로 표시하고 TTT 큐의 마감은 현지 날짜로 표시하도록 정리했습니다. 360px Calendar의 긴 앵커 지칭 버튼은 카드 안에서 줄바꿈하며 가로 넘침을 만들지 않습니다.
 - `AGENTS.md`의 개발 SemVer 안내를 `0.1.x`로 갱신하고 `v0.1.0`을 M4 기준선으로 명시했습니다.
+- CI에 Go TUI(fmt/vet/test/race/build)와 게이트웨이 테스트를 추가하고, CLJS Node suite에 workbench api/date/explore contract를 포함했습니다.
 - CI에 웹 CLJS·실제 브라우저 테스트 작업을 추가했고, 아키텍처에 Core/Knowledge/Life/Clients 제품 책임과 구 Workbench 자산 계승 판정을 기록했습니다.
 
 ## [0.1.0] - 2026-12-25
