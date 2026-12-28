@@ -59,6 +59,7 @@
    [:connection/append-role [:maybe auth-role]]
    [:connection/read-configured? :boolean]
    [:connection/append-configured? :boolean]
+   [:connection/session-remembered? [:maybe :boolean]]
    [:connection/open? :boolean]
    [:connection/busy? :boolean]
    [:connection/error [:maybe proto/non-blank-string]]])

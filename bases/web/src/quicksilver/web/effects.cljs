@@ -132,6 +132,7 @@
     :connection/append-role append-role
     :connection/read-configured? read?
     :connection/append-configured? append?
+    :connection/session-remembered? nil
     :connection/error error
     :connection/restore? restore?}))
 
@@ -164,7 +165,8 @@
                           (true? (:readConfigured data))
                           (true? (:appendConfigured data))
                           nil)
-             :connection/restore? restore?)
+             :connection/restore? restore?
+             :connection/session-remembered? (true? (:remember data)))
 
       (and (:ok result)
            (= 200 (:status result))

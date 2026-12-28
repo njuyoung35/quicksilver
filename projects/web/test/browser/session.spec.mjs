@@ -1,5 +1,8 @@
 import crypto from "node:crypto";
-import { test, expect } from "@playwright/test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test, expect, chromium } from "@playwright/test";
 import { clientTokens, authorization, parseEnvelope, backendUrl } from "./helpers.mjs";
 
 const tokens = clientTokens();
@@ -47,6 +50,9 @@ test("a remembered web session survives reload and keeps bearer tokens out of br
   expect(cookie.path).toBe("/");
   expect(cookie.expires).toBeGreaterThan(Date.now() / 1000);
   expect(cookie.secure).toBe(false);
+  await page.getByTestId("connection-open").click();
+  await expect(page.getByTestId("session-persistence")).toContainText("이 브라우저에 저장");
+  await page.keyboard.press("Escape");
 
   const leaked = await page.evaluate(async (bearerTokens) => {
     const values = [location.href, document.cookie, document.documentElement.outerHTML];
@@ -109,6 +115,9 @@ test("this-time-only login uses a browser-session cookie without Max-Age", async
   const cookie = await sessionCookie(context);
   expect(cookie).toBeTruthy();
   expect(cookie.expires).toBe(-1);
+  await page.getByTestId("connection-open").click();
+  await expect(page.getByTestId("session-persistence")).toContainText("이번만");
+  await page.keyboard.press("Escape");
   const response = await page.evaluate(async () => {
     const session = await (await fetch("/web/session")).json();
     return session.authenticated;
@@ -116,6 +125,43 @@ test("this-time-only login uses a browser-session cookie without Max-Age", async
   expect(response).toBe(true);
   await page.reload({ waitUntil: "networkidle" });
   await expectReadableToday(page);
+});
+
+test("a remembered session survives a full browser process restart", async () => {
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "qs-session-profile-"));
+  const webUrl = `http://127.0.0.1:${process.env.QS_E2E_WEB_PORT || "14173"}/?view=today`;
+  try {
+    const first = await chromium.launchPersistentContext(userDataDir, {
+      headless: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "ko-KR",
+      timezoneId: "Asia/Seoul",
+    });
+    try {
+      const page = first.pages()[0] ?? (await first.newPage());
+      await page.goto(webUrl, { waitUntil: "networkidle" });
+      await login(page);
+      await expectReadableToday(page);
+    } finally {
+      await first.close();
+    }
+    const second = await chromium.launchPersistentContext(userDataDir, {
+      headless: true,
+      viewport: { width: 1440, height: 900 },
+      locale: "ko-KR",
+      timezoneId: "Asia/Seoul",
+    });
+    try {
+      const page = second.pages()[0] ?? (await second.newPage());
+      await page.goto(webUrl, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("connection-dialog")).toHaveCount(0);
+      await expectReadableToday(page);
+    } finally {
+      await second.close();
+    }
+  } finally {
+    await fs.rm(userDataDir, { recursive: true, force: true });
+  }
 });
 
 test("logout clears the web session and returns to the login boundary", async ({ page, context }) => {

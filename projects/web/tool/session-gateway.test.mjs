@@ -130,6 +130,7 @@ test("browser session roles, admin rejection, cookie, and CSRF boundary", async 
   assert.equal(sessionBody.authenticated, true);
   assert.equal(sessionBody.readRole, "read");
   assert.equal(sessionBody.appendRole, "append");
+  assert.equal(sessionBody.remember, true);
   assert.doesNotMatch(JSON.stringify(sessionBody), /read-token|append-token|admin-token/);
   const cookieHeader = loginResponse.headers.get("set-cookie");
   assert.match(cookieHeader, /HttpOnly/);

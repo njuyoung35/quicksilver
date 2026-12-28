@@ -47,6 +47,7 @@
                    :connection/append-role nil
                    :connection/read-configured? false
                    :connection/append-configured? false
+                   :connection/session-remembered? nil
                    :connection/open? false
                    :connection/busy? false
                    :connection/error nil}

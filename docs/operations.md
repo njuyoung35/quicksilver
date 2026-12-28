@@ -595,7 +595,7 @@ scripts/preview-web.sh stop
 - 게이트웨이는 `/web`·`/.api`를 제외한 BFF `/sys`·`/q`·`/cmd`를 세션 자격으로 API에 프록시한다. 캐시는 `no-store`/`no-cache`이며 개인 응답을 정적 캐시에 남기지 않는다. admin 전용 M4 경로는 세션에 admin이 없으므로 실패하며, 운영 명령은 native `/.api` bearer로만 한다.
 - 기본 진입 화면은 Today이며 `?view=capture` 또는 하단/활동 막대의 Capture로 기록 화면을 연다. Today는 읽기 토큰만 있으면 날짜별 기록을 조회한다. `?view=resume` 또는 Resume으로 기록된 재개 지점을 본다.
 - Planning 후보·가용 구간·예상 소요·지식 판단은 실험 표면이다. Today에는 후보 카드를 두지 않고, titlebar의 **실험** 또는 `?view=lab`으로 명시 진입한다. `가상 예시`는 실제 개인 일정이 아니다. 후보 상태는 규칙상 평가일 뿐 저장된 계획·채택·수행이 아니며, `기록 남기기`는 Capture로 이동해 실제 소요·결과·재개 메모를 선택 기록에 남긴다. `:log/props`의 M5 planning 키는 [계약](contracts.md#221-m5-후보-실행재개-props-tx-034)을 따른다.
-- 브라우저에서 연결 설정을 열고 **읽기 토큰**과 **추가 토큰**을 각각 입력한다. 토큰은 로그인 요청으로 게이트웨이에만 전달되고 서버 메모리 세션에 보관되며 브라우저 스토리지·URL·DOM·SW에 남지 않는다. `이번만` 로그인은 브라우저 세션 쿠키다. admin 토큰은 입력하지 않는다.
+- 브라우저에서 연결 설정을 열고 **읽기 토큰**과 **추가 토큰**을 각각 입력한다. 토큰은 로그인 요청으로 게이트웨이에만 전달되고 서버 메모리 세션에 보관되며 브라우저 스토리지·URL·DOM·SW에 남지 않는다. 기본 **이 브라우저에서 로그인 유지**는 90일 Max-Age 쿠키이고 브라우저 프로세스 전체를 재시작해도 유지된다. 체크를 해제한 `이번만`은 브라우저 세션 쿠키이며 Chrome 자체를 완전히 종료하면 사라진다. 연결 설정은 현재 세션 유형을 표시한다. admin 토큰은 입력하지 않는다.
 
 ### 13.2 릴리스 빌드와 테스트
 
@@ -668,7 +668,7 @@ cd projects/web && mise x -- npm run preview
 - **선택 복귀:** Calendar에서 기록을 선택하면 상세가 전체 목록 끝이 아니라 선택 행 바로 뒤에 열리고 본문에서 파생한 앵커 지칭 버튼을 보여준다. 그 버튼으로 Effort에 가면 원래 날짜와 선택한 기록이 세션에 남는다. Effort의 관련 기록에서 "Calendar에서 보기"를 누르거나 "원래 날짜로 돌아가기"를 누르면 Calendar가 같은 날짜를 다시 읽고 실제 선택 행으로 스크롤·포커스한다. 같은 primary 로그가 주간에 발생·적재 두 출현으로 있으면 client view-day/facet 키로 선택 행을 구분한다. Calendar `오늘`은 자정 이후 host의 현재 현지 날짜를 다시 계산한다. 새로고침하면 선택·복귀 상태는 사라지지만 날짜와 기록은 서버에서 다시 얻는다.
 - **현재 지칭:** Calendar·Effort의 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따르며 UI에서 현재 지칭 해석임을 표시한다. 기록 당시 대상·소유 관계를 확정하지 않고 과거 identity 엔진·새 경로를 추가하지 않는다.
 - **내비게이션:** 데스크톱·태블릿 활동 막대는 Today·Capture·Resume·Calendar·Effort·Horizon 여섯 목적지다. 데스크톱은 260px 보조 사이드바와 760px 읽기 폭을 유지한다. 태블릿 보조 사이드바는 `layout-spec`의 drawer(92vw, 최대 360px) overlay이며 titlebar aria 상태·backdrop·Escape가 실제 기하와 일치한다. 모바일은 상단 Calendar·Effort·Horizon 전환(44px)과 하단 Today·Capture·Resume(56px+safe area) 세 동작을 함께 쓴다. Timeline은 Today 안에 머물고 Atlas는 표시하지 않는다.
-- **자격:** 탐색 API는 모두 `:read` 자격이 필요하다. 읽기 토큰이 없으면 Calendar·Effort·Horizon 각각 "읽기 토큰이 필요합니다" 안내와 연결 설정만 보여주고 `/q` 요청을 보내지 않는다. 자격은 브라우저 탭 메모리에 두지 않고 게이트웨이 세션 쿠키로만 운반한다.
+- **자격:** 탐색 API는 모두 `:read` 자격이 필요하다. 읽기 토큰이 없으면 Calendar·Effort·Horizon 각각 "읽기 토큰이 필요합니다" 안내와 연결 설정만 보여주고 `/q` 요청을 보내지 않는다. 자격은 브라우저 탭 메모리에 두지 않고 게이트웨이 세션 쿠키로만 운반한다. 연결 설정의 세션 유형 표시로 기억된 90일 세션과 `이번만` 브라우저 세션 쿠키를 구분한다.
 - **검증:** `mise x -- just web-test`가 실제 disposable 백엔드에서 Day/Week·소급·체크포인트·빈 날짜·부분 실패·늦은 응답, 모호한 후보·병합·퇴역·not-found, Horizon 렌즈·읽기 전용 TTT 큐, 기록→앵커→관련 기록→날짜 복귀와 포커스, 5 viewport를 확인한다. 앵커·TTT fixture를 준비할 때만 `/tmp/qs-web-e2e`의 테스트 전용 admin 토큰을 사용하며 브라우저 앱에는 넣지 않는다. 실제 스마트폰 HTTPS·SSH PTY 실측은 별도 미검증이다.
 
 ## 14. Go TUI (`qs-tui`)
@@ -763,3 +763,17 @@ mise x -- just backup-drill <exported-snapshot.edn>
 - **스크린샷·transcript:** 360×800 Calendar 선택 상세, 412×915 Effort 앵커 상세, 768×1024 Calendar Week, 1024×768 Horizon 항목/TTT 큐, 1440×900 Calendar 선택 상세, 그리고 TUI 네 크기 Resume 캡처. 최종 보고서에 첨부하며 저장소에는 자동 생성물을 커밋하지 않는다.
 
 실제 스마트폰의 공개 HTTPS 설치·홈 화면·IME·safe area, 실제 SSH 터미널, 외부 캘린더/Atlas는 **미검증**이다. 이 문서의 검증은 Chromium 에뮬레이션, disposable 로컬 HTTP/DB, tmux 로컬 PTY 범위다.
+
+### 15.1 Issue #10 H4 최종 검증 (2026-12-28)
+
+Issue #10의 H1–H4 안정화 후 최종 자동 검증을 다시 실행했다.
+
+- `mise x -- bb doctor`: git·mise·Java·Clojure·Babashka·clj-kondo·clojure-lsp·Node·actionlint·`poly check` 모두 OK.
+- `mise x -- clojure -M:poly info`: 4 projects, 3 bases, 11 components, 11 interfaces.
+- `mise x -- just check`: 통과. JVM 12브릭 **205 tests / 3373 assertions**, Babashka CLI **53 / 876**. clj-kondo·actionlint·cljfmt·splint·`poly check`·clj-depend 0.
+- `mise x -- just web-test`: 통과. CLJS Node **26 / 408**, gateway **3**, Playwright **52**(candidate 6, capture 8, explore 11, integrity 7, pwa 8, session 5, today 7). 새로 추가된 전체 브라우저 프로세스 재시작 세션 테스트가 기억된 세션을 확인했다.
+- `mise x -- just tui-check`·`tui-test-race`·`tui-build`: Go 11개 패키지 통과, `qs-tui` 빌드. 이 샌드박스에서는 PTY 생성이 거부되어 H4에서 대화형 TUI를 다시 캡처하지 못했다. 이전 M5 PTY transcript와 테스트가 남아 있고, 서버에 도착한 실제 폰 기록은 host CLI로 확인했다.
+- 백업 드릴: `.local/preview/backup-issue10-h4-20261228T005955Z.edn`을 disposable preview DB에서 native `/.api` admin bearer로 추출하고 SHA-256 검증했다. `Backup drill OK: logs=2 days=0`; SHA-256 `43699caecd7c1c60aebae0fa1a567bef1d36b0db3cdc443a21d9071fa2a56090`. 운영 DB·기존 18081 DB는 열지 않았다.
+- 실제 Galaxy S24 Ultra(사용자): preview에 `hello`와 `hello airplane mode really` 두 기록을 기기에 직접 작성했다. 비행기 모드 기록이 서버에 도착했고 host CLI가 두 UUID/본문을 읽었다. 설치 PWA 창을 닫았다 열면 세션이 유지됐고, Chrome 앱 자체를 완전히 닫았다 열면 로그인 화면으로 돌아갔다. 기억된 세션 전체 브라우저 재시작 테스트는 통과했고, 연결 설정에 세션 유형 표시를 추가했다. 사용자가 `이 브라우저에서 로그인 유지`를 체크했는지 여부는 확인되지 않았으므로, `이번만`이었다면 그 동작은 설계대로다. 실제 스마트폰 한글 IME 입력·H2 실험 표면·사용자 노트북의 같은 UUID 확인은 추가 확인이 필요하다.
+- 미구현/보류: R5-F(precheck/main 자원 가정 분리), native 엔드포인트 `/sys/.api` 이동과 토큰 역할 분리(사용자 제안, 별도 계약 변경), 브라우저 BFF `/sys`의 추가 권한 분리, 실제 운영 호스트 배포(별도 승인).
+- 최종 preview release는 이 커밋의 `version.json` commit으로 재빌드했으며, `projects/web/current`/`dist`가 같은 release를 가리킨다.

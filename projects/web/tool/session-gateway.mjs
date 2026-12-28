@@ -249,6 +249,7 @@ export function createSessionGateway({
         readRole: null,
         appendRole: null,
         authMode: null,
+        remember: null,
         csrfToken: null,
       };
     }
@@ -260,6 +261,7 @@ export function createSessionGateway({
       readRole: session.readRole,
       appendRole: session.appendRole,
       authMode: session.authMode,
+      remember: Boolean(session.remember),
       csrfToken: session.csrf,
     };
   };

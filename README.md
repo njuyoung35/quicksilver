@@ -82,6 +82,12 @@ exception. Preview and production must not share an origin, database, or token
 set at the same time. The existing `just web-dev` local loop still uses
 port 18081 for the API and 4173 for the static preview.
 
+The connection dialog shows the active session type. **이 브라우저에서 로그인 유지**
+is checked by default and sets a 90-day Max-Age cookie that survives a full browser
+process restart; unchecking it gives a browser-session cookie (`이번만`) that is
+intentionally cleared when Chrome itself is fully closed. The remembered case is
+covered by a Playwright persistent-profile restart test.
+
 Planning evaluation is experimental and deliberately separated from the daily
 loop. Today shows the day's records without a candidate card; the candidate,
 window, estimate, and knowledge evaluation live in the explicit `?view=lab`

@@ -2296,6 +2296,13 @@
          (str "읽기 역할: " (role-label (:connection/read-role connection)))]
         [:p {:class "qs-meta-text"}
          (str "추가 역할: " (role-label (:connection/append-role connection)))]
+        (when (or (:connection/read-configured? connection)
+                  (:connection/append-configured? connection))
+          [:p {:class "qs-meta-text" :data-testid "session-persistence"}
+           (case (:connection/session-remembered? connection)
+             true "세션 유형: 이 브라우저에 저장 · Chrome을 완전히 닫아도 유지"
+             false "세션 유형: 이번만 · Chrome을 완전히 닫으면 사라짐"
+             "세션 유형을 확인하지 못했습니다.")])
         (when (:connection/error connection)
           [:p {:class "qs-error-text" :role "alert"
                :data-testid "connection-error"}

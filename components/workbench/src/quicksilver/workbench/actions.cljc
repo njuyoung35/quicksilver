@@ -259,6 +259,7 @@
                                     :connection/append-role nil
                                     :connection/read-configured? false
                                     :connection/append-configured? false
+                                    :connection/session-remembered? nil
                                     :connection/busy? false
                                     :connection/error nil
                                     :connection/open? true)})
@@ -270,6 +271,7 @@
                                                :connection/read-role :connection/append-role
                                                :connection/read-configured?
                                                :connection/append-configured?
+                                               :connection/session-remembered?
                                                :connection/error])
                           {:connection/busy? false})
         healthy? (and (= :ok (:connection/health connection))

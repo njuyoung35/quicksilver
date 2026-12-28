@@ -54,12 +54,14 @@
 | R3-H/I | 검증 | H1에서 outbox 상태·재시도·삭제 확인을 다뤘고, 기존 44px·safe area·긴 지칭·IME 브라우저 테스트를 유지한다. 실제 스마트폰 검증은 H4/사용자 확인 항목이다. |
 
 
-## H4 — Operability (이번 커밋)
+## H4 — 최종 검증·실제 기기 (Issue #10 최종, 2026-12-28)
 
-- R7-A: Go TUI CI job(fmt/vet/test/race/build) 추가, CLJS Node suite에 workbench `api/date/explore` 추가(24 tests/394 assertions). `just web-test`에 gateway tests 포함.
-- R7-D/E/F: `projects/web/tool/build.mjs`가 staging release를 만들고 검증 후 `current` 심링크를 원자적으로 교체, `dist -> current`; `version.json`에 build/assets/artifact/builtAt/commit/tools 기록. E2E는 실행마다 고유 `mkdtemp`+빈 포트, 고유 토큰/DB를 사용. 실패 시 진단 디렉터리 보존, 성공 시 정리. 기존/운영 경로 삭제 없음.
-- R7-G: `scripts/preview-web.sh`가 disposable M4 18082 + gateway 18081을 기동/종료하며 기존 DB를 열지 않음. HTTPS 공개 origin은 env로 지정하며 `__Host-qs_session; Secure`. preview PWA 실패 알림, malformed URL 400/no crash, `/version.json` tools. 401/403·admin/role 거부는 automated HTTP/Playwright로 확인.
-- **미완료:** `just backup-drill` disposable snapshot 최종 1회, 실제 운영 호스트 배포(별도 승인), 실제 Galaxy/SSH 결과. 아래 프리뷰에서 사용자 확인 후 최종 gate와 함께 기록한다.
+- **자동 게이트:** `bb doctor` OK, `poly info` 4 projects/3 bases/11 components/11 interfaces. `just check` 통과: JVM 12브릭 205 tests/3373 assertions, Babashka CLI 53/876. `just web-test` 통과: CLJS 26/408, gateway 3, Playwright 52(candidate 6, capture 8, explore 11, integrity 7, pwa 8, session 5, today 7). `tui-check`·`tui-test-race`·`tui-build` 11개 패키지 통과. H1/D2/H2/H3의 기존 자동 게이트와 함께 최종 재실행했다.
+- **백업:** `.local/preview/backup-issue10-h4-20261228T005955Z.edn`을 disposable preview DB에서 native `/.api` admin bearer로 추출하고 SHA-256 확인 후 `just backup-drill` 실행. `logs=2 days=0 sha256=43699caecd7c1c60aebae0fa1a567bef1d36b0db3cdc443a21d9071fa2a56090`. 운영 DB·기존 18081 DB는 열지 않았다.
+- **실제 Galaxy S24 Ultra(사용자):** preview에 `hello`와 `hello airplane mode really` 두 기록을 사용자가 기기에서 직접 작성했다. 두 기록 모두 S24 Ultra에서 작성됐고 비행기 모드 기록이 서버에 도착했다. host CLI가 두 UUID/본문을 읽어 다른 클라이언트 접근을 확인했다. 설치 PWA 창을 닫았다 열면 세션이 유지됐고, Chrome 앱 자체를 완전히 닫았다 열면 로그인 화면으로 돌아갔다.
+- **세션 D 수정:** 연결 설정에 `이 브라우저에 저장`/`이번만` 세션 유형을 표시했다. 기억된 세션은 full browser process restart 후에도 유지됨을 Playwright persistent profile 테스트로 확인했다(게이트웨이 session test 3 + session browser 5). 사용자의 Chrome 종료 테스트가 `이번만`이었는지 여부는 아직 사용자 확인이 필요하다. 기본값은 체크이며 90일 Max-Age 쿠키다.
+- **미확인·미구현:** 실제 스마트폰 한글 IME 입력(테스트 본문은 영문), H2 실험 표면의 실제 폰 확인, 사용자 노트북의 같은 UUID/본문 확인(host CLI만 확인), R5-F(precheck/main 자원 가정 분리), `/sys/.api` native 엔드포인트 이동과 토큰 역할 분리(사용자 제안; 별도 계약 변경), browser BFF `/sys`의 추가 경계 분리, 실제 운영 호스트 배포(별도 승인). 이 샌드박스는 PTY 생성을 거부해 H4 대화형 TUI 캡처를 다시 하지 못했다(이전 M5 transcript·Go 테스트/build 유지).
+- **PR:** 기존 PR #9의 branch를 ordinary push로 갱신한다(force push·새 PR·자동 머지/태그/릴리스 없음). 최종 head는 final report에 기록한다.
 
 ## 프리뷰 (사용자 확인용, disposable)
 
@@ -72,4 +74,32 @@
 ## R1 연결
 
 - PR #9: https://github.com/njuyoung35/quicksilver/pull/9 (기존 head branch만 갱신; force push/새 PR 금지)
-- 이 문서의 표는 각 R에 대해 코드/테스트 근거를 연결한다. H2/H3 및 실제 기기 결과는 후속 커밋/PR 본문에서 갱신한다.
+- 이 문서의 표는 각 R에 대해 코드/테스트 근거를 연결한다. H1–H4 최종 결과와 실제 기기 결과는 위 표·H4에 반영했다.
+
+## CQRS 관점의 분리 분석 (사용자 질문)
+
+**이미 물리적으로 나뉜 것**
+
+- 공개 18081 게이트웨이(웹 정적·세션·BFF)와 18082 M4 서버는 별도 프로세스다. Tailscale 서비스와 공개 포트는 하나지만 `/`(웹)·`/web/session`(세션)·`/q`·`/cmd`·`/sys`(세션 BFF)·`/.api`(native bearer)는 다른 핸들러·자격 경계다. BFF는 bearer를 무시하고 native `/.api`는 쿠키를 무시한다.
+- 브라우저는 bearer를 저장하지 않는다. 세션은 HttpOnly 쿠키와 세션별 CSRF이고, IndexedDB는 대기열, Service Worker는 정적 셸만 다룬다.
+- M4 도메인은 Primary(`log`·`anchor`·`desig`·`ttt`), Aux(`evt`), Derived(horizon·관련 인덱스·`due-at`)를 분리한다. 정책 지식은 Git의 EDN 정본이고 인스턴스 사실은 Datalevin이다.
+- 테스트/프리뷰/운영은 고유 포트·DB·토큰·origin을 쓰며 동시에 같은 origin을 공유하지 않는다.
+
+**철학적으로 나뉜 것**
+
+- M4 `/q`는 읽기, `/cmd`는 쓰기이며 `/sys`는 관리자 권한이다. 브라우저 BFF는 이 권한을 세션의 read/append로만 전달하는 신뢰 어댑터이고, 별도 도메인 쓰기 모델이나 두 번째 정본이 아니다.
+- Planning 후보·지식 평가는 세션 로컬 실험이다. 저장된 Plan/Task/채택을 만들지 않으며 실제 기록은 명시적 `:planning/*` log props로만 남긴다.
+- 앵커 연결은 현재 `/q/resolve`·`/q/refs` 해석만 따르고 역사적 소유권 모델을 만들지 않는다.
+- Derived 시야·TTT·언급·평가 캐시는 언제든 재계산 가능한 읽기 측이다. 클라이언트 outbox는 로그 UUID를 고정한 재시도 대기열이지 CQRS 쓰기 모델이 아니다.
+
+**분리하지 말아야 할 것**
+
+- `/q`와 `/cmd`의 Primary 저장소를 별도 DB/별도 소유자로 쪼개지 않는다. 현재 로그·앵커·지칭·TTT의 단일 정본과 원자적 쓰기 경계가 M4의 복구 계약이다. CQRS식 분리는 Derived 읽기 모델에 적용한다.
+- 브라우저 BFF에 별도 쓰기 정본을 만들지 않는다. CLI/TUI는 같은 M4 API를 쓰는 독립 클라이언트다.
+- 토큰 역할 분리(read/append/admin의 더 세분화)는 이번 D2 인증 게이트웨이 경계와 별개이며, 별도 승인·계약 변경이다.
+
+**추가로 물리 분리를 검토할 영역**
+
+- **관리자/제어 플레인:** 현재 BFF `/sys`는 세션 read/append 자격만 가지고 admin 토큰 로그인은 거부되지만, `/sys` BFF 경로 자체는 존재한다. 더 강한 최소 권한을 원하면 BFF에서 `/sys`를 native-only로 좁히거나 별도 관리 listener/Unix socket으로 분리하는 것이 적절하다. `/sys/.api`로 native 전체를 옮기는 사용자 제안은 CLI/TUI·문서·ADR-0014 계약을 바꾸는 별도 작업이며, `/sys`가 이미 M4 관리자 도메인이라 "모든 native API를 /sys 아래"로 두는 것은 관리자 경계와 읽기 API를 다시 섞을 수 있다. 현행은 사용자 지시(`우선 주어진 것으로 구현`)에 따라 `/.api`와 role-limited BFF `/sys`를 유지한다.
+- **향후 Plan/Task 채택을 영속화할 때:** 별도 Persistence 경계와 지식 버전·TX가 필요하다. 현재 Planning 실험은 그 경계를 만들지 않는다.
+- **향후 역사적 identity가 필요할 때:** 현재 지칭만 따르는 경계를 넘어 별도 모델·경로가 필요하다.
