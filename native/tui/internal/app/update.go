@@ -16,8 +16,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyMsg:
 		if msg.Type == tea.KeyCtrlC {
+			if m.hasUnsentCapture() {
+				if m.quitConfirm {
+					m.quitConfirm = false
+					return m, tea.Quit
+				}
+				m.quitConfirm = true
+				m.setStatus(statusError, m.quitWithUnsentMessage())
+				return m, nil
+			}
 			return m, tea.Quit
 		}
+		m.quitConfirm = false
 		switch m.overlay {
 		case overlayCapture:
 			return m, m.handleCaptureKey(msg)

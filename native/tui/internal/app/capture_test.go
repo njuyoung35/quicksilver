@@ -236,7 +236,12 @@ func TestCaptureLocalValidationAndFailedDraftRetention(t *testing.T) {
 	if m.overlay != overlayCapture || m.capture.phase != captureFailed || m.capture.input.Value() != before {
 		t.Fatalf("reopen state = overlay %v phase %v value %q", m.overlay, m.capture.phase, m.capture.input.Value())
 	}
-	// Ctrl+N converts the failed draft to a fresh editable draft.
+	// Ctrl+N needs confirmation before it discards the frozen payload.
+	tap(m, tea.KeyMsg{Type: tea.KeyCtrlN})
+	if m.capture.phase != captureFailed || m.capture.payload == nil ||
+		!strings.Contains(m.capture.localErr, "Ctrl+N again") {
+		t.Fatalf("first Ctrl+N state = phase %v payload %v localErr %q", m.capture.phase, m.capture.payload, m.capture.localErr)
+	}
 	tap(m, tea.KeyMsg{Type: tea.KeyCtrlN})
 	if m.capture.phase != captureEditing || m.capture.payload != nil || m.capture.input.Value() != before {
 		t.Fatalf("Ctrl+N state = phase %v payload %v value %q", m.capture.phase, m.capture.payload, m.capture.input.Value())
@@ -421,6 +426,10 @@ func TestCaptureAfterCtrlNUsesFreshIdentity(t *testing.T) {
 		t.Fatalf("phase = %v", m.capture.phase)
 	}
 	tap(m, tea.KeyMsg{Type: tea.KeyCtrlN})
+	if m.capture.phase != captureFailed || m.capture.payload == nil {
+		t.Fatalf("first Ctrl+N discarded state = phase %v payload %v", m.capture.phase, m.capture.payload)
+	}
+	tap(m, tea.KeyMsg{Type: tea.KeyCtrlN})
 	if m.capture.phase != captureEditing || m.capture.payload != nil {
 		t.Fatalf("Ctrl+N state = phase %v payload %v", m.capture.phase, m.capture.payload)
 	}
@@ -449,5 +458,40 @@ func TestCaptureAfterCtrlNUsesFreshIdentity(t *testing.T) {
 		if got, _ := payloadMap.GetKeyword("log/body"); got != "새 초안" {
 			t.Fatalf("body was not retained as a new draft: %#v", got)
 		}
+	}
+}
+
+func TestCtrlCWithUnsentPayloadRequiresConfirmation(t *testing.T) {
+	t.Parallel()
+	fc := &fakeClient{todayView: sampleDayView()}
+	m := newTestModel(fc)
+	tap(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	initAndLoad(t, m)
+	tap(m, press("c"))
+	for _, r := range "보존할 미전송 기록" {
+		tap(m, press(string(r)))
+	}
+	cmd := tap(m, tea.KeyMsg{Type: tea.KeyEnter})
+	fc.appendQueue = []appendReply{{err: serverError("temporary failure")}}
+	tap(m, runCmd(t, cmd))
+	tap(m, tea.KeyMsg{Type: tea.KeyEsc})
+	if m.capture.payload == nil {
+		t.Fatal("failed payload was not retained")
+	}
+	if cmd := tap(m, tea.KeyMsg{Type: tea.KeyCtrlC}); cmd != nil {
+		t.Fatal("first Ctrl+C quit with an unsent payload")
+	}
+	if !strings.Contains(m.status.text, "Unsent log "+testID) {
+		t.Fatalf("quit warning = %q", m.status.text)
+	}
+	if m.capture.payload == nil {
+		t.Fatal("first Ctrl+C dropped the unsent payload")
+	}
+	confirm := tap(m, tea.KeyMsg{Type: tea.KeyCtrlC})
+	if confirm == nil {
+		t.Fatal("second Ctrl+C did not quit")
+	}
+	if _, ok := confirm().(tea.QuitMsg); !ok {
+		t.Fatalf("second Ctrl+C command returned %T", confirm())
 	}
 }

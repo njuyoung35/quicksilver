@@ -549,5 +549,73 @@ func (c *Client) AppendLog(ctx context.Context, appendToken string, payload []by
 	if err != nil {
 		return nil, protocolError(RoleAppend, method, path, status, "invalid append response: "+err.Error())
 	}
+	if err := validateAppendEntries(payload, result); err != nil {
+		return nil, protocolError(RoleAppend, method, path, status, "invalid append response: "+err.Error())
+	}
 	return result, nil
+}
+
+// validateAppendEntries checks that the optional returned entry identifies the
+// same frozen payload. An empty 201 entries list is allowed by the HTTP
+// contract; a present entry must be the just-appended log.
+func validateAppendEntries(payload []byte, result *AppendResult) error {
+	if result == nil || result.Status != http.StatusCreated || len(result.Entries) == 0 {
+		return nil
+	}
+	v, err := edn.ParseBytes(payload)
+	if err != nil {
+		return fmt.Errorf("append payload is not EDN: %w", err)
+	}
+	m, ok := v.(edn.Map)
+	if !ok {
+		return fmt.Errorf("append payload is %T, want map", v)
+	}
+	idv, ok := m.GetKeyword("log/id")
+	if !ok {
+		return fmt.Errorf("append payload is missing :log/id")
+	}
+	id, ok := idv.(edn.UUID)
+	if !ok {
+		return fmt.Errorf("append payload :log/id is %T, want uuid", idv)
+	}
+	entry := result.Entries[0]
+	if entry.ID != id.String() {
+		return fmt.Errorf("201 returned entry %s does not match payload %s", entry.ID, id)
+	}
+	if at, ok, err := instantField(m, "log/at"); err != nil {
+		return err
+	} else if !ok || !entry.At.Equal(at) {
+		return fmt.Errorf("201 returned entry time %s does not match payload", entry.At)
+	}
+	if body, ok, err := stringField(m, "log/body"); err != nil {
+		return err
+	} else if !ok || entry.Body != body {
+		return fmt.Errorf("201 returned entry body does not match payload")
+	}
+	if entry.TZ != "" {
+		if tz, ok := entryFieldsString(m, "log/tz"); !ok || entry.TZ != tz {
+			return fmt.Errorf("201 returned entry timezone %s does not match payload", entry.TZ)
+		}
+	}
+	if entry.Kind != "" {
+		if kind, ok := entryFieldsString(m, "log/kind"); !ok || entry.Kind != kind {
+			return fmt.Errorf("201 returned entry kind %s does not match payload", entry.Kind)
+		}
+	}
+	return nil
+}
+
+func entryFieldsString(m edn.Map, name string) (string, bool) {
+	v, ok := m.GetKeyword(name)
+	if !ok || v == nil {
+		return "", false
+	}
+	switch s := v.(type) {
+	case string:
+		return s, true
+	case edn.Keyword:
+		return string(s), true
+	default:
+		return "", false
+	}
 }

@@ -45,6 +45,7 @@ func (m *Model) configureCaptureInput() {
 
 func (m *Model) openCapture() tea.Cmd {
 	m.overlay = overlayCapture
+	m.capture.discardConfirm = false
 	m.status = statusMsg{}
 	m.configureCaptureInput()
 	if m.capture.payload != nil {
@@ -66,6 +67,7 @@ func (m *Model) resetCaptureEditor() tea.Cmd {
 		m.capture.cancel = nil
 	}
 	m.capture.phase = captureEditing
+	m.capture.discardConfirm = false
 	m.capture.payload = nil
 	m.capture.receipt = nil
 	m.capture.receiptID = ""
@@ -129,10 +131,16 @@ func (m *Model) handleCaptureKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		case msg.String() == "ctrl+n":
+			if !m.capture.discardConfirm {
+				m.capture.discardConfirm = true
+				m.capture.localErr = "Frozen payload kept. Press Ctrl+N again to discard it and start a new draft."
+				return nil
+			}
 			body := m.capture.input.Value()
 			if m.capture.payload != nil {
 				body = m.capture.payload.Body
 			}
+			m.capture.discardConfirm = false
 			m.capture.payload = nil
 			m.capture.receipt = nil
 			m.capture.receiptID = ""
@@ -143,6 +151,9 @@ func (m *Model) handleCaptureKey(msg tea.KeyMsg) tea.Cmd {
 			m.capture.input.Focus()
 			m.configureCaptureInput()
 			return nil
+		}
+		if msg.String() != "ctrl+n" {
+			m.capture.discardConfirm = false
 		}
 		return nil
 	case captureSaved:
@@ -210,6 +221,7 @@ func (m *Model) beginAppend() tea.Cmd {
 	if m.capture.payload == nil {
 		return nil
 	}
+	m.capture.discardConfirm = false
 	m.capture.attempt++
 	attempt := m.capture.attempt
 	m.capture.phase = captureSending
@@ -244,6 +256,7 @@ func (m *Model) onAppendFinished(msg appendFinishedMsg) tea.Cmd {
 	if m.capture.phase != captureSending || msg.attempt != m.capture.attempt {
 		return nil
 	}
+	m.capture.discardConfirm = false
 	if m.capture.cancel != nil {
 		m.capture.cancel()
 		m.capture.cancel = nil
@@ -311,4 +324,24 @@ func shortID(id string) string {
 		return id
 	}
 	return id[:8]
+}
+
+// hasUnsentCapture reports whether a quit would discard a draft or a frozen
+// payload whose server outcome may still be unknown. Ctrl+C must confirm in
+// those cases and still allow a second Ctrl+C to exit immediately afterwards.
+func (m *Model) hasUnsentCapture() bool {
+	if m.capture.payload != nil {
+		return true
+	}
+	return m.overlay == overlayCapture &&
+		m.capture.phase == captureEditing &&
+		strings.TrimSpace(m.capture.input.Value()) != ""
+}
+
+func (m *Model) quitWithUnsentMessage() string {
+	if m.capture.payload != nil {
+		return "Unsent log " + m.capture.payload.ID +
+			" is still in memory. Press Ctrl+C again to quit without sending."
+	}
+	return "Unsaved capture draft is still in memory. Press Ctrl+C again to quit and discard it."
 }

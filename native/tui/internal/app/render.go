@@ -309,7 +309,7 @@ func (m *Model) footerText() string {
 			if compact {
 				return "Enter retry | Ctrl+N new | Esc close"
 			}
-			return "Enter retry same payload | Ctrl+N new draft | Esc close (keeps unsent) | Ctrl+C quit"
+			return "Enter retry same payload | Ctrl+N twice new draft | Esc close (keeps unsent) | Ctrl+C quit"
 		case captureSaved:
 			if compact {
 				return "Enter new | Esc close"

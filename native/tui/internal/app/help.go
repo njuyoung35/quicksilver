@@ -63,7 +63,7 @@ Keys (normal views)
   l            Cycle Horizon lens: work -> review -> all
   Ctrl+R       Reload the active view
   Esc          Clear status; in Capture or overlays: close or cancel
-  Ctrl+C       Quit; Bubble Tea restores the terminal
+  Ctrl+C       Quit; confirms if a capture draft or unsent payload is in memory
 
 Capture
   c opens the composer. Enter saves. Ctrl+J adds a line. Esc cancels.

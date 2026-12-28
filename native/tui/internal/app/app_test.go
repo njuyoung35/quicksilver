@@ -219,7 +219,13 @@ func TestCtrlCQuitsEverywhere(t *testing.T) {
 	checkQuit("base view")
 	tap(m, press("c"))
 	tap(m, press("x"))
-	checkQuit("capture")
+	if cmd := tap(m, tea.KeyMsg{Type: tea.KeyCtrlC}); cmd != nil {
+		t.Fatal("capture: first Ctrl+C quit while a draft was in memory")
+	}
+	if !strings.Contains(m.status.text, "Unsaved capture draft") {
+		t.Fatalf("capture: quit warning = %q", m.status.text)
+	}
+	checkQuit("capture after confirmation")
 	tap(m, tea.KeyMsg{Type: tea.KeyEsc})
 	tap(m, press("s"))
 	checkQuit("settings")

@@ -533,6 +533,49 @@ func TestProtocolAndEnvelopeErrors(t *testing.T) {
 	}
 }
 
+func TestAppendSuccessContractIsStrict(t *testing.T) {
+	t.Parallel()
+	payload := []byte(`{:log/id #uuid "0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e0f" :log/at #inst "2026-12-27T02:34:29.123Z" :log/tz "Asia/Seoul" :log/kind :entry :log/body "x"}`)
+	matching := `{:log/id #uuid "0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e0f" :log/at #inst "2026-12-27T02:34:29.123Z" :log/tz "Asia/Seoul" :log/kind :entry :log/body "x"}`
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		ok     bool
+	}{
+		{"201 wrong counts inserted zero", http.StatusCreated, `{:ok true :data {:inserted 0 :skipped 0 :entries []} :meta {:tx-id 1}}`, false},
+		{"201 wrong counts inserted two", http.StatusCreated, `{:ok true :data {:inserted 2 :skipped 0 :entries []} :meta {:tx-id 1}}`, false},
+		{"201 wrong counts skipped one", http.StatusCreated, `{:ok true :data {:inserted 1 :skipped 1 :entries []} :meta {:tx-id 1}}`, false},
+		{"200 wrong counts inserted one", http.StatusOK, `{:ok true :data {:inserted 1 :skipped 0 :entries []} :meta {:tx-id 1}}`, false},
+		{"200 wrong entries", http.StatusOK, `{:ok true :data {:inserted 0 :skipped 1 :entries [` + matching + `]} :meta {:tx-id 1}}`, false},
+		{"201 wrong entry id", http.StatusCreated, `{:ok true :data {:inserted 1 :skipped 0 :entries [{:log/id #uuid "0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e00" :log/at #inst "2026-12-27T02:34:29.123Z" :log/body "x"}]} :meta {:tx-id 1}}`, false},
+		{"201 wrong entry body", http.StatusCreated, `{:ok true :data {:inserted 1 :skipped 0 :entries [{:log/id #uuid "0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e0f" :log/at #inst "2026-12-27T02:34:29.123Z" :log/body "other"}]} :meta {:tx-id 1}}`, false},
+		{"201 empty entries allowed", http.StatusCreated, `{:ok true :data {:inserted 1 :skipped 0 :entries []} :meta {:tx-id 1}}`, true},
+		{"201 matching entries", http.StatusCreated, `{:ok true :data {:inserted 1 :skipped 0 :entries [` + matching + `]} :meta {:tx-id 1}}`, true},
+		{"200 empty entries", http.StatusOK, `{:ok true :data {:inserted 0 :skipped 1 :entries []} :meta {:tx-id 1}}`, true},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				writeEDN(w, tc.status, tc.body)
+			}))
+			defer srv.Close()
+			_, apiErr := mustClient(t, srv.URL).AppendLog(context.Background(), testAppendToken, payload)
+			if tc.ok {
+				if apiErr != nil {
+					t.Fatalf("AppendLog: %+v", apiErr)
+				}
+				return
+			}
+			if apiErr == nil || apiErr.Kind != KindProtocol || apiErr.Status != tc.status {
+				t.Fatalf("error = %+v", apiErr)
+			}
+		})
+	}
+}
+
 func TestMalformedAppendDataIsProtocolError(t *testing.T) {
 	t.Parallel()
 	payload := []byte(`{:log/id #uuid "0193f4d1-7a2b-7c3d-8e4f-5a6b7c8d9e0f" :log/at #inst "2026-12-27T02:34:29Z" :log/tz "Asia/Seoul" :log/kind :entry :log/body "x"}`)

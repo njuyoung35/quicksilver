@@ -611,6 +611,15 @@ func decodeAppendResult(v edn.Value, status int, meta edn.Map) (*AppendResult, e
 	if !ok {
 		return nil, fmt.Errorf("append data missing :skipped")
 	}
+	if status == 201 {
+		if inserted != 1 || skipped != 0 {
+			return nil, fmt.Errorf("201 append response requires :inserted 1 and :skipped 0")
+		}
+	} else if status == 200 {
+		if inserted != 0 || skipped != 1 {
+			return nil, fmt.Errorf("200 append response requires :inserted 0 and :skipped 1")
+		}
+	}
 	result := &AppendResult{
 		Status:   status,
 		Inserted: inserted,
@@ -628,6 +637,12 @@ func decodeAppendResult(v edn.Value, status int, meta edn.Map) (*AppendResult, e
 		if err != nil {
 			return nil, fmt.Errorf(":entries: %w", err)
 		}
+	}
+	if status == 200 && len(result.Entries) != 0 {
+		return nil, fmt.Errorf("200 append response must have empty :entries")
+	}
+	if status == 201 && len(result.Entries) > 1 {
+		return nil, fmt.Errorf("201 append response has more than one entry")
 	}
 	result.TXID, result.HasTXID = metaTXID(meta)
 	return result, nil

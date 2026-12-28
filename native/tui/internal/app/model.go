@@ -134,15 +134,16 @@ type capturePayload struct {
 }
 
 type captureState struct {
-	phase     capturePhase
-	input     textarea.Model
-	payload   *capturePayload
-	receipt   *qsapi.AppendResult
-	receiptID string
-	err       *qsapi.APIError
-	localErr  string
-	attempt   int
-	cancel    context.CancelFunc
+	phase          capturePhase
+	input          textarea.Model
+	payload        *capturePayload
+	receipt        *qsapi.AppendResult
+	receiptID      string
+	err            *qsapi.APIError
+	localErr       string
+	attempt        int
+	cancel         context.CancelFunc
+	discardConfirm bool
 }
 
 type settingsField int
@@ -211,8 +212,9 @@ type Model struct {
 	detail   detailState
 	help     viewport.Model
 
-	status statusMsg
-	seq    int
+	status      statusMsg
+	seq         int
+	quitConfirm bool
 }
 
 const requestTimeout = 20 * time.Second
